@@ -445,3 +445,86 @@ bool ValidateBlueprintCarrierForCompilation(FStringView ModuleName, FStringView 
 }
 }
                                                                                                  
+
+                                                                                                         
+#include "AngelscriptType.h"
+#include "HAL/CriticalSection.h"
+#include "Misc/ScopeLock.h"
+#include <atomic>
+namespace AngelscriptCoreExtensionPoints
+{
+namespace
+{
+struct FNativeStructPropertyRegistration
+{
+    FDelegateHandle Handle;
+    FName ConsumerPlugin;
+    FName FeatureId;
+    FNativeStructPropertyProvider Provider;
+    FNativeStructDeclarationValidator Validator;
+};
+FCriticalSection NativeStructPropertyMutex;
+TUniquePtr<FNativeStructPropertyRegistration> NativeStructPropertyRegistration;
+std::atomic<bool> HasNativeStructPropertyRegistration{false};
+int32 NativeStructPropertyReaders = 0;
+}
+FDelegateHandle RegisterNativeStructPropertyProvider(FName ConsumerPlugin, FName FeatureId,
+    FNativeStructPropertyProvider Provider, FNativeStructDeclarationValidator Validator)
+{
+    if (!IsInGameThread() || ConsumerPlugin.IsNone() || FeatureId.IsNone() || !Provider) return {};
+    FScopeLock Lock(&NativeStructPropertyMutex);
+    if (NativeStructPropertyRegistration || NativeStructPropertyReaders != 0) return {};
+    const FDelegateHandle Handle(FDelegateHandle::GenerateNewHandle);
+    NativeStructPropertyRegistration = MakeUnique<FNativeStructPropertyRegistration>(
+        FNativeStructPropertyRegistration{Handle, ConsumerPlugin, FeatureId, MoveTemp(Provider), MoveTemp(Validator)});
+    HasNativeStructPropertyRegistration.store(true, std::memory_order_release);
+    return Handle;
+}
+ERemoveResult UnregisterNativeStructPropertyProvider(FDelegateHandle Handle)
+{
+    if (!IsInGameThread()) return ERemoveResult::Busy;
+    FScopeLock Lock(&NativeStructPropertyMutex);
+    if (NativeStructPropertyReaders != 0) return ERemoveResult::Busy;
+    if (!NativeStructPropertyRegistration || NativeStructPropertyRegistration->Handle != Handle) return ERemoveResult::Unknown;
+    HasNativeStructPropertyRegistration.store(false, std::memory_order_release);
+    NativeStructPropertyRegistration.Reset();
+    return ERemoveResult::Removed;
+}
+Private::FNativeStructPropertyScope::FNativeStructPropertyScope()
+{
+    if (!HasNativeStructPropertyRegistration.load(std::memory_order_acquire)) return;
+    {
+        FScopeLock Lock(&NativeStructPropertyMutex);
+        if (!NativeStructPropertyRegistration) return;
+        ++NativeStructPropertyReaders;
+        bActive = true;
+    }
+}
+Private::FNativeStructPropertyScope::FNativeStructPropertyScope(const FAngelscriptType& Source)
+    : FNativeStructPropertyScope()
+{
+    if (bActive) Adapter = NativeStructPropertyRegistration->Provider(Source);
+    if (Adapter == &Source) Adapter = nullptr;
+}
+bool Private::FNativeStructPropertyScope::Validate(TConstArrayView<TSharedRef<FAngelscriptModuleDesc>> Modules, FString& Error) const
+{
+    return !bActive || !NativeStructPropertyRegistration->Validator
+        || NativeStructPropertyRegistration->Validator(Modules, Error);
+}
+bool Private::ValidateNativeStructPropertyDeclarations(TConstArrayView<TSharedRef<FAngelscriptModuleDesc>> Modules, FString& Error)
+{
+    Error.Reset();
+    FNativeStructPropertyScope Scope;
+    return Scope.Validate(Modules, Error);
+}
+Private::FNativeStructPropertyScope::~FNativeStructPropertyScope()
+{
+    Adapter = nullptr;
+    if (bActive)
+    {
+        FScopeLock Lock(&NativeStructPropertyMutex);
+        --NativeStructPropertyReaders;
+    }
+}
+}
+                                                                                                       

@@ -5,6 +5,10 @@
                                                                                                           
 #include "AngelscriptBinds.h"
                                                                                                         
+                                                                                                         
+#include "AngelscriptManager.h"
+#include "UObject/GarbageCollection.h"
+                                                                                                       
 
 namespace AngelscriptCoreExtensionPoints
 {
@@ -87,4 +91,51 @@ bool Private::ValidateModuleAdmission(TConstArrayView<TSharedRef<FAngelscriptMod
     return ModuleAdmissionValidator(Candidates, Error);
 }
                                                                                                 
+                                                                                                         
+namespace
+{
+FScriptVirtualValidator ScriptVirtualValidator;
+FDelegateHandle ScriptVirtualHandle;
+bool ScriptVirtualRegistrationBusy()
+{
+    return !IsInGameThread() || bInAdmissionCallback || IsGarbageCollecting()
+        || (FAngelscriptManager::IsInitialized() && FAngelscriptManager::Get().bIsCompilingModules);
+}
+}
+
+bool Private::GHasScriptVirtualValidator = false;
+
+FDelegateHandle RegisterScriptVirtualValidator(FName FeatureId, FScriptVirtualValidator Validator)
+{
+    if (ScriptVirtualRegistrationBusy() || FeatureId != FName(TEXT("soloas.shim.virtual-dispatch/v1"))
+        || ScriptVirtualValidator || !Validator) return {};
+    ScriptVirtualHandle = FDelegateHandle(FDelegateHandle::GenerateNewHandle);
+    ScriptVirtualValidator = MoveTemp(Validator);
+    Private::GHasScriptVirtualValidator = true;
+    return ScriptVirtualHandle;
+}
+
+ERemoveResult UnregisterScriptVirtualValidator(FDelegateHandle Handle)
+{
+    if (ScriptVirtualRegistrationBusy()) return ERemoveResult::Busy;
+    if (!Handle.IsValid() || Handle != ScriptVirtualHandle) return ERemoveResult::Unknown;
+    Private::GHasScriptVirtualValidator = false;
+    ScriptVirtualValidator = nullptr;
+    ScriptVirtualHandle.Reset();
+    return ERemoveResult::Removed;
+}
+
+bool Private::ValidateScriptVirtuals(TConstArrayView<TSharedRef<FAngelscriptModuleDesc>> Candidates, FString& Error)
+{
+    if (!GHasScriptVirtualValidator) return true;
+    if (!IsInGameThread() || bInAdmissionCallback)
+    {
+        Error = TEXT("Script virtual admission requires a non-reentrant game-thread call.");
+        return false;
+    }
+    FNativeCompileCallbackScope NoNativePermit(nullptr);
+    TGuardValue<bool> Guard(bInAdmissionCallback, true);
+    return ScriptVirtualValidator(Candidates, Error);
+}
+                                                                                                       
 }

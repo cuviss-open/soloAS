@@ -1,0 +1,29 @@
+// Copyright Cuviss Studio. All Rights Reserved.
+// __ASAB_GENERATED_COMMENT_TAG__
+// ASAB_INPUT_TRIGGER_EVENTS_OWNER=__ASAB_GENERATED_OWNER__
+// ASAB_INPUT_TRIGGER_EVENTS_VERSION=__ASAB_GENERATED_VERSION__
+// UE-AS fork 5.7 Editor-only P4d fixed enum-return ABI preflight.
+#include "Generated/EnhancedInput/UInputTrigger_Bridge.h"
+
+#include "AngelscriptManualBindCoreRegistry.h"
+
+#include <type_traits>
+
+static_assert(std::is_same<std::underlying_type_t<ETriggerEventsSupported>, uint8>::value,
+	"P4d requires Haze ETriggerEventsSupported to have uint8 storage");
+static_assert(sizeof(ETriggerEventsSupported) == sizeof(uint8),
+	"P4d requires Haze ETriggerEventsSupported to occupy one byte");
+
+ETriggerEventsSupported UInputTrigger_Bridge::GetSupportedTriggerEvents() const
+{
+	uint8 ScriptValue = static_cast<uint8>(ETriggerEventsSupported::Instant);
+	if (AngelscriptAutoBind::TryInvokeInputTriggerSupportedEventsOverride(this, ScriptValue)
+		&& ScriptValue <= static_cast<uint8>(ETriggerEventsSupported::All))
+	{
+		return static_cast<ETriggerEventsSupported>(ScriptValue);
+	}
+
+	// This route is intentionally never a Super fallback. A missing, rejected,
+	// stale, recursive, failed, or out-of-range AS result is native Instant.
+	return ETriggerEventsSupported::Instant;
+}

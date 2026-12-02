@@ -1,0 +1,85 @@
+// Native object used by the AB13 safe reflected-property write test.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "AB13SafePropertyWriteProbe.generated.h"
+
+UENUM(BlueprintType)
+enum class EAB13SafeWriteMode : uint8
+{
+	Idle,
+	Active
+};
+
+// Native nested value with nontrivial members, used to prove a deep struct copy.
+USTRUCT(BlueprintType)
+struct FAB13SafeWritePayload
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString Label;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TArray<int32> Numbers;
+};
+
+UCLASS(BlueprintType)
+class {{MODULE_API}} UAB13SafePropertyWriteProbe : public UObject
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 ScalarValue = 10;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float FloatValue = 1.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	EAB13SafeWriteMode Mode = EAB13SafeWriteMode::Idle;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString TextValue = TEXT("before");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FName NameValue = FName(TEXT("Before"));
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	UObject* ObjectValue = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FVector VectorValue = FVector(1.0, 2.0, 3.0);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FText LocalizedValue;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FAB13SafeWritePayload PayloadValue;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TArray<int32> ArrayValue;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TSet<FName> SetValue;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TMap<FName, FString> MapValue;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TSoftObjectPtr<UAB13SafePropertyWriteProbe> SoftObjectValue;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TSoftClassPtr<UAB13SafePropertyWriteProbe> SoftClassValue;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TWeakObjectPtr<UAB13SafePropertyWriteProbe> WeakObjectValue;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TSubclassOf<UAB13SafePropertyWriteProbe> ClassValue;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	int32 ReadOnlyValue = 23;
+
+	UPROPERTY()
+	int32 HiddenValue = 37;
+
+	UFUNCTION(BlueprintCallable)
+	static void MarkForSafeWriteRejection(UObject* Target)
+	{
+		if (Target)
+		{
+			Target->MarkAsGarbage();
+		}
+	}
+};

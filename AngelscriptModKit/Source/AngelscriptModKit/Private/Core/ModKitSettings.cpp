@@ -10,7 +10,8 @@ const UModKitSettings* UModKitSettings::Get()
 {
 	static const TStrongObjectPtr<UModKitSettings> Policy([]()
 	{
-		UModKitSettings* Snapshot = DuplicateObject<UModKitSettings>(GetDefault<UModKitSettings>(), GetTransientPackage());
+		UModKitSettings* Snapshot = DuplicateObject<UModKitSettings>(GetDefault<UModKitSettings>(), GetTransientPackage(),
+			MakeUniqueObjectName(GetTransientPackage(), UModKitSettings::StaticClass(), TEXT("ModKitSettingsPolicySnapshot")));
 		if (!FMath::IsFinite(Snapshot->ModStartupActivationTimeoutSec) || Snapshot->ModStartupActivationTimeoutSec < 0.1f)
 		{
 			Snapshot->ModStartupActivationTimeoutSec = 10.0f;

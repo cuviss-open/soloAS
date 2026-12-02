@@ -1,0 +1,303 @@
+// Copyright Cuviss Studio. All Rights Reserved.
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
+#include "ASABPawnInitStateShim.h"
+#include "AbilitySystemComponent.h"
+#include "AngelscriptManager.h"
+#include "AngelscriptBinds.h"
+#include "AngelscriptDocs.h"
+#include "AngelscriptSettings.h"
+#include "AngelscriptExecutionQuiescence.h"
+#include "StartAngelscriptHeaders.h"
+#include "as_objecttype.h"
+#include "as_module.h"
+#include "as_scriptfunction.h"
+#include "as_context.h"
+#include "EndAngelscriptHeaders.h"
+#include "Preprocessor/AngelscriptPreprocessor.h"
+#include "ClassGenerator/ASClass.h"
+#include "ScriptVirtuals.h"
+#include "Interfaces/IPluginManager.h"
+#include "Engine/Blueprint.h"
+#include "Engine/BlueprintGeneratedClass.h"
+#include "Engine/World.h"
+#include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
+#include "Components/GameFrameworkComponentManager.h"
+#include "GameFramework/Pawn.h"
+#include "Kismet2/KismetEditorUtilities.h"
+#include "Misc/AutomationTest.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Misc/ScopeExit.h"
+#include "HAL/FileManager.h"
+#include "HAL/PlatformTime.h"
+#include "UObject/StrongObjectPtr.h"
+#include "UObject/UnrealType.h"
+#include "UObject/ScriptInterface.h"
+
+ANGELSCRIPTSCRIPTVIRTUALS_API void RegisterPawnInitStateAdapter();
+namespace
+{
+int32 CallCounts[3] = {};
+AS_FORCE_LINK const FAngelscriptBinds::FBind BindCallCounter(FAngelscriptBinds::EOrder::Late, []
+{
+    FAngelscriptBinds::BindGlobalFunction("void ShimRecordCall(int Index)", [](int32 Index)
+    {
+        if (uint32(Index) < 3) ++CallCounts[Index];
+    });
+});
+int32 ReadInt(UObject* Object, const TCHAR* Name)
+{
+    const FIntProperty* Property = FindFProperty<FIntProperty>(Object->GetClass(), Name);
+    return Property ? Property->GetPropertyValue_InContainer(Object) : -1;
+}
+// Keep dispatch indirect for the vtable and performance proof.
+FORCENOINLINE FName ViaInterface(const IGameFrameworkInitStateInterface* Object) { return Object->GetFeatureName(); }
+FORCENOINLINE void ViaComponent(UActorComponent* Object) { Object->InitializeComponent(); }
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FScriptVirtualShimSpike, "SoloAS.Extensions.ScriptVirtualShimSpike",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FScriptVirtualShimSpike::RunTest(const FString&)
+{
+    FMemory::Memzero(CallCounts, sizeof(CallCounts));
+    auto& Manager = FAngelscriptManager::Get();
+    if (!TestFalse(TEXT("B3 owner is not loaded in the isolated spike process"), Manager.GetClass(TEXT("UB3UntriggeredEventOwner")).IsValid())) return false;
+    const FString Filename = FPaths::ProjectSavedDir() / TEXT("ScriptVirtualShimSpike.as");
+    const FString Name = TEXT("ScriptVirtualShimSpike");
+    FString Source;
+    if (!TestTrue(TEXT("Generated AS fixture exists"), FFileHelper::LoadFileToString(Source,
+        *(IPluginManager::Get().FindPlugin(TEXT("AngelscriptScriptVirtuals"))->GetBaseDir() / TEXT("Fixtures/PawnInitState.as"))))) return false;
+    auto Prepare = [&](const FString& Text, TArray<TSharedRef<FAngelscriptModuleDesc>>& Modules)
+    {
+        FFileHelper::SaveStringToFile(Text, *Filename);
+        FAngelscriptPreprocessor Preprocessor(Manager.ConfigSettings->BlueprintBindings);
+        Preprocessor.AddFile(Name + TEXT(".as"), Filename);
+        if (!Preprocessor.Preprocess()) return false;
+        Modules = Preprocessor.GetModulesToCompile();
+        // Unit isolation may keep unrelated healthy modules in this result.
+        const auto* Target = Modules.FindByPredicate([&](const auto& Module) { return Module->ModuleName == Name; });
+        return Target && !(*Target)->bCompileError;
+    };
+    ON_SCOPE_EXIT { IFileManager::Get().Delete(*Filename); };
+    TArray<TSharedRef<FAngelscriptModuleDesc>> Initial, Output;
+    if (!TestTrue(TEXT("Source still declares UPawnComponent"), Source.Contains(TEXT("class UShimSpikeComp : UPawnComponent")))) return false;
+    if (!TestTrue(TEXT("Public preprocessor hook accepts configured native overrides"), Prepare(Source, Initial))) return false;
+    bool bOriginalName = false, bLiteralPreserved = false;
+    for (const auto& PreparedModule : Initial)
+        for (const auto& Section : PreparedModule->Code)
+        {
+            bOriginalName |= Section.Code.Contains(TEXT("void OnRegister("));
+            TestFalse(TEXT("No renamed implementation leaks into generated code"), Section.Code.Contains(TEXT("__SoloASVirtual_")));
+            bLiteralPreserved |= Section.Code.Contains(TEXT("\"Super::OnRegister()\""));
+        }
+    TestTrue(TEXT("Configured source definitions retain original names"), bOriginalName);
+    TestTrue(TEXT("Super text in a string literal is untouched"), bLiteralPreserved);
+    if (!TestEqual(TEXT("AS class and interface virtuals compile"), uint8(Manager.CompileModules(ECompileType::FullReload, Initial, Output)), uint8(ECompileResult::FullyHandled))) return false;
+    auto Module = Manager.GetModule(Name);
+    auto ClassFor = [&](const TCHAR* ClassName) -> UClass* { auto Desc = Module->GetClass(ClassName); return Desc.IsValid() ? Desc->Class : nullptr; };
+    UClass* Class = ClassFor(TEXT("UShimSpikeComp"));
+    if (!TestNotNull(TEXT("Script class remains reflected"), Cast<UASClass>(Class))) return false;
+    TestEqual(TEXT("Reflected native parent is generated shim"), Class->GetSuperClass(), UASABPawnInitStateShim::StaticClass());
+    TestTrue(TEXT("Script class remains a PawnComponent"), Class->IsChildOf(UPawnComponent::StaticClass()));
+    UObject* CDO = Class->GetDefaultObject();
+    TestNotNull(TEXT("Script CDO created"), CDO);
+    TestTrue(TEXT("Adapter adds no behavior property"), FindFProperty<FBoolProperty>(Class, TEXT("bUseInitStateInterface")) == nullptr);
+    TestEqual(TEXT("Script field default is intact"), ReadInt(CDO, TEXT("Initialized")), 0);
+    TStrongObjectPtr<UGameInstance> GameInstance(NewObject<UGameInstance>(GEngine));
+    GameInstance->InitializeStandalone(TEXT("ScriptVirtualShimSpikeWorld"));
+    UWorld* World = GameInstance->GetWorld();
+    ON_SCOPE_EXIT
+    {
+        GameInstance->Shutdown();
+        World->DestroyWorld(false);
+        GEngine->DestroyWorldContext(World);
+    };
+    APawn* Actor = World->SpawnActor<APawn>();
+    UASABPawnInitStateShim* Object = NewObject<UASABPawnInitStateShim>(Actor, Class);
+    {
+        FAngelscriptContext Context(Object);
+        Context.PrepareExternal(Cast<UASClass>(Class)->ScriptTypePtr->GetMethodByDecl("bool HasNativeInheritance()"));
+        Context->SetObject(Object);
+        TestEqual(TEXT("Native base assignments execute in AS"), Context->Execute(), int(asEXECUTION_FINISHED));
+        TestTrue(TEXT("AS type inheritance remains consistent"), Context->GetReturnByte() != 0);
+    }
+    Object->bWantsInitializeComponent = false;
+    Actor->AddInstanceComponent(Object);
+    Object->RegisterComponentWithWorld(World);
+    TestEqual(TEXT("OnRegister reaches script"), ReadInt(Object, TEXT("Registered")), 1);
+    Object->bWantsInitializeComponent = true;
+    ViaComponent(Object);
+    TestEqual(TEXT("Direct native class vtable reaches script"), ReadInt(Object, TEXT("Initialized")), 17);
+    auto* Interface = Cast<IGameFrameworkInitStateInterface>(Object);
+    if (!TestNotNull(TEXT("Cast interface returns adjusted native subobject"), Interface)) return false;
+    TestEqual(TEXT("Interface vtable reaches script"), ViaInterface(Interface), FName(TEXT("ShimSpike17")));
+    TScriptInterface<IGameFrameworkInitStateInterface> ScriptInterface;
+    ScriptInterface.SetObject(Object); ScriptInterface.SetInterface(Interface);
+    TestEqual(TEXT("TScriptInterface reaches script"), ScriptInterface->GetFeatureName(), FName(TEXT("ShimSpike17")));
+    TestTrue(TEXT("Object/tag arguments and bool return marshal"), Interface->CanChangeInitState(nullptr, {}, {}));
+    Interface->HandleChangeInitState(nullptr, {}, {});
+    TestEqual(TEXT("Interface void call marshals arguments"), ReadInt(Object, TEXT("Handled")), 29);
+    UGameFrameworkComponentManager* InitManager = GameInstance->GetSubsystem<UGameFrameworkComponentManager>();
+    if (!TestNotNull(TEXT("Real InitState manager exists"), InitManager)) return false;
+    TestEqual(TEXT("Script OnRegister registered feature with engine"), InitManager->GetImplementerForFeature(Actor, FName(TEXT("ShimSpike17"))), static_cast<UObject*>(Object));
+    const FGameplayTag Desired = FGameplayTag::RequestGameplayTag(FName(TEXT("B9l.Init.S1")));
+    TestTrue(TEXT("Engine state machine drives script CanChange and HandleChange"), Interface->TryToChangeInitState(Desired));
+    TestEqual(TEXT("Engine state machine called script HandleChange"), ReadInt(Object, TEXT("Handled")), 31);
+    TestEqual(TEXT("Engine published state"), InitManager->GetInitStateForFeature(Actor, FName(TEXT("ShimSpike17"))), Desired);
+    auto* Missing = NewObject<UASABPawnInitStateShim>(Actor, ClassFor(TEXT("UShimSpikeMissing")));
+    TestEqual(TEXT("Missing method falls back to native interface"), ViaInterface(Missing), NAME_None);
+    TestTrue(TEXT("Missing bool method preserves native default"), Missing->CanChangeInitState(nullptr, {}, {}));
+    auto* Explicit = NewObject<UASABPawnInitStateShim>(Actor, ClassFor(TEXT("UShimSpikeExplicit")));
+    TestEqual(TEXT("Configured explicit class/interface combination reaches script"), ViaInterface(Explicit), FName(TEXT("ShimSpikeExplicit")));
+    UClass* ChildClass = ClassFor(TEXT("UShimSpikeChild"));
+    TestTrue(TEXT("Script inheritance preserves reflected parent"), ChildClass && ChildClass->GetSuperClass() == Class);
+    auto* Child = NewObject<UASABPawnInitStateShim>(Actor, ChildClass);
+    TestEqual(TEXT("Inherited script method reaches native interface"), ViaInterface(Child), FName(TEXT("ShimSpike17")));
+    UBlueprint* Blueprint = FKismetEditorUtilities::CreateBlueprint(Class, GetTransientPackage(),
+        MakeUniqueObjectName(GetTransientPackage(), UBlueprint::StaticClass(), TEXT("ShimSpikeBP")), BPTYPE_Normal,
+        UBlueprint::StaticClass(), UBlueprintGeneratedClass::StaticClass());
+    if (!TestTrue(TEXT("Blueprint child compiles"), Blueprint && Blueprint->GeneratedClass && Blueprint->Status != BS_Error)) return false;
+    TestTrue(TEXT("Blueprint child CDO created"), Blueprint->GeneratedClass->GetDefaultObject() != nullptr);
+    auto* BlueprintObject = NewObject<UASABPawnInitStateShim>(Actor, Blueprint->GeneratedClass);
+    TestEqual(TEXT("Blueprint child dispatch reaches script"), ViaInterface(BlueprintObject), FName(TEXT("ShimSpike17")));
+    auto* Exception = NewObject<UASABPawnInitStateShim>(Actor, ClassFor(TEXT("UShimSpikeException")));
+    AddExpectedError(TEXT("Null pointer access"), EAutomationExpectedErrorFlags::Contains, 0);
+    AddExpectedError(TEXT("^\\s*ScriptVirtualShimSpike\\s*$"), EAutomationExpectedErrorFlags::Contains, 1);
+    AddExpectedError(TEXT("FName UShimSpikeException::GetFeatureName"), EAutomationExpectedErrorFlags::Contains, 1);
+    AddExpectedError(TEXT("in ScriptVirtualShimSpikeWorld"), EAutomationExpectedErrorFlags::Contains, 1);
+    TestEqual(TEXT("Native script exception is contained"), ViaInterface(Exception), NAME_None);
+    Object->UnregisterComponent();
+    TestEqual(TEXT("OnUnregister reaches script"), ReadInt(Object, TEXT("Unregistered")), 1);
+    TestNull(TEXT("Script OnUnregister removed feature from engine"), InitManager->GetImplementerForFeature(Actor, FName(TEXT("ShimSpike17"))));
+    // Original-name VM virtuals must dispatch exactly once at two script levels.
+    auto ScriptCall = [&](const char* Declaration, UObject* Receiver, FName* NameResult = nullptr)
+    {
+        // Use the actual VM declaration: UObject source spelling has an implicit
+        // handle that GetFunctionByDecl does not insert for this external lookup.
+        FString Expected(UTF8_TO_TCHAR(Declaration)); Expected.RemoveSpacesInline();
+        asIScriptFunction* Function = nullptr;
+        for (asUINT Index = 0; Index < Module->ScriptModule->GetFunctionCount(); ++Index)
+        {
+            auto* Candidate = Module->ScriptModule->GetFunctionByIndex(Index);
+            FString Actual(UTF8_TO_TCHAR(Candidate->GetDeclaration(false, false, false, true)));
+            Actual.ReplaceInline(TEXT("@"), TEXT("")); Actual.RemoveSpacesInline();
+            if (Actual == Expected) { Function = Candidate; break; }
+        }
+        if (Function) AddInfo(FString::Printf(TEXT("SHIM-ENTRY %s"), UTF8_TO_TCHAR(Function->GetDeclaration(false, false, false, true))));
+        if (!TestNotNull(TEXT("External script call exists"), Function)) return false;
+        FAngelscriptContext Context(Receiver);
+        Context.PrepareExternal(Function);
+        int TypeId = 0; asDWORD Flags = 0; Function->GetParam(0, &TypeId, &Flags);
+        if ((Flags & asTM_INOUTREF) != 0) Context->SetArgAddress(0, &Receiver);
+        else Context->SetArgObject(0, Receiver);
+        const int Status = Context->Execute();
+        TestEqual(TEXT("External script call finishes"), Status, int(asEXECUTION_FINISHED));
+        if (Status == asEXECUTION_FINISHED && NameResult) *NameResult = *static_cast<FName*>(Context->GetReturnObject());
+        return Status == asEXECUTION_FINISHED;
+    };
+    FName ScriptMissingResult;
+    ScriptCall("FName ShimExternalMissing(UShimSpikeMissing)", Missing, &ScriptMissingResult);
+    TestEqual(TEXT("Script missing override forwards to native Super"), ScriptMissingResult, NAME_None);
+    for (bool bFromScript : {false, true})
+    {
+        auto* Grand = NewObject<UASABPawnInitStateShim>(Actor, ClassFor(TEXT("UShimSpikeGrandchild")));
+        Grand->bWantsInitializeComponent = false;
+        Grand->RegisterComponentWithWorld(World);
+        Grand->bWantsInitializeComponent = true;
+        if (bFromScript) ScriptCall("void ShimExternalInitialize(UShimSpikeComp)", Grand);
+        else ViaComponent(Grand);
+        TestEqual(TEXT("Most derived override runs exactly once"), ReadInt(Grand, TEXT("GrandchildInitializeCalls")), 1);
+        TestEqual(TEXT("First script Super runs exactly once"), ReadInt(Grand, TEXT("ChildInitializeCalls")), 1);
+        TestEqual(TEXT("Root script Super runs exactly once"), ReadInt(Grand, TEXT("InitializeCalls")), 1);
+        TestTrue(TEXT("Root script Super reaches native initialization"), Grand->HasBeenInitialized());
+        const int Before = CallCounts[0];
+        const int ChildBefore = CallCounts[1];
+        FName Result;
+        if (bFromScript) ScriptCall("FName ShimExternalFeature(UShimSpikeComp)", Grand, &Result);
+        else Result = ViaInterface(Grand);
+        TestEqual(TEXT("Most-derived interface result"), Result, FName(TEXT("ShimSpike17")));
+        TestEqual(TEXT("Root interface override once"), CallCounts[0] - Before, 1);
+        TestEqual(TEXT("Derived interface override once"), CallCounts[1] - ChildBefore, 1);
+        Grand->UnregisterComponent();
+    }
+    // Unadapted native classes retain their existing bindings.
+    for (const char* NativeType : {"UActorComponent", "UPawnComponent"})
+    {
+        auto* Type = Manager.GetScriptEngine()->GetTypeInfoByName(NativeType);
+        if (!TestNotNull(TEXT("Baseline native type exists"), Type)) return false;
+        TestNull(TEXT("Native Super aliases do not escape the shim"), Type->GetMethodByDecl("void __SoloASSuper_OnRegister()"));
+    }
+    auto* Native = NewObject<UAbilitySystemComponent>(Actor);
+    Native->bWantsInitializeComponent = false; Native->RegisterComponentWithWorld(World);
+    Native->bWantsInitializeComponent = true;
+    ScriptCall("void ShimExternalNative(UAbilitySystemComponent)", Native);
+    TestTrue(TEXT("Existing non-shim native binding still initializes component"), Native->HasBeenInitialized());
+    Native->UnregisterComponent();
+    auto* MissingType = Cast<UASClass>(ClassFor(TEXT("UShimSpikeMissing")))->ScriptTypePtr;
+    auto* Fallback = static_cast<asCScriptFunction*>(MissingType->GetMethodByDecl("FName GetFeatureName() const"));
+    if (!TestNotNull(TEXT("Generated missing-override fallback exists"), Fallback)) return false;
+    TestTrue(TEXT("Fallback uses the existing hidden-generated-code trait"), Fallback->traits.GetTrait(asTRAIT_GENERATED_FUNCTION));
+    TestEqual(TEXT("Fallback retains original name for diagnostics"), FString(ANSI_TO_TCHAR(Fallback->GetName())), FString(TEXT("GetFeatureName")));
+    const FString DocsDir = FPaths::ProjectDir() / TEXT("Docs/angelscript/generated");
+    IFileManager::Get().MakeDirectory(*DocsDir, true);
+    FAngelscriptDocs::DumpDocumentation(Manager.GetScriptEngine());
+    FString ShimDocs;
+    TestTrue(TEXT("Native shim documentation was generated"), FFileHelper::LoadFileToString(ShimDocs, *(DocsDir / TEXT("UASABPawnInitStateShim.hpp"))));
+    TestFalse(TEXT("Qualified native aliases are hidden from docs"), ShimDocs.Contains(TEXT("__SoloASSuper_")));
+    TestFalse(TEXT("No implementation rename appears in docs"), ShimDocs.Contains(TEXT("__SoloASVirtual_")));
+    TestFalse(TEXT("Generated script fallback has no user documentation artifact"), FPaths::FileExists(DocsDir / TEXT("UShimSpikeMissing.hpp")));
+    if (HasAnyErrors()) return false;
+    UE_LOG(LogTemp, Display, TEXT("SHIM-SPIKE initial native-parent, CDO, Blueprint, virtual/Super, scope and docs assertions passed"));
+    TArray<TSharedRef<FAngelscriptModuleDesc>> Identical;
+    if (!TestTrue(TEXT("Same source prepares"), Prepare(Source, Identical))) return false;
+    if (!TestEqual(TEXT("Same-source soft reload"), uint8(Manager.CompileModules(ECompileType::SoftReloadOnly, Identical, Output)), uint8(ECompileResult::FullyHandled))) return false;
+    TestEqual(TEXT("Same-source reload preserves dispatch"), ViaInterface(Interface), FName(TEXT("ShimSpike17")));
+    TArray<TSharedRef<FAngelscriptModuleDesc>> Changed;
+    if (!TestTrue(TEXT("Changed body prepares"), Prepare(Source.Replace(TEXT("ShimSpike17"), TEXT("ShimSpike43")), Changed))) return false;
+    if (!TestEqual(TEXT("Changed body soft reloads"), uint8(Manager.CompileModules(ECompileType::SoftReloadOnly, Changed, Output)), uint8(ECompileResult::FullyHandled))) return false;
+    TestEqual(TEXT("Soft reload retains reflected class"), Manager.GetModule(Name)->GetClass(TEXT("UShimSpikeComp"))->Class, Class);
+    TestEqual(TEXT("Soft reload invalidates cached function"), ViaInterface(Interface), FName(TEXT("ShimSpike43")));
+    AddExpectedError(TEXT("script-virtual-signature-mismatch:"), EAutomationExpectedErrorFlags::Contains, 1);
+    TArray<TSharedRef<FAngelscriptModuleDesc>> BadSignature;
+    TestTrue(TEXT("Mismatched source prepares without being treated as an override"), Prepare(
+        Source + TEXT("class UShimBadSignature : UPawnComponent { void InitializeComponent(int Wrong) override {} }"), BadSignature));
+    TestEqual(TEXT("Signature mismatch retains normal compiler rejection"), uint8(Manager.CompileModules(ECompileType::FullReload, BadSignature, Output)), uint8(ECompileResult::Error));
+    TestFalse(TEXT("Rejected class is not published"), Manager.GetClass(TEXT("UShimBadSignature")).IsValid());
+    TestEqual(TEXT("Rejected source preserves the live reflected class"), Manager.GetModule(Name)->GetClass(TEXT("UShimSpikeComp"))->Class, Class);
+    TestEqual(TEXT("Rejected source preserves live dispatch"), ViaInterface(Interface), FName(TEXT("ShimSpike43")));
+    // Check the public hook's rejection paths without starting a bad native build.
+    AddExpectedError(TEXT("script-virtual-adapter-missing"), EAutomationExpectedErrorFlags::Contains, 1);
+    TArray<TSharedRef<FAngelscriptModuleDesc>> Negative;
+    TestFalse(TEXT("Unconfigured class/interface combination rejected"), Prepare(TEXT("class UShimBadCombo : UActorComponent, IGameFrameworkInitStateInterface {}"), Negative));
+    SoloASCoreExtensions::ScriptVirtuals::UnregisterAdapter(UASABPawnInitStateShim::StaticClass());
+    ON_SCOPE_EXIT { RegisterPawnInitStateAdapter(); };
+    AddExpectedError(TEXT("script-virtual-adapter-missing"), EAutomationExpectedErrorFlags::Contains, 1);
+    TestFalse(TEXT("Missing generated module diagnosed before instantiation"), Prepare(TEXT("class UShimAbsent : UPawnComponent {}"), Negative));
+    return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FScriptVirtualB3ReloadRepro, "SoloAS.Extensions.ScriptVirtualB3ReloadRepro",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FScriptVirtualB3ReloadRepro::RunTest(const FString&)
+{
+    auto& Manager = FAngelscriptManager::Get();
+    if (!TestTrue(TEXT("Original full B3 owner is loaded"), Manager.GetClass(TEXT("UB3UntriggeredEventOwner")).IsValid())) return false;
+    const FString Filename = FPaths::ProjectSavedDir() / TEXT("B3ReloadRepro.as");
+    ON_SCOPE_EXIT { IFileManager::Get().Delete(*Filename); };
+    FString Source = TEXT("class UB3ReloadUnrelated : UObject { int Value() { return 1; } }");
+    FFileHelper::SaveStringToFile(Source, *Filename);
+    auto Compile = [&](ECompileType Mode)
+    {
+        FAngelscriptPreprocessor Preprocessor(Manager.ConfigSettings->BlueprintBindings);
+        Preprocessor.AddFile(TEXT("B3ReloadRepro.as"), Filename);
+        if (!Preprocessor.Preprocess()) return ECompileResult::Error;
+        TArray<TSharedRef<FAngelscriptModuleDesc>> Output;
+        return Manager.CompileModules(Mode, Preprocessor.GetModulesToCompile(), Output);
+    };
+    if (!TestEqual(TEXT("Unrelated module initial compile"), uint8(Compile(ECompileType::FullReload)), uint8(ECompileResult::FullyHandled))) return false;
+    Source.ReplaceInline(TEXT("return 1"), TEXT("return 2"));
+    FFileHelper::SaveStringToFile(Source, *Filename);
+    UE_LOG(LogTemp, Display, TEXT("B3-REPRO unrelated UObject body-only soft reload; no shim receiver"));
+    TestEqual(TEXT("Untriggered B3 CDO survives soft reload"), uint8(Compile(ECompileType::SoftReloadOnly)), uint8(ECompileResult::FullyHandled));
+    return !HasAnyErrors();
+}
+#endif

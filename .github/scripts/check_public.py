@@ -14,6 +14,10 @@ SOURCE_SUFFIXES = {'.h', '.hpp', '.c', '.cpp', '.cs', '.as', '.py', '.sh', '.S',
 TEXT_SUFFIXES = SOURCE_SUFFIXES | {'.md', '.rst', '.txt', '.json', '.ini', '.uplugin', '.yml', '.yaml'}
 
 
+LIBFFI_ROOT = 'AngelscriptAutoBind/ThirdParty/libffi/'
+# Bind the reviewed NOTICE registration rather than trusting a PR to rehash its own edits.
+LIBFFI_PROVENANCE_SHA256 = '2d31e2a9447eeb68df5199d0461ae78a41a646ac518db7e99c05fa3e50601de5'
+
 # Longest directory prefix wins; Cuviss changes follow their plugin's license.
 SOURCE_LICENSES = {
     'SoloASBridge/Source/ThirdParty/Detours/src/': ('MIT',),
@@ -23,7 +27,7 @@ SOURCE_LICENSES = {
         ('Apache-2.0', 'MIT', 'Apache-2.0 OR MIT', '(Apache-2.0 OR MIT)',
          'MIT OR Apache-2.0', '(MIT OR Apache-2.0)'),
     'AngelscriptManualBindPlugins/AngelscriptEnhancedInput/': ('MIT',),
-    'AngelscriptAutoBind/ThirdParty/libffi/': ('MIT',),
+    LIBFFI_ROOT: ('MIT',),
     '': ('MPL-2.0',),
 }
 
@@ -47,9 +51,62 @@ def third_party_exempt(name):
     return False
 
 
-def license_errors(name, text, require_spdx=False):
+def check_libffi_licenses(root):
+    """Return the exact NOTICE-registered paths that qualify for an SPDX waiver, plus errors."""
+    root = root.resolve()
+    directory = root / LIBFFI_ROOT
+    plugin = directory.parent.parent
+    if not directory.exists():
+        return set(), []
+
+    def read_original(name):
+        path = directory / name
+        if not path.is_file() or path.resolve() != path:
+            raise ValueError('missing or linked file: ' + name)
+        return path.read_bytes()
+
+    try:
+        raw = read_original('provenance.json')
+        registration = json.loads(raw)
+        entries = {}
+        for group in ('upstreamFiles', 'configuredFiles'):
+            for name, digest in registration[group].items():
+                if (not re.fullmatch(r'[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*', name)
+                        or any(part in ('.', '..') for part in name.split('/')) or name in entries
+                        or not re.fullmatch(r'[0-9a-f]{64}', digest)):
+                    raise ValueError('invalid exact-file registration: ' + name)
+                entries[name] = digest
+        notice = (plugin / 'NOTICE').read_text(encoding='utf-8')
+        if (registration['license'] != 'MIT' or SOURCE_LICENSES[LIBFFI_ROOT] != ('MIT',)
+                or 'MIT; see ThirdParty/libffi/LICENSE' not in notice
+                or 'ThirdParty/libffi/provenance.json' not in notice):
+            raise ValueError('original MIT license or NOTICE registration differs')
+        if hashlib.sha256(raw).hexdigest() != LIBFFI_PROVENANCE_SHA256:
+            raise ValueError('provenance SHA-256 differs from the reviewed registration')
+        if hashlib.sha256(read_original('LICENSE')).hexdigest() != entries['LICENSE']:
+            raise ValueError('original MIT LICENSE SHA-256 differs')
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        return set(), [LIBFFI_ROOT + str(exc)]
+
+    verified = set()
+    errors = []
+    for name, digest in sorted(entries.items()):
+        if name == 'LICENSE':
+            continue
+        try:
+            if hashlib.sha256(read_original(name)).hexdigest() != digest:
+                raise ValueError(name + ': registered SHA-256 differs')
+            verified.add(LIBFFI_ROOT + name)
+        except (OSError, ValueError) as exc:
+            errors.append(LIBFFI_ROOT + str(exc))
+    return verified, errors
+
+
+def license_errors(name, text, require_spdx=False, verified_libffi=()):
     if Path(name).suffix not in SOURCE_SUFFIXES:
         return []
+    if name.startswith(LIBFFI_ROOT) and name not in verified_libffi:
+        return [name + ': unregistered or unverified vendored source']
     allowed = next(SOURCE_LICENSES[prefix] for prefix in
                    sorted(SOURCE_LICENSES, key=len, reverse=True) if name.startswith(prefix))
     header = '\n'.join(text.splitlines()[:20])
@@ -86,6 +143,18 @@ def terminology_errors(name, text):
         lane = 'ha' + 'ze'
         prose = prose.replace('"' + lane + '"', '"protocol-lane"')
         prose = prose.replace('"--lane must be stock or ' + lane + '"', '"protocol lane error"')
+    # AutoBind's legacy profile identifiers and executable probe stay byte-for-byte intact.
+    literals = {
+        'AngelscriptAutoBind/Build/AutoBindBuildTool/Program.cs': (
+            '"ha\x7ae-5.7-editor-target-required"', '"ha\x7ae-5.7-engine-required"', '"Ha\x7ae-5.7"',
+            'engineDir.IndexOf("Ha\x7ae", StringComparison.OrdinalIgnoreCase)'),
+        'AngelscriptAutoBind/Source/AngelscriptAutoBindGenerator/Private/AngelscriptAutoBindGenerator.cpp': (
+            'TEXT("ha\x7ae-")',),
+        'AngelscriptAutoBind/Source/AngelscriptAutoBindGenerator/Public/AngelscriptAutoBindGenerator.h': (
+            'TEXT("ha\x7ae-5.7-runtime-script-name-v1")',),
+    }
+    for literal in literals.get(name, ()):
+        prose = prose.replace(literal, '<legacy-profile-id>')
     return [name + ': unqualified upstream fork reference'] if re.search(r'\bHaze\b', prose, re.I) else []
 
 
@@ -99,7 +168,7 @@ def terminology():
 
 def licenses():
     baseline = json.loads((ROOT / '.github/license-headers.json').read_text())
-    errors = []
+    verified_libffi, errors = check_libffi_licenses(ROOT)
     base = __import__('os').environ.get('PR_BASE_SHA')
     if base:
         old = json.loads(subprocess.check_output(['git', '-C', str(ROOT), 'show', base + ':.github/license-headers.json']))
@@ -116,8 +185,8 @@ def licenses():
         if name in baseline:
             if actual != baseline[name]:
                 errors.append(name + ': retained license notices changed; maintainer review required')
-        errors.extend(license_errors(name, path.read_text(errors='replace'),
-                                     require_spdx=name not in baseline and not third_party_exempt(name)))
+        require_spdx = name not in baseline and name not in verified_libffi and not third_party_exempt(name)
+        errors.extend(license_errors(name, path.read_text(errors='replace'), require_spdx, verified_libffi))
     return errors
 
 

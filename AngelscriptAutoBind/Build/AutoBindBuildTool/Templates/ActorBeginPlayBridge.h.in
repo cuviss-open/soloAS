@@ -1,0 +1,72 @@
+// Copyright Cuviss Studio. All Rights Reserved.
+// __ASAB_GENERATED_COMMENT_TAG__
+// ASAB_ACTOR_BEGIN_PLAY_OWNER=__ASAB_GENERATED_OWNER__
+// ASAB_ACTOR_BEGIN_PLAY_VERSION=__ASAB_GENERATED_VERSION__
+// UE-AS fork 5.7 P4e fixed pre-native AActor::BeginPlay bridge.
+#pragma once
+
+#include "Components/ActorComponent.h"
+#include "GameFramework/Actor.h"
+#include "AAActorBeginPlay_Bridge.generated.h"
+
+UCLASS(Blueprintable)
+class ANGELSCRIPTAUTOBINDGENERATED_API AAActorBeginPlay_Bridge : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	virtual void BeginPlay() override;
+
+#if WITH_DEV_AUTOMATION_TESTS
+	/** Test-only evidence that this bridge reached its qualified native base. */
+	uint32 GetBeginPlayBaseCallCountForTesting() const
+	{
+		return BeginPlayBaseCallCountForTesting;
+	}
+
+	uint32 GetCompletedPreNativeCallbackCountForTesting() const
+	{
+		return CompletedPreNativeCallbackCountForTesting;
+	}
+
+private:
+	uint32 BeginPlayBaseCallCountForTesting = 0;
+	uint32 CompletedPreNativeCallbackCountForTesting = 0;
+#endif
+};
+
+/** Native test-only lifecycle witness owned by AAActorBeginPlay_TestActor. */
+UCLASS()
+class ANGELSCRIPTAUTOBINDGENERATED_API UActorBeginPlay_TestComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	virtual void BeginPlay() override;
+
+#if WITH_DEV_AUTOMATION_TESTS
+	/** Public test-only count of real component BeginPlay delivery. */
+	uint32 BeginPlayCountForTesting = 0;
+	/** Public test-only pre-native callback completion count observed at component BeginPlay. */
+	uint32 CompletedPreNativeCallbackCountAtBeginPlayForTesting = 0;
+#endif
+};
+
+/** Native test-only bridge subclass supplying the primary AS fixture component. */
+UCLASS(Blueprintable)
+class ANGELSCRIPTAUTOBINDGENERATED_API AAActorBeginPlay_TestActor : public AAActorBeginPlay_Bridge
+{
+	GENERATED_BODY()
+
+public:
+	AAActorBeginPlay_TestActor();
+
+	UActorBeginPlay_TestComponent* GetBeginPlayTestComponent() const
+	{
+		return BeginPlayTestComponent;
+	}
+
+private:
+	UPROPERTY()
+	TObjectPtr<UActorBeginPlay_TestComponent> BeginPlayTestComponent;
+};

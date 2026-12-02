@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright Cuviss Studio.
 #include "BlueprintQuickCallsExtension.h"
+#include "Shared/CoreExtensionsSettings.h"
 #include "BlueprintQuickCallShared.h"
 #include "BlueprintInheritance/SoloASBlueprintImportEditor.h"
 #include "AngelscriptBinds.h"
@@ -161,9 +162,7 @@ TMap<FString, FString> ProjectBlueprintBindings()
 }
 TArray<FString> ProjectBlueprintDependencies()
 {
-    TArray<FString> Dependencies;
-    GConfig->GetArray(TEXT("/Script/AngelscriptCode.AngelscriptSettings"), TEXT("BlueprintDependencies"), Dependencies, GEngineIni);
-    return Dependencies;
+    return ReadBlueprintDependencies();
 }
 
 UClass* Resolve(const FString& Filename, const FString& Name, FString& Error)
@@ -192,8 +191,7 @@ UClass* Resolve(const FString& Filename, const FString& Name, FString& Error)
     }
     if (Path.IsEmpty())
     {
-        TArray<FString> Aliases;
-        GConfig->GetArray(TEXT("SoloASCoreExtensions"), TEXT("BlueprintAliases"), Aliases, GEngineIni);
+        TArray<FString> Aliases = ReadBlueprintMappings(false);
         for (const FString& Alias : Aliases)
         {
             FString Key, Value;
@@ -732,8 +730,7 @@ static void PrepareConfiguredBlueprintImports()
     if (!Enabled) return;
     const auto Dependencies = ProjectBlueprintDependencies();
     TMap<FString, FString> Known;
-    TArray<FString> Aliases;
-    GConfig->GetArray(TEXT("SoloASCoreExtensions"), TEXT("BlueprintAliases"), Aliases, GEngineIni);
+    TArray<FString> Aliases = ReadBlueprintMappings(false);
     for (const FString& Alias : Aliases)
     {
         FString Name, Path;

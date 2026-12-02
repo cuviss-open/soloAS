@@ -861,6 +861,31 @@ void FAngelscriptDebugServer::ProcessMessages()
 	}
 }
 
+                                                                                              
+static TSharedPtr<FAngelscriptModuleDesc> ResolveDebugBreakpointModule(FAngelscriptManager& Manager,
+    const FString& Filename, TSharedPtr<FAngelscriptModuleDesc> Hint)
+{
+    // Appended modules need not follow Runtime's root-relative names. The filename
+    // carried by the client is authoritative for gated source operations.
+    const auto HasSection = [&Filename](const FAngelscriptModuleDesc& Module)
+    {
+        return Module.Code.ContainsByPredicate([&Filename](const FAngelscriptModuleDesc::FCodeSection& Section)
+        {
+            return FPaths::IsSamePath(Filename, Section.AbsoluteFilename);
+        });
+    };
+    if (Hint.IsValid() && HasSection(*Hint)) return Hint;
+    TSharedPtr<FAngelscriptModuleDesc> Found;
+    for (const auto& Module : Manager.GetActiveModules())
+    {
+        if (!Module->ScriptModule || !HasSection(*Module)) continue;
+        if (Found.IsValid()) return nullptr;
+        Found = Module;
+    }
+    return Found;
+}
+                                                                                            
+
 void FAngelscriptDebugServer::HandleMessage(EDebugMessageType MessageType, FArrayReaderPtr Datagram, class FSocket* Client)
 {
                                                                                               
@@ -1045,15 +1070,16 @@ void FAngelscriptDebugServer::HandleMessage(EDebugMessageType MessageType, FArra
                                                                                               
         if (Private::DebugAccess().Enabled.load(std::memory_order_acquire))
         {
+            ModuleDesc = ResolveDebugBreakpointModule(Manager, BP.Filename, MoveTemp(ModuleDesc));
+            if (!ModuleDesc.IsValid() || !ModuleDesc->ScriptModule) return;
             auto View = AccessRead.View;
-            View.Scope = ModuleDesc.IsValid() ? EDebugAccessScope::Script : EDebugAccessScope::Unknown;
-            if (ModuleDesc.IsValid()) View.ModuleGenerationId = { ModuleDesc->ModuleName,
+            View.Scope = EDebugAccessScope::Script;
+            View.ModuleGenerationId = { ModuleDesc->ModuleName,
                 Private::GetModuleGeneration(static_cast<asCModule*>(ModuleDesc->ScriptModule)) };
             View.SourceIdentity.Reset();
-            if (ModuleDesc.IsValid())
-                for (const auto& Section : ModuleDesc->Code)
-                    if (FPaths::IsSamePath(BP.Filename, Section.AbsoluteFilename))
-                        { View.SourceIdentity = Section.AbsoluteFilename; break; }
+            for (const auto& Section : ModuleDesc->Code)
+                if (FPaths::IsSamePath(BP.Filename, Section.AbsoluteFilename))
+                    { View.SourceIdentity = Section.AbsoluteFilename; break; }
             if (!Private::AllowDebugRead(View) || !Private::AllowDebugModule(ModuleDesc->ScriptModule)) return;
             AccessRead.View = View;
         }
@@ -1093,15 +1119,16 @@ void FAngelscriptDebugServer::HandleMessage(EDebugMessageType MessageType, FArra
                                                                                               
         if (Private::DebugAccess().Enabled.load(std::memory_order_acquire))
         {
+            ModuleDesc = ResolveDebugBreakpointModule(Manager, BP.Filename, MoveTemp(ModuleDesc));
+            if (!ModuleDesc.IsValid() || !ModuleDesc->ScriptModule) return;
             auto View = AccessRead.View;
-            View.Scope = ModuleDesc.IsValid() ? EDebugAccessScope::Script : EDebugAccessScope::Unknown;
-            if (ModuleDesc.IsValid()) View.ModuleGenerationId = { ModuleDesc->ModuleName,
+            View.Scope = EDebugAccessScope::Script;
+            View.ModuleGenerationId = { ModuleDesc->ModuleName,
                 Private::GetModuleGeneration(static_cast<asCModule*>(ModuleDesc->ScriptModule)) };
             View.SourceIdentity.Reset();
-            if (ModuleDesc.IsValid())
-                for (const auto& Section : ModuleDesc->Code)
-                    if (FPaths::IsSamePath(BP.Filename, Section.AbsoluteFilename))
-                        { View.SourceIdentity = Section.AbsoluteFilename; break; }
+            for (const auto& Section : ModuleDesc->Code)
+                if (FPaths::IsSamePath(BP.Filename, Section.AbsoluteFilename))
+                    { View.SourceIdentity = Section.AbsoluteFilename; break; }
             if (!Private::AllowDebugRead(View) || !Private::AllowDebugModule(ModuleDesc->ScriptModule)) return;
             AccessRead.View = View;
         }
@@ -1697,6 +1724,12 @@ void FAngelscriptDebugServer::SendCallStack(FSocket* Client)
 					const char* SectionName = nullptr;
 					Frame.LineNumber = Context->GetLineNumber(i, nullptr, &SectionName);
 					Frame.Source = SectionName ? ANSI_TO_TCHAR(SectionName) : TEXT("");
+                                                                                              
+                    // Script sections may be relative to the Editor, not the adapter's working directory.
+                    if (Private::DebugAccess().Enabled.load(std::memory_order_acquire)
+                        && Frames && !Frame.Source.IsEmpty() && FPaths::IsRelative(Frame.Source))
+                        Frame.Source = FPaths::ConvertRelativePathToFull(Frame.Source);
+                                                                                            
 
 					if (AngelscriptDebugServer::DebugAdapterVersion >= 1)
 						Frame.ModuleName = ScriptFunction->GetModuleName() ? ANSI_TO_TCHAR(ScriptFunction->GetModuleName()) : TEXT("");

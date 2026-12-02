@@ -1,0 +1,94 @@
+// Copyright Cuviss Studio. All Rights Reserved.
+#include "AngelscriptAutoBindGenerated.h"
+#include "AngelscriptManualBindCoreRegistry.h"
+
+// __ASAB_GENERATED_COMMENT_TAG__: origin=cpp | target-module=EnhancedInput | symbol=generated-shard | purpose=manifest-derived plan metadata only | docs=This file has no Generator or Runtime dependency. | reproducible=true | manual-edit=forbidden
+// Generated shard; change the ini tag and regenerate this file to update provenance comments.
+namespace AngelscriptAutoBind
+{
+	namespace EnhancedInputPrivate
+	{
+		constexpr int32 ModuleLength = 13;
+		constexpr int32 OwnerLength = 33;
+		constexpr int32 ScriptNameLength = 49;
+		constexpr int32 HeaderShaLength = 64;
+		constexpr const TCHAR* Module = TEXT("EnhancedInput");
+		constexpr const TCHAR* Owner = TEXT("UEnhancedPlayerMappableKeyProfile");
+		constexpr const TCHAR* ScriptName = TEXT("UEnhancedPlayerMappableKeyProfile::FindKeyMapping");
+		constexpr const TCHAR* HeaderSha = TEXT("6e0fd6a449740a3b1599e35508aff6893c73bdc5c1b7bfec31da6edce1a52459");
+		constexpr const TCHAR* NativeId = TEXT("ASAB.Binding.v1|module=13:EnhancedInput|name=49:UEnhancedPlayerMappableKeyProfile::FindKeyMapping|signature=50:FPlayerKeyMapping*(const FMapPlayerKeyArgs&) const|kind=2");
+		constexpr const TCHAR* K2Id = TEXT("ASAB.Binding.v1|module=13:EnhancedInput|name=52:UEnhancedPlayerMappableKeyProfile::K2_FindKeyMapping|signature=55:void(FPlayerKeyMapping&,const FMapPlayerKeyArgs&) const|kind=2");
+		constexpr const TCHAR* NativeSig = TEXT("canonical-profile=39:angelscript-canonical-call-signature-v1|hidden-transform=36:angelscript-hidden-call-transform-v1|shape=2|const=1|return=26:TRawPtr<FPlayerKeyMapping>|params=1|param=17:FMapPlayerKeyArgs|direction=2:in");
+		constexpr const TCHAR* K2Sig = TEXT("canonical-profile=39:angelscript-canonical-call-signature-v1|hidden-transform=36:angelscript-hidden-call-transform-v1|shape=2|const=1|return=4:void|params=2|param=17:FPlayerKeyMapping|direction=3:out|param=17:FMapPlayerKeyArgs|direction=2:in");
+		constexpr const TCHAR* NativeRegistration = TEXT("ASAB.Registration.v1|module=13:EnhancedInput|name=49:UEnhancedPlayerMappableKeyProfile::FindKeyMapping|signature=221:canonical-profile=39:angelscript-canonical-call-signature-v1|hidden-transform=36:angelscript-hidden-call-transform-v1|shape=2|const=1|return=26:TRawPtr<FPlayerKeyMapping>|params=1|param=17:FMapPlayerKeyArgs|direction=2:in");
+		constexpr const TCHAR* K2Registration = TEXT("ASAB.Registration.v1|module=13:EnhancedInput|name=49:UEnhancedPlayerMappableKeyProfile::FindKeyMapping|signature=241:canonical-profile=39:angelscript-canonical-call-signature-v1|hidden-transform=36:angelscript-hidden-call-transform-v1|shape=2|const=1|return=4:void|params=2|param=17:FPlayerKeyMapping|direction=3:out|param=17:FMapPlayerKeyArgs|direction=2:in");
+		constexpr const TCHAR* NativeNameFingerprint = TEXT("ASAB.NameFingerprint.v1.sha1=096e5c7b10f462ef9fe190960b0a8cf2c723531f");
+		constexpr const TCHAR* K2NameFingerprint = TEXT("ASAB.NameFingerprint.v1.sha1=7808b9764e6f8a9221499b62e0e60b33a3f76695");
+		constexpr const TCHAR* NativeReason = TEXT("name-collision-overload-coexistence");
+		constexpr const TCHAR* K2Reason = TEXT("name-collision-with-reflected");
+		FString PlanFingerprint(const TCHAR* NameFingerprint, uint32 Decision, const TCHAR* DecisionName, const TCHAR* FinalName, const TCHAR* Signature, const TCHAR* Reason)
+		{
+			return FString::Printf(TEXT("ASAB.EnhancedInputFingerprint.v2|name-arbitration=%d:%s|decision=%u:%s|final-name=%d:%s|canonical-signature=%d:%s|reason=%d:%s|header-sha256=64:%s|virtual=1|as-overrideable=0|no-as-override"), FCString::Strlen(NameFingerprint), NameFingerprint, Decision, DecisionName, FCString::Strlen(FinalName), FinalName, FCString::Strlen(Signature), Signature, FCString::Strlen(Reason), Reason, HeaderSha);
+		}
+
+		FString TypeId(const TCHAR* TypeName, int32 TypeLength)
+		{
+			return FString::Printf(TEXT("ASAB.Binding.v1|module=13:EnhancedInput|name=%d:%s|signature=4:type|kind=0"), TypeLength, TypeName);
+		}
+		FString TypeFingerprint(const TCHAR* TypeName, int32 TypeLength)
+		{
+			return FString::Printf(TEXT("ASAB.EnhancedInputTypeFingerprint.v1|module=13:EnhancedInput|type=%d:%s|header-sha256=64:%s|evidence=existing-reflected-type"), TypeLength, TypeName, HeaderSha);
+		}
+		FAutoBindPlanEntry MakeType(const TCHAR* TypeName, int32 TypeLength, const FString& Tag)
+		{
+			FAutoBindPlanEntry Entry;
+			Entry.BindingId = TypeId(TypeName, TypeLength);
+			Entry.RegistrationKey = FString::Printf(TEXT("ASAB.Registration.v1|module=13:EnhancedInput|name=%d:%s|signature=4:type"), TypeLength, TypeName);
+			Entry.Fingerprint = TypeFingerprint(TypeName, TypeLength);
+			Entry.Module = FName(Module); Entry.ScriptModule = Module; Entry.ScriptQualifiedName = TypeName; Entry.ScriptSignature = TEXT("type");
+			Entry.AdapterKind = TEXT("TypeEvidence"); Entry.Kind = EAutoBindBindingKind::TypeDeclaration; Entry.Stage = EAutoBindStage::TypeDeclaration;
+			Entry.Source = EAutoBindSource::Manual; Entry.Disposition = EAutoBindDisposition::Suppressed; Entry.bEnabled = true; Entry.bExecutable = false;
+			Entry.SourceDocumentation = FString::Printf(TEXT("origin=cpp | target-module=EnhancedInput | declaring-module=EnhancedInput | symbol=%s | purpose=existing reflected type prerequisite | evidence=header-audited"), TypeName);
+			Entry.GeneratedCommentTagReference = Tag; Entry.ClaimGroup = TypeName;
+			return Entry;
+		}
+		FAutoBindPlanEntry MakeMethod(const TCHAR* BindingId, const TCHAR* Registration, const FString& Fingerprint, const TCHAR* Signature, bool bExecutable, const TCHAR* Reason, const FString& Tag)
+		{
+			FAutoBindPlanEntry Entry;
+			Entry.BindingId = BindingId; Entry.RegistrationKey = Registration; Entry.Fingerprint = Fingerprint;
+			Entry.Module = FName(Module); Entry.ScriptModule = Module; Entry.ScriptQualifiedName = ScriptName; Entry.ScriptSignature = Signature;
+			Entry.AdapterKind = TEXT("EnhancedInputMethod"); Entry.Kind = EAutoBindBindingKind::Function; Entry.Stage = EAutoBindStage::Function;
+			Entry.Source = bExecutable ? EAutoBindSource::GeneratedDirect : EAutoBindSource::Reflected;
+			Entry.Disposition = bExecutable ? EAutoBindDisposition::Executable : EAutoBindDisposition::Curated;
+			Entry.bEnabled = true; Entry.bExecutable = bExecutable;
+			Entry.SourceDocumentation = FString::Printf(TEXT("origin=cpp | target-module=EnhancedInput | declaring-module=EnhancedInput | owner=%s | header=Engine/Plugins/EnhancedInput/Source/EnhancedInput/Public/UserSettings/EnhancedInputUserSettings.h | header-sha256=%s | virtual=true | no-as-override=true | route=%s | reason=%s"), Owner, HeaderSha, bExecutable ? TEXT("native-direct-audited") : TEXT("reflected-k2"), Reason);
+			Entry.GeneratedCommentTagReference = Tag; Entry.ClaimGroup = TEXT("FindKeyMapping"); Entry.FallbackFor = bExecutable ? FString() : TEXT("reflected-k2");
+			return Entry;
+		}
+	}
+	ANGELSCRIPTAUTOBINDGENERATED_API TArray<FAutoBindPlanEntry> GetGeneratedEnhancedInputPlanEntries(const FString& Tag)
+	{
+		if (Tag.IsEmpty() || Tag.TrimStartAndEnd().IsEmpty() || Tag.Contains(TEXT("\n")) || Tag.Contains(TEXT("\r")) || Tag.Contains(TEXT("\\")) || Tag.Contains(TEXT("//")) || Tag.Contains(TEXT("/*")) || Tag.Contains(TEXT("*/")))
+		{
+			return TArray<FAutoBindPlanEntry>();
+		}
+		TArray<FAutoBindPlanEntry> Entries;
+		// __ASAB_GENERATED_COMMENT_TAG__: origin=cpp | target-module=EnhancedInput | symbol=UEnhancedPlayerMappableKeyProfile | purpose=existing reflected type prerequisite | docs=Header-audited type evidence. | reproducible=true | manual-edit=forbidden
+		Entries.Add(EnhancedInputPrivate::MakeType(TEXT("UEnhancedPlayerMappableKeyProfile"), EnhancedInputPrivate::OwnerLength, Tag));
+		// __ASAB_GENERATED_COMMENT_TAG__: origin=cpp | target-module=EnhancedInput | symbol=FPlayerKeyMapping | purpose=existing reflected type prerequisite | docs=Header-audited type evidence. | reproducible=true | manual-edit=forbidden
+		Entries.Add(EnhancedInputPrivate::MakeType(TEXT("FPlayerKeyMapping"), 17, Tag));
+		// __ASAB_GENERATED_COMMENT_TAG__: origin=cpp | target-module=EnhancedInput | symbol=FMapPlayerKeyArgs | purpose=existing reflected type prerequisite | docs=Header-audited type evidence. | reproducible=true | manual-edit=forbidden
+		Entries.Add(EnhancedInputPrivate::MakeType(TEXT("FMapPlayerKeyArgs"), 17, Tag));
+		// __ASAB_GENERATED_COMMENT_TAG__: origin=cpp | target-module=EnhancedInput | symbol=UEnhancedPlayerMappableKeyProfile::FindKeyMapping | purpose=audited native direct overload | docs=Virtual C++ call; AS override is intentionally unavailable. | reproducible=true | manual-edit=forbidden
+		FAutoBindPlanEntry Native = EnhancedInputPrivate::MakeMethod(EnhancedInputPrivate::NativeId, EnhancedInputPrivate::NativeRegistration, EnhancedInputPrivate::PlanFingerprint(EnhancedInputPrivate::NativeNameFingerprint, 2, TEXT("overload-coexistence"), TEXT("FindKeyMapping"), EnhancedInputPrivate::NativeSig, EnhancedInputPrivate::NativeReason), EnhancedInputPrivate::NativeSig, true, TEXT("overload-coexistence"), Tag);
+		FAutoBindPlanEntry K2 = EnhancedInputPrivate::MakeMethod(EnhancedInputPrivate::K2Id, EnhancedInputPrivate::K2Registration, EnhancedInputPrivate::PlanFingerprint(EnhancedInputPrivate::K2NameFingerprint, 1, TEXT("reflected-fallback"), TEXT("FindKeyMapping"), EnhancedInputPrivate::K2Sig, EnhancedInputPrivate::K2Reason), EnhancedInputPrivate::K2Sig, false, EnhancedInputPrivate::K2Reason, Tag);
+		const FString OwnerType = EnhancedInputPrivate::TypeId(TEXT("UEnhancedPlayerMappableKeyProfile"), EnhancedInputPrivate::OwnerLength);
+		const FString MappingType = EnhancedInputPrivate::TypeId(TEXT("FPlayerKeyMapping"), 17);
+		const FString ArgsType = EnhancedInputPrivate::TypeId(TEXT("FMapPlayerKeyArgs"), 17);
+		Native.Requires = {OwnerType, MappingType, ArgsType};
+		K2.Requires = Native.Requires;
+		Entries.Add(MoveTemp(Native)); Entries.Add(MoveTemp(K2));
+		Entries.Sort([](const FAutoBindPlanEntry& Left, const FAutoBindPlanEntry& Right) { return Left.Stage != Right.Stage ? static_cast<uint16>(Left.Stage) < static_cast<uint16>(Right.Stage) : Left.BindingId < Right.BindingId; });
+		return Entries;
+	}
+}

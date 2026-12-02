@@ -112,3 +112,37 @@ bool TryGetBlueprintCarrierName(const UClass* Class, FString& OutName);
 }
 }
                                                                                                  
+
+                                                                                                         
+struct FAngelscriptType;
+namespace AngelscriptCoreExtensionPoints
+{
+// Optional adapters retain the original AS identity and lifecycle. Register and
+// remove on the game thread outside queries; queries also run during threaded
+// binding. Returned adapters are borrowed until the query scope ends; keep them
+// alive until successful removal. Do not compile, register, mutate candidates
+// or unload in a query. Existing published structs retain their native ops.
+using FNativeStructPropertyProvider = TFunction<const FAngelscriptType*(const FAngelscriptType&)>;
+using FNativeStructDeclarationValidator = TFunction<bool(TConstArrayView<TSharedRef<FAngelscriptModuleDesc>>, FString&)>;
+ANGELSCRIPTCODE_API FDelegateHandle RegisterNativeStructPropertyProvider(
+    FName ConsumerPlugin, FName FeatureId, FNativeStructPropertyProvider Provider,
+    FNativeStructDeclarationValidator Validator = {});
+ANGELSCRIPTCODE_API ERemoveResult UnregisterNativeStructPropertyProvider(FDelegateHandle Handle);
+namespace Private
+{
+bool ValidateNativeStructPropertyDeclarations(TConstArrayView<TSharedRef<FAngelscriptModuleDesc>> Modules, FString& Error);
+struct FNativeStructPropertyScope
+{
+    FNativeStructPropertyScope();
+    explicit FNativeStructPropertyScope(const FAngelscriptType& Source);
+    bool Validate(TConstArrayView<TSharedRef<FAngelscriptModuleDesc>> Modules, FString& Error) const;
+    ~FNativeStructPropertyScope();
+    FNativeStructPropertyScope(const FNativeStructPropertyScope&) = delete;
+    FNativeStructPropertyScope& operator=(const FNativeStructPropertyScope&) = delete;
+    const FAngelscriptType* Adapter = nullptr;
+private:
+    bool bActive = false;
+};
+}
+}
+                                                                                                       

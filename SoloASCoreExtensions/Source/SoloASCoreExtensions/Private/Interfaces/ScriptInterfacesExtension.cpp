@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright Cuviss Studio.
 #include "ScriptInterfacesExtension.h"
+#include "Shared/CoreExtensionsSettings.h"
 #include "Shared/ExtensionRegistration.h"
 #include "Lambda/ExplicitCaptureLambdaExtension.h"
 
@@ -58,10 +59,7 @@ const TArray<FString>& GetBlueprintDependencies()
 {
     static const TArray<FString> Dependencies = []
     {
-        TArray<FString> Values;
-        GConfig->GetArray(TEXT("/Script/AngelscriptCode.AngelscriptSettings"),
-            TEXT("BlueprintDependencies"), Values, GEngineIni);
-        return Values;
+        return ReadBlueprintDependencies();
     }();
     return Dependencies;
 }
@@ -275,9 +273,7 @@ UClass* ResolveBlueprintMapping(const FString& SourceFilename, const FString& Na
     }
     if (Path.IsEmpty())
     {
-        TArray<FString> Entries;
-        if (!GConfig->GetArray(TEXT("SoloASCoreExtensions"), TEXT("BlueprintAliases"), Entries, GEngineIni))
-            GConfig->GetArray(TEXT("SoloASExtensions"), TEXT("BlueprintAliases"), Entries, GEngineIni);
+        TArray<FString> Entries = ReadBlueprintMappings(false);
         for (const FString& Entry : Entries)
         {
             FString Alias, AssetPath;
@@ -360,6 +356,8 @@ bool FScriptInterfaceDefaultPolicyTest::RunTest(const FString&)
 #endif
 
 #else
+#include "ScriptVirtuals.h"
+#include "Shared/CoreExtensionsSettings.h"
 // SPDX-License-Identifier: MPL-2.0
 // Copyright Cuviss Studio.
 #include "ScriptInterfacesExtension.h"
@@ -981,9 +979,7 @@ bool ImportInterface(const FString& Name, FString& Error)
     if (!Class)
     {
         FString MappedPath;
-        TArray<FString> Mappings;
-        if (!GConfig->GetArray(TEXT("SoloASCoreExtensions"), TEXT("BlueprintAliases"), Mappings, GEngineIni))
-            GConfig->GetArray(TEXT("SoloASExtensions"), TEXT("BlueprintAliases"), Mappings, GEngineIni);
+        TArray<FString> Mappings = ReadBlueprintMappings(false);
         for (const FString& Entry : Mappings)
         {
             FString Alias, Path;
@@ -1141,6 +1137,21 @@ bool RewriteSource(FAngelscriptPreprocessor& P, FString& Error)
             TArray<FString> Parents; Class.GetCaptureGroup(2).ParseIntoArray(Parents, TEXT(","));
             const FString ClassName = Class.GetCaptureGroup(1);
             const FString Key = EdgeKey(Module, ClassName);
+            if (Parents.Num() >= 2 && ScriptVirtuals::IsNativeVirtualInterface(Parents[1].TrimStartAndEnd()))
+            {
+                FString VirtualInterfaces;
+                for (int32 Index = 1; Index < Parents.Num(); ++Index)
+                {
+                    if (Index > 1) VirtualInterfaces += TEXT(";");
+                    VirtualInterfaces += Parents[Index].TrimStartAndEnd();
+                }
+                FString Header = TEXT("UCLASS(Meta=(SoloASVirtualInterfaces=\"") + VirtualInterfaces
+                    + TEXT("\")) class ") + ClassName + TEXT(" : ") + Parents[0].TrimStartAndEnd() + TEXT(" {");
+                for (int32 Position = Class.GetMatchBeginning(); Position < Class.GetMatchEnding(); ++Position)
+                    if (File.RawCode[Position] == '\n') Header += '\n';
+                Edits.Add({Class.GetMatchBeginning(), Class.GetMatchEnding(), MoveTemp(Header)});
+                continue;
+            }
             if (const TArray<UClass*>* Previous = PreviousEdges.Find(Key))
             {
                 TArray<UClass*> Current;

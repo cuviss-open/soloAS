@@ -1,0 +1,22 @@
+// Copyright Cuviss Studio. All Rights Reserved.
+// __ASAB_GENERATED_COMMENT_TAG__
+// ASAB_GENERATED_OWNER=__ASAB_GENERATED_OWNER__
+// ASAB_GENERATED_VERSION=__ASAB_GENERATED_VERSION__
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameplayTagAssetInterface.h"
+#include "GameplayTagContainer.h"
+#include "UGameplayTagAssetInterface_Bridge.generated.h"
+
+/** UHT-visible interposer for the fixed C++-only GameplayTags interface method. */
+UCLASS(Abstract, Blueprintable)
+class ANGELSCRIPTAUTOBINDGENERATED_API UGameplayTagAssetInterface_Bridge
+	: public UObject, public IGameplayTagAssetInterface
+{
+	GENERATED_BODY()
+
+public:
+	/** Canonical native interface slot: void(FGameplayTagContainer&) const. */
+	virtual void GetOwnedGameplayTags(FGameplayTagContainer& TagContainer) const override;
+};

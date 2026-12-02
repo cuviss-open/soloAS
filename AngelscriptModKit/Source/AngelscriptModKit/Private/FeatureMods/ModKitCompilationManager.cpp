@@ -221,6 +221,22 @@ namespace
 				if (--Pending->PendingUses == 0) SourceAdmissions.Remove(SourcePath(File.AbsoluteFilename));
 		}
 	}
+
+	FString WrapNamespacedSource(const FString& Namespace, const FString& Source, TArray<int32>* SourceLines)
+	{
+		if (SourceLines)
+		{
+			// Keep first-line directives on their own line without shifting user locations.
+			int32 Line = 1;
+			SourceLines->Reset();
+			SourceLines->Add(Line); // Synthetic opening namespace.
+			SourceLines->Add(Line);
+			for (TCHAR Char : Source)
+				if (Char == TEXT('\n')) SourceLines->Add(++Line);
+			SourceLines->Add(Line); // Synthetic closing brace.
+		}
+		return TEXT("namespace ") + Namespace + TEXT(" {\n") + Source + TEXT("\n}\n");
+	}
 }
 
 bool FModKitCompilationManager::IsSourceAdmissionPending()
@@ -228,7 +244,8 @@ bool FModKitCompilationManager::IsSourceAdmissionPending()
 	return !SourceAdmissions.IsEmpty();
 }
 
-FString FModKitCompilationManager::WrapLeafSource(const FString& AbsolutePath, const FString& Source, bool bWarn)
+FString FModKitCompilationManager::WrapLeafSource(const FString& AbsolutePath, const FString& Source, bool bWarn,
+	TArray<int32>* SourceLines)
 {
 	FModKitSourceOwner Owner;
 	FString Error;
@@ -244,7 +261,7 @@ FString FModKitCompilationManager::WrapLeafSource(const FString& AbsolutePath, c
 			TEXT("MODKIT_NAMESPACE_SKIPPED name=%s reason=invalid-script-identifier; leaf types will not use the Mod ID namespace"), *Owner.Id);
 		return Source;
 	}
-	return TEXT("namespace ") + Owner.Id + TEXT(" {\n") + Source + TEXT("\n}\n");
+	return WrapNamespacedSource(Owner.Id, Source, SourceLines);
 }
 
 bool FModKitCompilationManager::IsLeafPatchPath(const FString& RelativePath)
@@ -714,8 +731,11 @@ namespace
 				if (const FString* Verified = FModKitSignature::GetVerifiedSource(Filename.AbsolutePath))
 					Prepared->Files.Last().RawCode = *Verified;
 				if (!bDeleted)
-					Prepared->Files.Last().RawCode = FModKitCompilationManager::WrapLeafSource(
-						Filename.AbsolutePath, Prepared->Files.Last().RawCode, true);
+				{
+					auto& File = Prepared->Files.Last();
+					File.RawCode = FModKitCompilationManager::WrapLeafSource(
+						Filename.AbsolutePath, File.RawCode, true, &File.SourceLines);
+				}
 			}
 			const auto AdmissionsBeforePreprocess = SourceAdmissions;
 			if (!Prepared->Preprocess())
@@ -1746,6 +1766,38 @@ void FModKitCompilationManager::OnReloadHadErrors()
 #include "UObject/UnrealType.h"
 #include "HAL/PlatformFileManager.h"
 #include "Misc/ScopeExit.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FModKitLeafSourceLinesTest, "AngelscriptModKit.FeatureMods.LeafSourceLines",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FModKitLeafSourceLinesTest::RunTest(const FString&)
+{
+	const FString Filename = FPaths::ProjectSavedDir() / (FGuid::NewGuid().ToString(EGuidFormats::Digits) + TEXT(".as"));
+	ON_SCOPE_EXIT { IFileManager::Get().Delete(*Filename); };
+	for (bool bTrailingNewline : {false, true})
+	{
+		FString Source = TEXT("#if MODKIT_LINE_MAP\nint Probe()\n{\n\n\treturn 11;\n}\n#else\nExcludedBranch\n#endif");
+		if (bTrailingNewline) Source += TEXT("\n");
+		if (!TestTrue(TEXT("Save original source"), FFileHelper::SaveStringToFile(Source, *Filename))) return false;
+		FAngelscriptPreprocessor Processor;
+		Processor.PreprocessorFlags.Add(TEXT("MODKIT_LINE_MAP"), true);
+		Processor.AddFile(TEXT("LeafSourceLines.as"), Filename);
+		auto& File = Processor.Files.Last();
+		File.RawCode = WrapNamespacedSource(TEXT("LineMapMod"), File.RawCode, &File.SourceLines);
+		TestTrue(TEXT("First-line directive stays on its own line"), File.RawCode.StartsWith(TEXT("namespace LineMapMod {\n#if MODKIT_LINE_MAP\n")));
+		if (!TestTrue(TEXT("Wrapped source preprocesses"), Processor.Preprocess())) return false;
+		const auto Modules = Processor.GetModulesToCompile();
+		const auto& Section = Modules[0]->Code[0];
+		const int32 Marker = Section.Code.Find(TEXT("return 11;"));
+		if (!TestTrue(TEXT("Only the selected source branch is retained"), Marker != INDEX_NONE && !Section.Code.Contains(TEXT("ExcludedBranch")))) return false;
+		int32 PhysicalLine = 0;
+		for (int32 Index = 0; Index < Marker; ++Index)
+			if (Section.Code[Index] == TEXT('\n')) ++PhysicalLine;
+		if (!TestTrue(TEXT("Each executable line has an original source entry"), Section.SourceLines.IsValidIndex(PhysicalLine))) return false;
+		TestEqual(TEXT("Executable line reports the original row"), Section.SourceLines[PhysicalLine], 5);
+		TestEqual(TEXT("Closing namespace maps to the end of the original source"), Section.SourceLines.Last(), bTrailingNewline ? 10 : 9);
+	}
+	return !HasAnyErrors();
+}
 
 namespace
 {

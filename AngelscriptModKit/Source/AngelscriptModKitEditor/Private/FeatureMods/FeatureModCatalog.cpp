@@ -882,9 +882,10 @@ bool FFeatureModCatalog::CreateFromTemplate(const FString& ProjectDirectory, con
 		OutError = TEXT("The selected root must remain inside the project.");
 		return false;
 	}
-	if (IFileManager::Get().DirectoryExists(*TargetDirectory))
+	if (IFileManager::Get().DirectoryExists(*TargetDirectory) || IFileManager::Get().FileExists(*TargetDirectory)
+		|| IFileManager::Get().DirectoryExists(*(NormalizedProject / (RelativeRoot == TEXT("FeatureMods") ? TEXT("Plugins/FeatureMods") : TEXT("FeatureMods")) / FeatureModId)))
 	{
-		OutError = TEXT("A directory with this FeatureMod ID already exists.");
+		OutError = TEXT("A FeatureMod or file with this ID already exists.");
 		return false;
 	}
 

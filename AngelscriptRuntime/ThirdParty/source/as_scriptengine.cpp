@@ -1039,6 +1039,12 @@ int asCScriptEngine::Release() const
 // interface
 int asCScriptEngine::ShutDownAndRelease()
 {
+                                                                                                     
+#if WITH_EDITOR
+    if (AngelscriptCoreExtensionPoints::RegistrationOriginCapture.load(std::memory_order_acquire))
+        AngelscriptCoreExtensionPoints::Private::ForgetRegistrationOriginEngine(static_cast<asIScriptEngine*>(this));
+#endif
+                                                                                                   
 	// Do a full garbage collection cycle to clean up any object that may still hold on to the engine
 	GarbageCollect();
 
@@ -2528,6 +2534,12 @@ void asCScriptEngine::RemoveGlobalProperty(asCGlobalProperty *prop)
 void asCScriptEngine::RemoveGlobalProperty(int index)
 {
 	auto* prop = globalProperties[index];
+                                                                                                     
+#if WITH_EDITOR
+    if (AngelscriptCoreExtensionPoints::RegistrationOriginCapture.load(std::memory_order_acquire))
+        AngelscriptCoreExtensionPoints::Private::ForgetRegistrationOriginObject(prop);
+#endif
+                                                                                                   
 	freeGlobalPropertyIds.PushLast(index);
 	globalProperties[index] = 0;
 

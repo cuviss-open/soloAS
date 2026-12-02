@@ -18,6 +18,9 @@ See [Environment setup](https://soloas.cuviss.com/docs/en/requirements.html) and
 
 ## Included plugins
 
+
+Stock Unreal Engine: 5.7.4 / 5.8.4. Before compiling the source package on Windows, rebuild AutoBind’s bundled libffi using [these instructions](AngelscriptAutoBind/ThirdParty/libffi/README.md).
+
 <!-- soloas-plugins:start -->
 | Folder in the source package | Plugin identity | Purpose / activation |
 | --- | --- | --- |
@@ -25,6 +28,17 @@ See [Environment setup](https://soloas.cuviss.com/docs/en/requirements.html) and
 | `SoloASBridge/` | `SoloASBridge` | Stock engine adaptation; enabled by dependency |
 | `AngelscriptManualBindPlugins/AngelscriptGAS/` | `AngelscriptGAS` | Optional Gameplay Ability System bindings; off by default |
 | `AngelscriptManualBindPlugins/AngelscriptEnhancedInput/` | `AngelscriptEnhancedInput` | Optional Enhanced Input bindings; off by default |
+| `AngelscriptAutoBind/` | `AngelscriptAutoBind` | Development-time binding generation; enabled by default |
+| `AngelscriptManualBindCore/` | `AngelscriptManualBindCore` | Core manual bindings and binding infrastructure; enabled by default |
+| `AngelscriptManualBindPlugins/SoloASPacks/CommonUI/` | `AngelscriptCommonUIBindings` | Optional native plugin binding packs; off by default |
+| `AngelscriptManualBindPlugins/SoloASPacks/EnhancedInput/` | `AngelscriptEnhancedInputBindings` | Optional native plugin binding packs; off by default |
+| `AngelscriptManualBindPlugins/SoloASPacks/GameFeatures/` | `AngelscriptGameFeaturesBindings` | Optional native plugin binding packs; off by default |
+| `AngelscriptManualBindPlugins/SoloASPacks/GameplayAbilities/` | `AngelscriptGameplayAbilitiesBindings` | Optional native plugin binding packs; off by default |
+| `AngelscriptManualBindPlugins/SoloASPacks/GameplayGraph/` | `AngelscriptGameplayGraphBindings` | Optional native plugin binding packs; off by default |
+| `AngelscriptManualBindPlugins/SoloASPacks/ModularGameplay/` | `AngelscriptModularGameplayBindings` | Optional native plugin binding packs; off by default |
+| `AngelscriptManualBindPlugins/SoloASPacks/Niagara/` | `AngelscriptNiagaraBindings` | Optional native plugin binding packs; off by default |
+| `AngelscriptManualBindPlugins/SoloASPacks/PCG/` | `AngelscriptPCGBindings` | Optional native plugin binding packs; off by default |
+| `AngelscriptManualBindPlugins/SoloASPacks/PropertyBindingUtils/` | `AngelscriptPropertyBindingUtilsBindings` | Optional native plugin binding packs; off by default |
 | `AngelscriptModKit/` | `AngelscriptModKit` | FeatureMod loading and script updates; enabled by default |
 | `SoloASCoreExtensions/` | `SoloASCoreExtensions` | Optional high-level scripting extensions; enabled by default |
 | `SoloASDeveloperTools/` | `SoloASDeveloperTools` | Editor and project development tools; enabled by default |

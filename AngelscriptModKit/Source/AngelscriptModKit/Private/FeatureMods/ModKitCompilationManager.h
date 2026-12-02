@@ -50,7 +50,8 @@ public:
 	static bool HasProviders();
 	static bool IsSourceAdmissionPending();
 	static bool AdmitSource(FStringView AbsolutePath, FStringView RelativePath, bool bDeleted, FString& Error);
-	static FString WrapLeafSource(const FString& AbsolutePath, const FString& Source, bool bWarn);
+	static FString WrapLeafSource(const FString& AbsolutePath, const FString& Source, bool bWarn,
+		TArray<int32>* SourceLines = nullptr);
 	static bool IsLeafPatchPath(const FString& RelativePath);
 	static ANGELSCRIPTMODKIT_API bool GetSourceOwner(const TSharedRef<FAngelscriptModuleDesc>& Module, FModKitSourceOwner& Owner, FString& Error);
 	static bool RequiresModAdmission(const FAngelscriptModuleDesc& Module);

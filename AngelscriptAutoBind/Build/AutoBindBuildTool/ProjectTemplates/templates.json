@@ -1,0 +1,2367 @@
+[
+  {
+    "path": "Manual/Private/Binds/PropertyWriteOnce.h.in",
+    "destination": "Private/Binds/PropertyWriteOnce.h",
+    "requiresModules": [],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Public/Shared/PropertyWriteOnce.h",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/ManualReflectionPointers.h.in",
+    "destination": "Private/Binds/ManualReflectionPointers.h",
+    "requiresModules": [],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Public/Shared/ManualReflectionPointers.h",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/ManualBindHelpers.h.in",
+    "destination": "Private/Binds/ManualBindHelpers.h",
+    "requiresModules": [],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Public/Shared/ManualBindHelpers.h",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayTags/GameplayTagContainer_MixinLibrary.h.in",
+    "destination": "Private/Binds/GameplayTags/GameplayTagContainer_MixinLibrary.h",
+    "requiresModules": [
+      "GameplayTags"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Public/GameplayTags/GameplayTagContainer_MixinLibrary.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.GameplayTagContainer_MixinLibrary",
+          "new": "/Script/AngelscriptManualBindCore.GameplayTagContainer_MixinLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.GameplayTagContainer_MixinLibrary",
+          "new": "/Script/AngelscriptManualBindCore.GameplayTagContainer_MixinLibrary"
+        }
+      ]
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Core/Bind_FVector.cpp.in",
+    "destination": "Private/Binds/Core/Bind_FVector.cpp",
+    "requiresModules": [
+      "Core"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/EngineCore/Binds/Core/Bind_FVector.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Core/Bind_TaskParallelFor.cpp.in",
+    "destination": "Private/Binds/Core/Bind_TaskParallelFor.cpp",
+    "requiresModules": [
+      "GameplayTags",
+      "Json",
+      "JsonUtilities",
+      "PropertyBindingUtils",
+      "PropertyPath"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Tasks/Binds/Core/Bind_TaskParallelFor.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Core/Bind_TaskSystem.h.in",
+    "destination": "Private/Binds/Core/Bind_TaskSystem.h",
+    "requiresModules": [
+      "GameplayTags",
+      "Json",
+      "JsonUtilities",
+      "PropertyBindingUtils",
+      "PropertyPath"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Public/Tasks/Bind_TaskSystem.h",
+      "redirects": [
+        {
+          "kind": "Struct",
+          "old": "/Script/AngelscriptAutoBindManual.Void",
+          "new": "/Script/AngelscriptManualBindCore.Void"
+        },
+        {
+          "kind": "Struct",
+          "old": "/Script/AngelscriptProjectBindings.Void",
+          "new": "/Script/AngelscriptManualBindCore.Void"
+        }
+      ]
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Core/Bind_TaskPipes.cpp.in",
+    "destination": "Private/Binds/Core/Bind_TaskPipes.cpp",
+    "requiresModules": [
+      "GameplayTags",
+      "Json",
+      "JsonUtilities",
+      "PropertyBindingUtils",
+      "PropertyPath"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Tasks/Binds/Core/Bind_TaskPipes.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Core/Bind_TaskSync.cpp.in",
+    "destination": "Private/Binds/Core/Bind_TaskSync.cpp",
+    "requiresModules": [
+      "GameplayTags",
+      "Json",
+      "JsonUtilities",
+      "PropertyBindingUtils",
+      "PropertyPath"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Tasks/Binds/Core/Bind_TaskSync.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Core/Bind_FPlatformMisc.cpp.in",
+    "destination": "Private/Binds/Core/Bind_FPlatformMisc.cpp",
+    "requiresModules": [
+      "Core"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/EngineCore/Binds/Core/Bind_FPlatformMisc.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Core/Bind_TaskCore.cpp.in",
+    "destination": "Private/Binds/Core/Bind_TaskCore.cpp",
+    "requiresModules": [
+      "GameplayTags",
+      "Json",
+      "JsonUtilities",
+      "PropertyBindingUtils",
+      "PropertyPath"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Tasks/Binds/Core/Bind_TaskCore.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Core/Bind_FDelegateHandle.cpp.in",
+    "destination": "Private/Binds/Core/Bind_FDelegateHandle.cpp",
+    "requiresModules": [
+      "Core"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Delegates/Binds/Core/Bind_FDelegateHandle.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Core/Bind_TIteratorForContainer.cpp.in",
+    "destination": "Private/Binds/Core/Bind_TIteratorForContainer.cpp",
+    "requiresModules": [
+      "Core"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/EngineCore/Binds/Core/Bind_TIteratorForContainer.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Core/Bind_FPlatformProcess.cpp.in",
+    "destination": "Private/Binds/Core/Bind_FPlatformProcess.cpp",
+    "requiresModules": [
+      "Core"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/EngineCore/Binds/Core/Bind_FPlatformProcess.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Core/Bind_FTransform.cpp.in",
+    "destination": "Private/Binds/Core/Bind_FTransform.cpp",
+    "requiresModules": [
+      "Core"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/EngineCore/Binds/Core/Bind_FTransform.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/AIModule/Bind_FAIStimulus.cpp.in",
+    "destination": "Private/Binds/AIModule/Bind_FAIStimulus.cpp",
+    "requiresModules": [
+      "AIModule"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/AIAndNavigation/Binds/AIModule/Bind_FAIStimulus.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/CoreUObject/Bind_FObjectKey.cpp.in",
+    "destination": "Private/Binds/CoreUObject/Bind_FObjectKey.cpp",
+    "requiresModules": [
+      "CoreUObject"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/UObject/Binds/CoreUObject/Bind_FObjectKey.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/CoreUObject/Bind_StaticFunction.cpp.in",
+    "destination": "Private/Binds/CoreUObject/Bind_StaticFunction.cpp",
+    "requiresModules": [
+      "CoreUObject"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/UObject/Binds/CoreUObject/Bind_StaticFunction.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/CoreUObject/Bind_FProperty.h.in",
+    "destination": "Private/Binds/CoreUObject/Bind_FProperty.h",
+    "requiresModules": [
+      "CoreUObject"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Public/UObject/Bind_FProperty.h",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/CoreUObject/Bind_FDataValidationContext.cpp.in",
+    "destination": "Private/Binds/CoreUObject/Bind_FDataValidationContext.cpp",
+    "requiresModules": [
+      "CoreUObject"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/UObject/Binds/CoreUObject/Bind_FDataValidationContext.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/CoreUObject/Bind_UObject.cpp.in",
+    "destination": "Private/Binds/CoreUObject/Bind_UObject.cpp",
+    "requiresModules": [
+      "CoreUObject"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/UObject/Binds/CoreUObject/Bind_UObject.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/CoreUObject/Bind_FProperty.cpp.in",
+    "destination": "Private/Binds/CoreUObject/Bind_FProperty.cpp",
+    "requiresModules": [
+      "CoreUObject"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/UObject/Binds/CoreUObject/Bind_FProperty.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameFeatures/FGameFeatureStateChangeContextWrapper.h.in",
+    "destination": "Private/Binds/GameFeatures/FGameFeatureStateChangeContextWrapper.h",
+    "requiresModules": [
+      "GameFeatures"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameFeaturesBindings",
+      "module": "AngelscriptGameFeaturesBindings",
+      "source": "Private/GameFeatures/Bind_FGameFeatureStateChangeContext.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameFeatures/Bind_FGameFeatureStateChangeContext.cpp.in",
+    "destination": "Private/Binds/GameFeatures/Bind_FGameFeatureStateChangeContext.cpp",
+    "requiresModules": [
+      "GameFeatures"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameFeaturesBindings",
+      "module": "AngelscriptGameFeaturesBindings",
+      "source": "Private/GameFeatures/Bind_FGameFeatureStateChangeContext.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/PCG/SoloPCGLibrary.cpp.in",
+    "destination": "Private/Binds/PCG/SoloPCGLibrary.cpp",
+    "requiresModules": [
+      "PCG"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptPCGBindings",
+      "module": "AngelscriptPCGBindings",
+      "source": "Private/PCG/SoloPCGLibrary.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/PCG/SoloPCGLibrary.h.in",
+    "destination": "Private/Binds/PCG/SoloPCGLibrary.h",
+    "requiresModules": [
+      "PCG"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptPCGBindings",
+      "module": "AngelscriptPCGBindings",
+      "source": "Public/PCG/SoloPCGLibrary.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.SoloPCGLibrary",
+          "new": "/Script/AngelscriptPCGBindings.SoloPCGLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.SoloPCGLibrary",
+          "new": "/Script/AngelscriptPCGBindings.SoloPCGLibrary"
+        }
+      ]
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/SlateCore/SlateBrush_MixinLibrary.h.in",
+    "destination": "Private/Binds/SlateCore/SlateBrush_MixinLibrary.h",
+    "requiresModules": [
+      "SlateCore"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Public/UI/SlateBrush_MixinLibrary.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.SlateBrush_MixinLibrary_MixinLibrary",
+          "new": "/Script/AngelscriptManualBindCore.SlateBrush_MixinLibrary_MixinLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.SlateBrush_MixinLibrary_MixinLibrary",
+          "new": "/Script/AngelscriptManualBindCore.SlateBrush_MixinLibrary_MixinLibrary"
+        }
+      ]
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/SlateCore/Bind_FSlateIcon.cpp.in",
+    "destination": "Private/Binds/SlateCore/Bind_FSlateIcon.cpp",
+    "requiresModules": [
+      "SlateCore"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/UI/Binds/SlateCore/Bind_FSlateIcon.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Niagara/Niagara_MixinLibrary.h.in",
+    "destination": "Private/Binds/Niagara/Niagara_MixinLibrary.h",
+    "requiresModules": [
+      "Niagara"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptNiagaraBindings",
+      "module": "AngelscriptNiagaraBindings",
+      "source": "Public/Niagara/Niagara_MixinLibrary.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.Niagara_MixinLibrary",
+          "new": "/Script/AngelscriptNiagaraBindings.Niagara_MixinLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.Niagara_MixinLibrary",
+          "new": "/Script/AngelscriptNiagaraBindings.Niagara_MixinLibrary"
+        }
+      ]
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Niagara/Niagara_MixinLibrary.cpp.in",
+    "destination": "Private/Binds/Niagara/Niagara_MixinLibrary.cpp",
+    "requiresModules": [
+      "Niagara"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptNiagaraBindings",
+      "module": "AngelscriptNiagaraBindings",
+      "source": "Private/Niagara/Niagara_MixinLibrary.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayAbilities/Bind_UAbilitySystemComponent.cpp.in",
+    "destination": "Private/Binds/GameplayAbilities/Bind_UAbilitySystemComponent.cpp",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameplayAbilitiesBindings",
+      "module": "AngelscriptGameplayAbilitiesBindings",
+      "source": "Private/AbilitySystem/Bind_UAbilitySystemComponent.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayAbilities/AbilityTask_WaitTargetData_MixinLibrary.h.in",
+    "destination": "Private/Binds/GameplayAbilities/AbilityTask_WaitTargetData_MixinLibrary.h",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameplayAbilitiesBindings",
+      "module": "AngelscriptGameplayAbilitiesBindings",
+      "source": "Public/Targeting/AbilityTask_WaitTargetData_MixinLibrary.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.AbilityTask_WaitTargetData_MixinLibrary",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.AbilityTask_WaitTargetData_MixinLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.AbilityTask_WaitTargetData_MixinLibrary",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.AbilityTask_WaitTargetData_MixinLibrary"
+        }
+      ]
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayAbilities/SoloGameplayEffectExecutionCalculation.cpp.in",
+    "destination": "Private/Binds/GameplayAbilities/SoloGameplayEffectExecutionCalculation.cpp",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameplayAbilitiesBindings",
+      "module": "AngelscriptGameplayAbilitiesBindings",
+      "source": "Private/Effects/SoloGameplayEffectExecutionCalculation.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayAbilities/ActiveGameplayEffectHandle_MixinLibrary.h.in",
+    "destination": "Private/Binds/GameplayAbilities/ActiveGameplayEffectHandle_MixinLibrary.h",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameplayAbilitiesBindings",
+      "module": "AngelscriptGameplayAbilitiesBindings",
+      "source": "Public/Effects/ActiveGameplayEffectHandle_MixinLibrary.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.ActiveGameplayEffectHandle_MixinLibrary",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.ActiveGameplayEffectHandle_MixinLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.ActiveGameplayEffectHandle_MixinLibrary",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.ActiveGameplayEffectHandle_MixinLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.ActiveGameplayEffectHandle_MixinLibrary_Generate",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.ActiveGameplayEffectHandle_MixinLibrary_Generate"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.ActiveGameplayEffectHandle_MixinLibrary_Generate",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.ActiveGameplayEffectHandle_MixinLibrary_Generate"
+        }
+      ]
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayAbilities/Bind_FAggregatorEvaluateParameters.cpp.in",
+    "destination": "Private/Binds/GameplayAbilities/Bind_FAggregatorEvaluateParameters.cpp",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameplayAbilitiesBindings",
+      "module": "AngelscriptGameplayAbilitiesBindings",
+      "source": "Private/Attributes/Bind_FAggregatorEvaluateParameters.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayAbilities/SoloGameplayAbilityTargetActor_Trace.cpp.in",
+    "destination": "Private/Binds/GameplayAbilities/SoloGameplayAbilityTargetActor_Trace.cpp",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameplayAbilitiesBindings",
+      "module": "AngelscriptGameplayAbilitiesBindings",
+      "source": "Private/Targeting/SoloGameplayAbilityTargetActor_Trace.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayAbilities/GameplayModifierEvaluatedData_MixinLibrary.h.in",
+    "destination": "Private/Binds/GameplayAbilities/GameplayModifierEvaluatedData_MixinLibrary.h",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameplayAbilitiesBindings",
+      "module": "AngelscriptGameplayAbilitiesBindings",
+      "source": "Public/Effects/SoloGameplayModifierEvaluatedDataMixinLibrary.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.GameplayModifierEvaluatedData_MixinLibrary",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.SoloGameplayModifierEvaluatedDataMixinLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.GameplayModifierEvaluatedData_MixinLibrary",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.SoloGameplayModifierEvaluatedDataMixinLibrary"
+        }
+      ],
+      "compatibilityHeader": "Public/Binds/GameplayAbilities/GameplayModifierEvaluatedData_MixinLibrary.h"
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayAbilities/SoloGameplayCueNotify_Burst.h.in",
+    "destination": "Private/Binds/GameplayAbilities/SoloGameplayCueNotify_Burst.h",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameplayAbilitiesBindings",
+      "module": "AngelscriptGameplayAbilitiesBindings",
+      "source": "Public/GameplayCues/SoloGameplayCueNotify_Burst.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.SoloGameplayCueNotify_Burst",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.SoloGameplayCueNotify_Burst"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.SoloGameplayCueNotify_Burst",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.SoloGameplayCueNotify_Burst"
+        }
+      ]
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayAbilities/SoloGameplayCueNotify_Burst.cpp.in",
+    "destination": "Private/Binds/GameplayAbilities/SoloGameplayCueNotify_Burst.cpp",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameplayAbilitiesBindings",
+      "module": "AngelscriptGameplayAbilitiesBindings",
+      "source": "Private/GameplayCues/SoloGameplayCueNotify_Burst.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayAbilities/Bind_FGameplayTagBlueprintPropertyMapping.cpp.in",
+    "destination": "Private/Binds/GameplayAbilities/Bind_FGameplayTagBlueprintPropertyMapping.cpp",
+    "requiresModules": [
+      "GameplayAbilities",
+      "GameplayTags"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameplayAbilitiesBindings",
+      "module": "AngelscriptGameplayAbilitiesBindings",
+      "source": "Private/Attributes/Bind_FGameplayTagBlueprintPropertyMapping.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayAbilities/SoloGameplayAbilityTargetActor_Radius.h.in",
+    "destination": "Private/Binds/GameplayAbilities/SoloGameplayAbilityTargetActor_Radius.h",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameplayAbilitiesBindings",
+      "module": "AngelscriptGameplayAbilitiesBindings",
+      "source": "Public/Targeting/SoloGameplayAbilityTargetActor_Radius.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.SoloGameplayAbilityTargetActor_Radius",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.SoloGameplayAbilityTargetActor_Radius"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.SoloGameplayAbilityTargetActor_Radius",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.SoloGameplayAbilityTargetActor_Radius"
+        }
+      ]
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayAbilities/GameplayAbilityTargetActor_MixinLibrary.h.in",
+    "destination": "Private/Binds/GameplayAbilities/GameplayAbilityTargetActor_MixinLibrary.h",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameplayAbilitiesBindings",
+      "module": "AngelscriptGameplayAbilitiesBindings",
+      "source": "Public/Targeting/GameplayAbilityTargetActor_MixinLibrary.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.GameplayAbilityTargetActor_MixinLibrary",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.GameplayAbilityTargetActor_MixinLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.GameplayAbilityTargetActor_MixinLibrary",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.GameplayAbilityTargetActor_MixinLibrary"
+        }
+      ]
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayAbilities/SoloGameplayAbilityTargetActor_Trace.h.in",
+    "destination": "Private/Binds/GameplayAbilities/SoloGameplayAbilityTargetActor_Trace.h",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameplayAbilitiesBindings",
+      "module": "AngelscriptGameplayAbilitiesBindings",
+      "source": "Public/Targeting/SoloGameplayAbilityTargetActor_Trace.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.SoloGameplayAbilityTargetActor_Trace",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.SoloGameplayAbilityTargetActor_Trace"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.SoloGameplayAbilityTargetActor_Trace",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.SoloGameplayAbilityTargetActor_Trace"
+        }
+      ]
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayAbilities/SoloGameplayAbilityTargetActor_Radius.cpp.in",
+    "destination": "Private/Binds/GameplayAbilities/SoloGameplayAbilityTargetActor_Radius.cpp",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameplayAbilitiesBindings",
+      "module": "AngelscriptGameplayAbilitiesBindings",
+      "source": "Private/Targeting/SoloGameplayAbilityTargetActor_Radius.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayAbilities/GameplayAbilityTargetingLocationInfo_MixinLibrary.h.in",
+    "destination": "Private/Binds/GameplayAbilities/GameplayAbilityTargetingLocationInfo_MixinLibrary.h",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameplayAbilitiesBindings",
+      "module": "AngelscriptGameplayAbilitiesBindings",
+      "source": "Public/Targeting/GameplayAbilityTargetingLocationInfo_MixinLibrary.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.GameplayAbilityTargetingLocationInfo_MixinLibrary",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.GameplayAbilityTargetingLocationInfo_MixinLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.GameplayAbilityTargetingLocationInfo_MixinLibrary",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.GameplayAbilityTargetingLocationInfo_MixinLibrary"
+        }
+      ]
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayAbilities/Bind_FGameplayAbilityActivationInfo.cpp.in",
+    "destination": "Private/Binds/GameplayAbilities/Bind_FGameplayAbilityActivationInfo.cpp",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameplayAbilitiesBindings",
+      "module": "AngelscriptGameplayAbilitiesBindings",
+      "source": "Private/Abilities/Bind_FGameplayAbilityActivationInfo.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayAbilities/AbilitySystemComponent_MixinLibrary.h.in",
+    "destination": "Private/Binds/GameplayAbilities/AbilitySystemComponent_MixinLibrary.h",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameplayAbilitiesBindings",
+      "module": "AngelscriptGameplayAbilitiesBindings",
+      "source": "Public/AbilitySystem/SoloAbilitySystemComponentMixinLibrary.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.AbilitySystemComponent_MixinLibrary",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.SoloAbilitySystemComponentMixinLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.AbilitySystemComponent_MixinLibrary",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.SoloAbilitySystemComponentMixinLibrary"
+        },
+        {
+          "kind": "Function",
+          "old": "/Script/AngelscriptAutoBindManual.OnGameplayEffectTagCountChanged_Dynamic__DelegateSignature",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.OnGameplayEffectTagCountChanged_Dynamic__DelegateSignature"
+        },
+        {
+          "kind": "Function",
+          "old": "/Script/AngelscriptProjectBindings.OnGameplayEffectTagCountChanged_Dynamic__DelegateSignature",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.OnGameplayEffectTagCountChanged_Dynamic__DelegateSignature"
+        }
+      ],
+      "compatibilityHeader": "Public/Binds/GameplayAbilities/AbilitySystemComponent_MixinLibrary.h"
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayAbilities/Bind_FTagContainerAggregator.cpp.in",
+    "destination": "Private/Binds/GameplayAbilities/Bind_FTagContainerAggregator.cpp",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameplayAbilitiesBindings",
+      "module": "AngelscriptGameplayAbilitiesBindings",
+      "source": "Private/Attributes/Bind_FTagContainerAggregator.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayAbilities/Bind_FScopedPredictionWindow.cpp.in",
+    "destination": "Private/Binds/GameplayAbilities/Bind_FScopedPredictionWindow.cpp",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameplayAbilitiesBindings",
+      "module": "AngelscriptGameplayAbilitiesBindings",
+      "source": "Private/Abilities/Bind_FScopedPredictionWindow.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayAbilities/GameplayAttribute_MixinLibrary.h.in",
+    "destination": "Private/Binds/GameplayAbilities/GameplayAttribute_MixinLibrary.h",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameplayAbilitiesBindings",
+      "module": "AngelscriptGameplayAbilitiesBindings",
+      "source": "Private/Attributes/Bind_FGameplayAttribute.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayAbilities/SoloGameplayEffectExecutionCalculation.h.in",
+    "destination": "Private/Binds/GameplayAbilities/SoloGameplayEffectExecutionCalculation.h",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameplayAbilitiesBindings",
+      "module": "AngelscriptGameplayAbilitiesBindings",
+      "source": "Public/Effects/SoloGameplayEffectExecutionCalculation.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.SoloGameplayEffectExecutionCalculation",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.SoloGameplayEffectExecutionCalculation"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.SoloGameplayEffectExecutionCalculation",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.SoloGameplayEffectExecutionCalculation"
+        }
+      ]
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayAbilities/Bind_FGameplayEffectAttributeCaptureDefinition.cpp.in",
+    "destination": "Private/Binds/GameplayAbilities/Bind_FGameplayEffectAttributeCaptureDefinition.cpp",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameplayAbilitiesBindings",
+      "module": "AngelscriptGameplayAbilitiesBindings",
+      "source": "Private/Attributes/Bind_FGameplayEffectAttributeCaptureDefinition.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayAbilities/GameplayEffectSpec_MixinLibrary.h.in",
+    "destination": "Private/Binds/GameplayAbilities/GameplayEffectSpec_MixinLibrary.h",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameplayAbilitiesBindings",
+      "module": "AngelscriptGameplayAbilitiesBindings",
+      "source": "Public/Effects/SoloGameplayEffectSpecMixinLibrary.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.GameplayEffectSpec_MixinLibrary",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.SoloGameplayEffectSpecMixinLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.GameplayEffectSpec_MixinLibrary",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.SoloGameplayEffectSpecMixinLibrary"
+        }
+      ],
+      "compatibilityHeader": "Public/Binds/GameplayAbilities/GameplayEffectSpec_MixinLibrary.h"
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayAbilities/GameplayAbilityTargetDataHandle_MixinLibrary.h.in",
+    "destination": "Private/Binds/GameplayAbilities/GameplayAbilityTargetDataHandle_MixinLibrary.h",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameplayAbilitiesBindings",
+      "module": "AngelscriptGameplayAbilitiesBindings",
+      "source": "Public/Targeting/GameplayAbilityTargetDataHandle_MixinLibrary.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.GameplayAbilityTargetDataHandle_MixinLibrary",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.GameplayAbilityTargetDataHandle_MixinLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.GameplayAbilityTargetDataHandle_MixinLibrary",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.GameplayAbilityTargetDataHandle_MixinLibrary"
+        }
+      ]
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayAbilities/SoloGameplayTagBlueprintPropertyMap.h.in",
+    "destination": "Private/Binds/GameplayAbilities/SoloGameplayTagBlueprintPropertyMap.h",
+    "requiresModules": [
+      "GameplayAbilities",
+      "GameplayTags"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameplayAbilitiesBindings",
+      "module": "AngelscriptGameplayAbilitiesBindings",
+      "source": "Public/Attributes/SoloGameplayTagBlueprintPropertyMap.h",
+      "redirects": [
+        {
+          "kind": "Struct",
+          "old": "/Script/AngelscriptAutoBindManual.SoloGameplayTagBlueprintPropertyMap",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.SoloGameplayTagBlueprintPropertyMap"
+        },
+        {
+          "kind": "Struct",
+          "old": "/Script/AngelscriptProjectBindings.SoloGameplayTagBlueprintPropertyMap",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.SoloGameplayTagBlueprintPropertyMap"
+        }
+      ]
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayAbilities/Bind_FGameplayAbilityTargetDataHandle.cpp.in",
+    "destination": "Private/Binds/GameplayAbilities/Bind_FGameplayAbilityTargetDataHandle.cpp",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameplayAbilitiesBindings",
+      "module": "AngelscriptGameplayAbilitiesBindings",
+      "source": "Private/Targeting/Bind_FGameplayAbilityTargetDataHandle.cpp",
+      "redirects": [
+        {
+          "kind": "Struct",
+          "old": "/Script/AngelscriptAutoBindManual.B5dViewLeaseKey",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.B5dViewLeaseKey"
+        },
+        {
+          "kind": "Struct",
+          "old": "/Script/AngelscriptProjectBindings.B5dViewLeaseKey",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.B5dViewLeaseKey"
+        }
+      ]
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayAbilities/Bind_FSoloGameplayTagBlueprintPropertyMap.cpp.in",
+    "destination": "Private/Binds/GameplayAbilities/Bind_FSoloGameplayTagBlueprintPropertyMap.cpp",
+    "requiresModules": [
+      "GameplayAbilities",
+      "GameplayTags"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameplayAbilitiesBindings",
+      "module": "AngelscriptGameplayAbilitiesBindings",
+      "source": "Private/Attributes/Bind_FSoloGameplayTagBlueprintPropertyMap.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayAbilities/Bind_FScalableFloat.cpp.in",
+    "destination": "Private/Binds/GameplayAbilities/Bind_FScalableFloat.cpp",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameplayAbilitiesBindings",
+      "module": "AngelscriptGameplayAbilitiesBindings",
+      "source": "Private/Attributes/Bind_FScalableFloat.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayAbilities/GameplayAbility_MixinLibrary.h.in",
+    "destination": "Private/Binds/GameplayAbilities/GameplayAbility_MixinLibrary.h",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptGameplayAbilitiesBindings",
+      "module": "AngelscriptGameplayAbilitiesBindings",
+      "source": "Public/Abilities/SoloGameplayAbilityMixinLibrary.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.GameplayAbility_MixinLibrary",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.SoloGameplayAbilityMixinLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.GameplayAbility_MixinLibrary",
+          "new": "/Script/AngelscriptGameplayAbilitiesBindings.SoloGameplayAbilityMixinLibrary"
+        }
+      ],
+      "compatibilityHeader": "Public/Binds/GameplayAbilities/GameplayAbility_MixinLibrary.h"
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Animation/AnimInstance_MixinLibrary.h.in",
+    "destination": "Private/Binds/Animation/AnimInstance_MixinLibrary.h",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Animation/Bind_UAnimInstance.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Animation/SoloAnimationLibrary.h.in",
+    "destination": "Private/Binds/Animation/SoloAnimationLibrary.h",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Public/Animation/SoloAnimationLibrary.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.SoloAnimationLibrary",
+          "new": "/Script/AngelscriptManualBindCore.SoloAnimationLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.SoloAnimationLibrary",
+          "new": "/Script/AngelscriptManualBindCore.SoloAnimationLibrary"
+        }
+      ]
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/NavigationSystem/Bind_UNavigationSystemV1.cpp.in",
+    "destination": "Private/Binds/NavigationSystem/Bind_UNavigationSystemV1.cpp",
+    "requiresModules": [
+      "NavigationSystem"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/AIAndNavigation/Binds/NavigationSystem/Bind_UNavigationSystemV1.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/Bind_FActorInstanceHandle.cpp.in",
+    "destination": "Private/Binds/Engine/Bind_FActorInstanceHandle.cpp",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Engine/Binds/Engine/Bind_FActorInstanceHandle.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/Bind_UMaterialInterface.cpp.in",
+    "destination": "Private/Binds/Engine/Bind_UMaterialInterface.cpp",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Engine/Binds/Engine/Bind_UMaterialInterface.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/Bind_FHitResult.h.in",
+    "destination": "Private/Binds/Engine/Bind_FHitResult.h",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Public/Engine/Bind_FHitResult.h",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/Bind_FHitResult.cpp.in",
+    "destination": "Private/Binds/Engine/Bind_FHitResult.cpp",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Engine/Binds/Engine/Bind_FHitResult.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/BlueprintAsyncActionBase_MixinLibrary.h.in",
+    "destination": "Private/Binds/Engine/BlueprintAsyncActionBase_MixinLibrary.h",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Engine/Binds/Engine/Bind_UBlueprintAsyncActionBase.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/ActorComponent_MixinLibrary.h.in",
+    "destination": "Private/Binds/Engine/ActorComponent_MixinLibrary.h",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Engine/Binds/Engine/Bind_UActorComponent.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/CollisionProfileName_MixinLibrary.h.in",
+    "destination": "Private/Binds/Engine/CollisionProfileName_MixinLibrary.h",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Public/Engine/CollisionProfileName_MixinLibrary.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.CollisionProfileName_MixinLibrary",
+          "new": "/Script/AngelscriptManualBindCore.CollisionProfileName_MixinLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.CollisionProfileName_MixinLibrary",
+          "new": "/Script/AngelscriptManualBindCore.CollisionProfileName_MixinLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.FCollisionProfileNameLibrary",
+          "new": "/Script/AngelscriptManualBindCore.FCollisionProfileNameLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.FCollisionProfileNameLibrary",
+          "new": "/Script/AngelscriptManualBindCore.FCollisionProfileNameLibrary"
+        }
+      ]
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/Actor_MixinLibrary.h.in",
+    "destination": "Private/Binds/Engine/Actor_MixinLibrary.h",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Public/Engine/Actor_MixinLibrary.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.Actor_MixinLibrary",
+          "new": "/Script/AngelscriptManualBindCore.Actor_MixinLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.Actor_MixinLibrary",
+          "new": "/Script/AngelscriptManualBindCore.Actor_MixinLibrary"
+        }
+      ]
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/Bind_AActor.cpp.in",
+    "destination": "Private/Binds/Engine/Bind_AActor.cpp",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Engine/Binds/Engine/Bind_AActor.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/MeshComponent_MixinLibrary.h.in",
+    "destination": "Private/Binds/Engine/MeshComponent_MixinLibrary.h",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Public/Engine/MeshComponent_MixinLibrary.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.MeshComponent_MixinLibrary",
+          "new": "/Script/AngelscriptManualBindCore.MeshComponent_MixinLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.MeshComponent_MixinLibrary",
+          "new": "/Script/AngelscriptManualBindCore.MeshComponent_MixinLibrary"
+        }
+      ]
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/Bind_UAudioComponent.cpp.in",
+    "destination": "Private/Binds/Engine/Bind_UAudioComponent.cpp",
+    "requiresModules": [
+      "AudioExtensions"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Engine/Binds/Engine/Bind_UAudioComponent.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/Bind_FTickFunction.cpp.in",
+    "destination": "Private/Binds/Engine/Bind_FTickFunction.cpp",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Engine/Binds/Engine/Bind_FTickFunction.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/Bind_UWorld_Collision.h.in",
+    "destination": "Private/Binds/Engine/Bind_UWorld_Collision.h",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Public/Engine/Bind_UWorld_Collision.h",
+      "redirects": [
+        {
+          "kind": "Struct",
+          "old": "/Script/AngelscriptAutoBindManual.TraceHandleWrapper",
+          "new": "/Script/AngelscriptManualBindCore.TraceHandleWrapper"
+        },
+        {
+          "kind": "Struct",
+          "old": "/Script/AngelscriptProjectBindings.TraceHandleWrapper",
+          "new": "/Script/AngelscriptManualBindCore.TraceHandleWrapper"
+        },
+        {
+          "kind": "Struct",
+          "old": "/Script/AngelscriptAutoBindManual.TraceDatumWrapper",
+          "new": "/Script/AngelscriptManualBindCore.TraceDatumWrapper"
+        },
+        {
+          "kind": "Struct",
+          "old": "/Script/AngelscriptProjectBindings.TraceDatumWrapper",
+          "new": "/Script/AngelscriptManualBindCore.TraceDatumWrapper"
+        },
+        {
+          "kind": "Struct",
+          "old": "/Script/AngelscriptAutoBindManual.OverlapDatumWrapper",
+          "new": "/Script/AngelscriptManualBindCore.OverlapDatumWrapper"
+        },
+        {
+          "kind": "Struct",
+          "old": "/Script/AngelscriptProjectBindings.OverlapDatumWrapper",
+          "new": "/Script/AngelscriptManualBindCore.OverlapDatumWrapper"
+        },
+        {
+          "kind": "Function",
+          "old": "/Script/AngelscriptAutoBindManual.TraceDelegate_Dynamic__DelegateSignature",
+          "new": "/Script/AngelscriptManualBindCore.TraceDelegate_Dynamic__DelegateSignature"
+        },
+        {
+          "kind": "Function",
+          "old": "/Script/AngelscriptProjectBindings.TraceDelegate_Dynamic__DelegateSignature",
+          "new": "/Script/AngelscriptManualBindCore.TraceDelegate_Dynamic__DelegateSignature"
+        },
+        {
+          "kind": "Function",
+          "old": "/Script/AngelscriptAutoBindManual.OverlapDelegate_Dynamic__DelegateSignature",
+          "new": "/Script/AngelscriptManualBindCore.OverlapDelegate_Dynamic__DelegateSignature"
+        },
+        {
+          "kind": "Function",
+          "old": "/Script/AngelscriptProjectBindings.OverlapDelegate_Dynamic__DelegateSignature",
+          "new": "/Script/AngelscriptManualBindCore.OverlapDelegate_Dynamic__DelegateSignature"
+        }
+      ]
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/Blueprint_MixinLibrary.h.in",
+    "destination": "Private/Binds/Engine/Blueprint_MixinLibrary.h",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Public/Engine/Blueprint_MixinLibrary.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.Blueprint_MixinLibrary",
+          "new": "/Script/AngelscriptManualBindCore.Blueprint_MixinLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.Blueprint_MixinLibrary",
+          "new": "/Script/AngelscriptManualBindCore.Blueprint_MixinLibrary"
+        }
+      ]
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/ChildActorComponent_MixinLibrary.h.in",
+    "destination": "Private/Binds/Engine/ChildActorComponent_MixinLibrary.h",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Engine/Binds/Engine/Bind_UChildActorComponent.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/FSkeletalMeshLODInfo_MixinLibrary.h.in",
+    "destination": "Private/Binds/Engine/FSkeletalMeshLODInfo_MixinLibrary.h",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Public/Engine/FSkeletalMeshLODInfo_MixinLibrary.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.SkeletalMeshLODInfo_MixinLibrary",
+          "new": "/Script/AngelscriptManualBindCore.SkeletalMeshLODInfo_MixinLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.SkeletalMeshLODInfo_MixinLibrary",
+          "new": "/Script/AngelscriptManualBindCore.SkeletalMeshLODInfo_MixinLibrary"
+        }
+      ]
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/SkeletalMeshComponent_MixinLibrary.h.in",
+    "destination": "Private/Binds/Engine/SkeletalMeshComponent_MixinLibrary.h",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Public/Engine/SkeletalMeshComponent_MixinLibrary.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.SkeletalMeshComponent_MixinLibrary",
+          "new": "/Script/AngelscriptManualBindCore.SkeletalMeshComponent_MixinLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.SkeletalMeshComponent_MixinLibrary",
+          "new": "/Script/AngelscriptManualBindCore.SkeletalMeshComponent_MixinLibrary"
+        }
+      ]
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/Bind_AnimationStructs.cpp.in",
+    "destination": "Private/Binds/Engine/Bind_AnimationStructs.cpp",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Animation/Binds/Engine/Bind_AnimationStructs.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/Bind_UWorld_Collision.cpp.in",
+    "destination": "Private/Binds/Engine/Bind_UWorld_Collision.cpp",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Engine/Binds/Engine/Bind_UWorld_Collision.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/LocalPlayer_MixinLibrary.h.in",
+    "destination": "Private/Binds/Engine/LocalPlayer_MixinLibrary.h",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Engine/Binds/Engine/Bind_ULocalPlayer.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/Bind_ULocalPlayer.cpp.in",
+    "destination": "Private/Binds/Engine/Bind_ULocalPlayer.cpp",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Engine/Binds/Engine/Bind_ULocalPlayer.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/DataTable_MixinLibrary.h.in",
+    "destination": "Private/Binds/Engine/DataTable_MixinLibrary.h",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Engine/Binds/Engine/Bind_UDataTable.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/SkeletalMesh_MixinLibrary.h.in",
+    "destination": "Private/Binds/Engine/SkeletalMesh_MixinLibrary.h",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Public/Engine/SkeletalMesh_MixinLibrary.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.SkeletalMesh_MixinLibrary",
+          "new": "/Script/AngelscriptManualBindCore.SkeletalMesh_MixinLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.SkeletalMesh_MixinLibrary",
+          "new": "/Script/AngelscriptManualBindCore.SkeletalMesh_MixinLibrary"
+        }
+      ]
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/Bind_UPhysicsSettings.cpp.in",
+    "destination": "Private/Binds/Engine/Bind_UPhysicsSettings.cpp",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Engine/Binds/Engine/Bind_UPhysicsSettings.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/AudioComponent_MixinLibrary.h.in",
+    "destination": "Private/Binds/Engine/AudioComponent_MixinLibrary.h",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Engine/Binds/Engine/Bind_UAudioComponent.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/Bind_FWorldContext.cpp.in",
+    "destination": "Private/Binds/Engine/Bind_FWorldContext.cpp",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Engine/Binds/Engine/Bind_FWorldContext.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/Bind_UMaterialInstanceDynamic.cpp.in",
+    "destination": "Private/Binds/Engine/Bind_UMaterialInstanceDynamic.cpp",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Engine/Binds/Engine/Bind_UMaterialInstanceDynamic.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/FWorldContextWrapper.h.in",
+    "destination": "Private/Binds/Engine/FWorldContextWrapper.h",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Engine/Binds/Engine/Bind_FWorldContext.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/Color_MixinLibrary.h.in",
+    "destination": "Private/Binds/Engine/Color_MixinLibrary.h",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Public/Engine/Color_MixinLibrary.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.LinearColor_MixinLibrary",
+          "new": "/Script/AngelscriptManualBindCore.LinearColor_MixinLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.LinearColor_MixinLibrary",
+          "new": "/Script/AngelscriptManualBindCore.LinearColor_MixinLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.Color_MixinLibrary",
+          "new": "/Script/AngelscriptManualBindCore.Color_MixinLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.Color_MixinLibrary",
+          "new": "/Script/AngelscriptManualBindCore.Color_MixinLibrary"
+        }
+      ]
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/World_MixinLibrary.h.in",
+    "destination": "Private/Binds/Engine/World_MixinLibrary.h",
+    "requiresModules": [
+      "NavigationSystem"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Engine/Binds/Engine/Bind_UWorld_Collision.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/Bind_FDataTableRowHandle.cpp.in",
+    "destination": "Private/Binds/Engine/Bind_FDataTableRowHandle.cpp",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Engine/Binds/Engine/Bind_FDataTableRowHandle.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/Engine/Bind_UBlueprintProjectAdapter.cpp.in",
+    "destination": "Private/Binds/Engine/Bind_UBlueprintProjectAdapter.cpp",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Engine/Binds/Engine/Bind_UBlueprintProjectAdapter.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/GameplayTasks/GameplayTask_MixinLibrary.h.in",
+    "destination": "Private/Binds/GameplayTasks/GameplayTask_MixinLibrary.h",
+    "requiresModules": [
+      "GameplayTasks"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Public/GameplayTasks/GameplayTask_MixinLibrary.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.GameplayTask_MixinLibrary",
+          "new": "/Script/AngelscriptManualBindCore.GameplayTask_MixinLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.GameplayTask_MixinLibrary",
+          "new": "/Script/AngelscriptManualBindCore.GameplayTask_MixinLibrary"
+        }
+      ]
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/UMG/ListEntryLibrary.h.in",
+    "destination": "Private/Binds/UMG/ListEntryLibrary.h",
+    "requiresModules": [
+      "CommonUI",
+      "UMG"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptCommonUIBindings",
+      "module": "AngelscriptCommonUIBindings",
+      "source": "Public/CommonUI/ListEntryLibrary.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.SoloUserListEntryLibrary",
+          "new": "/Script/AngelscriptCommonUIBindings.SoloUserListEntryLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.SoloUserListEntryLibrary",
+          "new": "/Script/AngelscriptCommonUIBindings.SoloUserListEntryLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.SoloUserObjectListEntryLibrary",
+          "new": "/Script/AngelscriptCommonUIBindings.SoloUserObjectListEntryLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.SoloUserObjectListEntryLibrary",
+          "new": "/Script/AngelscriptCommonUIBindings.SoloUserObjectListEntryLibrary"
+        }
+      ]
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/UMG/Image_MixinLibrary.h.in",
+    "destination": "Private/Binds/UMG/Image_MixinLibrary.h",
+    "requiresModules": [
+      "UMG"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/UI/Bind_UImage.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/UMG/WidgetTree_MixinLibrary.h.in",
+    "destination": "Private/Binds/UMG/WidgetTree_MixinLibrary.h",
+    "requiresModules": [
+      "UMG"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/UI/Bind_UWidgetTree.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Manual/Private/Binds/UMG/Border_MixinLibrary.h.in",
+    "destination": "Private/Binds/UMG/Border_MixinLibrary.h",
+    "requiresModules": [
+      "SlateCore",
+      "UMG"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Public/UI/Border_MixinLibrary.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindManual.Border_MixinLibrary",
+          "new": "/Script/AngelscriptManualBindCore.Border_MixinLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.Border_MixinLibrary",
+          "new": "/Script/AngelscriptManualBindCore.Border_MixinLibrary"
+        },
+        {
+          "kind": "Function",
+          "old": "/Script/AngelscriptAutoBindManual.EventReply__DelegateSignature",
+          "new": "/Script/AngelscriptManualBindCore.EventReply__DelegateSignature"
+        },
+        {
+          "kind": "Function",
+          "old": "/Script/AngelscriptProjectBindings.EventReply__DelegateSignature",
+          "new": "/Script/AngelscriptManualBindCore.EventReply__DelegateSignature"
+        }
+      ]
+    }
+  },
+  {
+    "path": "Manual/Private/Tests/B9qFoundationPerfProbe.h.in",
+    "destination": "Private/Tests/B9qFoundationPerfProbe.h",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual"
+  },
+  {
+    "path": "Manual/Private/Tests/B9lLifecycleProbe.h.in",
+    "destination": "Private/Tests/B9lLifecycleProbe.h",
+    "requiresModules": [
+      "GameplayTags"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual"
+  },
+  {
+    "path": "Manual/Private/Tests/B7hBorderEventProbe.h.in",
+    "destination": "Private/Tests/B7hBorderEventProbe.h",
+    "requiresModules": [
+      "SlateCore"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual",
+    "dependencies": [
+      "UMG"
+    ]
+  },
+  {
+    "path": "Manual/Private/Tests/AB13SafePropertyWriteProbe.h.in",
+    "destination": "Private/Tests/AB13SafePropertyWriteProbe.h",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual"
+  },
+  {
+    "path": "Manual/Private/Tests/B6cExtensionProbe.h.in",
+    "destination": "Private/Tests/B6cExtensionProbe.h",
+    "requiresModules": [
+      "Engine"
+    ],
+    "legacyModule": "AngelscriptAutoBindManual"
+  },
+  {
+    "path": "Direct/GameplayTagsDirect.h.in",
+    "destination": "Public/Direct/GameplayTagsDirect.h",
+    "requiresModules": [
+      "GameplayTags"
+    ],
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Public/GameplayTags/GameplayTagsDirect.h",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Direct/GameplayTagsDirect.cpp.in",
+    "destination": "Private/Direct/GameplayTagsDirect.cpp",
+    "requiresModules": [
+      "GameplayTags"
+    ],
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/GameplayTags/Direct/GameplayTagsDirect.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Direct/AssetRegistryDirect.h.in",
+    "destination": "Public/Direct/AssetRegistryDirect.h",
+    "requiresModules": [
+      "AssetRegistry"
+    ],
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Public/AssetRegistry/AssetRegistryDirect.h",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Direct/AssetRegistryDirect.cpp.in",
+    "destination": "Private/Direct/AssetRegistryDirect.cpp",
+    "requiresModules": [
+      "AssetRegistry"
+    ],
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/AssetRegistry/Direct/AssetRegistryDirect.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Tests/AngelscriptAutoBindAssetRegistryTests.cpp.in",
+    "destination": "Private/Tests/AngelscriptAutoBindAssetRegistryTests.cpp",
+    "requiresModules": [
+      "AssetRegistry"
+    ],
+    "editorOnly": true
+  },
+  {
+    "path": "Tests/AngelscriptAutoBindManagerIntegrationTests.cpp.in",
+    "destination": "Private/Tests/AngelscriptAutoBindManagerIntegrationTests.cpp",
+    "requiresModules": [
+      "AssetRegistry"
+    ],
+    "editorOnly": true
+  },
+  {
+    "path": "Direct/EnhancedInputDirect.cpp.in",
+    "destination": "Private/Direct/EnhancedInputDirect.cpp",
+    "requiresModules": [
+      "EnhancedInput"
+    ],
+    "product": {
+      "plugin": "AngelscriptEnhancedInputBindings",
+      "module": "AngelscriptEnhancedInputBindings",
+      "source": "Private/EnhancedInput/EnhancedInputDirect.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Direct/EnhancedInputDirect.h.in",
+    "destination": "Public/Direct/EnhancedInputDirect.h",
+    "requiresModules": [
+      "EnhancedInput"
+    ],
+    "product": {
+      "plugin": "AngelscriptEnhancedInputBindings",
+      "module": "AngelscriptEnhancedInputBindings",
+      "source": "Public/EnhancedInput/EnhancedInputDirect.h",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Tests/AngelscriptAutoBindEnhancedInputTests.cpp.in",
+    "destination": "Private/Tests/AngelscriptAutoBindEnhancedInputTests.cpp",
+    "requiresModules": [
+      "EnhancedInput"
+    ],
+    "editorOnly": true
+  },
+  {
+    "path": "GameplayTagsOverride.cpp.in",
+    "destination": "Private/Direct/GameplayTagsOverride.cpp",
+    "requiresModules": [
+      "GameplayTags"
+    ],
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/GameplayTags/Direct/GameplayTagsOverride.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "ManualLifecycle.cpp.in",
+    "destination": "Private/ManualLifecycle.cpp",
+    "requiresModules": [
+      "CoreUObject"
+    ],
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Core/ManualLifecycle.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "GameplayTagsProvider.cpp.in",
+    "destination": "Private/Direct/GameplayTagsProvider.cpp",
+    "requiresModules": [
+      "GameplayTags"
+    ],
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/GameplayTags/Direct/GameplayTagsProvider.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "AssetRegistryProvider.cpp.in",
+    "destination": "Private/Direct/AssetRegistryProvider.cpp",
+    "requiresModules": [
+      "AssetRegistry"
+    ],
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/AssetRegistry/Direct/AssetRegistryProvider.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "EnhancedInputProvider.cpp.in",
+    "destination": "Private/Direct/EnhancedInputProvider.cpp",
+    "requiresModules": [
+      "EnhancedInput"
+    ],
+    "product": {
+      "plugin": "AngelscriptEnhancedInputBindings",
+      "module": "AngelscriptEnhancedInputBindings",
+      "source": "Private/Core/EnhancedInputProvider.cpp",
+      "redirects": []
+    }
+  },
+  {
+    "path": "Tests/AngelscriptAutoBindRuntimeTests.cpp.in",
+    "destination": "Private/Tests/AngelscriptAutoBindRuntimeTests.cpp",
+    "requiresModules": [
+      "GameplayTags"
+    ],
+    "editorOnly": true
+  },
+  {
+    "path": "Plans/GameplayTagsBindings.cpp.in",
+    "destination": "Private/Plans/GameplayTagsBindings.cpp",
+    "requiresModules": [
+      "GameplayTags"
+    ]
+  },
+  {
+    "path": "Plans/AssetRegistryBindings.cpp.in",
+    "destination": "Private/Plans/AssetRegistryBindings.cpp",
+    "requiresModules": [
+      "AssetRegistry"
+    ]
+  },
+  {
+    "path": "Plans/EnhancedInputBindings.cpp.in",
+    "destination": "Private/Plans/EnhancedInputBindings.cpp",
+    "requiresModules": [
+      "EnhancedInput"
+    ]
+  },
+  {
+    "path": "Plans/AngelscriptAutoBindGenerated.h.in",
+    "destination": "Public/AngelscriptAutoBindGenerated.h",
+    "requiresModules": []
+  },
+  {
+    "path": "Tests/AngelscriptAutoBindGeneratorTests.cpp.in",
+    "destination": "Private/Tests/AngelscriptAutoBindGeneratorTests.cpp",
+    "requiresModules": [
+      "GameplayTags",
+      "AssetRegistry",
+      "EnhancedInput"
+    ],
+    "editorOnly": true,
+    "dependencies": [
+      "AngelscriptAutoBindGenerator",
+      "Json"
+    ]
+  },
+  {
+    "path": "Tests/AngelscriptAutoBindTypeFamilyIntegrationTests.cpp.in",
+    "destination": "Private/Tests/AngelscriptAutoBindTypeFamilyIntegrationTests.cpp",
+    "requiresModules": [
+      "GameplayTags"
+    ],
+    "editorOnly": true,
+    "dependencies": [
+      "AngelscriptAutoBindGenerator"
+    ]
+  },
+  {
+    "path": "Fixed/GameplayAbilityTargetDataBindings.cpp.in",
+    "destination": "Private/Fixed/GameplayAbilityTargetDataBindings.cpp",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "requiresFixedSource": "Public/Generated/GameplayAbilities/UGameplayAbilityTargetData_Bridge.h"
+  },
+  {
+    "path": "Tests/AngelscriptAutoBindGeneratedScalarInputTests.cpp.in",
+    "destination": "Private/Tests/AngelscriptAutoBindGeneratedScalarInputTests.cpp",
+    "requiresModules": [
+      "Engine"
+    ],
+    "requiresFixedSource": "Public/Generated/Animation/UAnimInstance_Bridge.h",
+    "editorOnly": true
+  },
+  {
+    "path": "Fixed/UAnimInstance_Bridge.cpp",
+    "destination": "Private/Generated/Animation/UAnimInstance_Bridge.cpp",
+    "requiresModules": [
+      "Engine"
+    ],
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/Animation/Generated/Animation/UAnimInstance_Bridge.cpp",
+      "redirects": []
+    },
+    "fixedSource": true
+  },
+  {
+    "path": "Fixed/UAngelscriptAutoBindEngineTemplateLibrary.cpp",
+    "destination": "Private/Generated/Engine/UAngelscriptAutoBindEngineTemplateLibrary.cpp",
+    "requiresModules": [
+      "Engine"
+    ],
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/EngineTemplates/Generated/Engine/UAngelscriptAutoBindEngineTemplateLibrary.cpp",
+      "redirects": []
+    },
+    "fixedSource": true
+  },
+  {
+    "path": "Fixed/UGameplayTagAssetInterface_Bridge.cpp",
+    "destination": "Private/Generated/GameplayTags/UGameplayTagAssetInterface_Bridge.cpp",
+    "requiresModules": [
+      "GameplayTags"
+    ],
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Private/GameplayTags/Generated/GameplayTags/UGameplayTagAssetInterface_Bridge.cpp",
+      "redirects": []
+    },
+    "fixedSource": true
+  },
+  {
+    "path": "Fixed/UAnimInstance_Bridge.h",
+    "destination": "Public/Generated/Animation/UAnimInstance_Bridge.h",
+    "requiresModules": [
+      "Engine"
+    ],
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Public/Animation/UAnimInstance_Bridge.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindGenerated.AnimInstance_Bridge",
+          "new": "/Script/AngelscriptManualBindCore.AnimInstance_Bridge"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.AnimInstance_Bridge",
+          "new": "/Script/AngelscriptManualBindCore.AnimInstance_Bridge"
+        }
+      ]
+    },
+    "fixedSource": true
+  },
+  {
+    "path": "Fixed/UAngelscriptAutoBindEngineTemplateLibrary.h",
+    "destination": "Public/Generated/Engine/UAngelscriptAutoBindEngineTemplateLibrary.h",
+    "requiresModules": [
+      "Engine"
+    ],
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Public/EngineTemplates/UAngelscriptAutoBindEngineTemplateLibrary.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindGenerated.AngelscriptAutoBindEngineTemplateLibrary",
+          "new": "/Script/AngelscriptManualBindCore.AngelscriptAutoBindEngineTemplateLibrary"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.AngelscriptAutoBindEngineTemplateLibrary",
+          "new": "/Script/AngelscriptManualBindCore.AngelscriptAutoBindEngineTemplateLibrary"
+        }
+      ]
+    },
+    "fixedSource": true
+  },
+  {
+    "path": "Fixed/UGameplayTagAssetInterface_Bridge.h",
+    "destination": "Public/Generated/GameplayTags/UGameplayTagAssetInterface_Bridge.h",
+    "requiresModules": [
+      "GameplayTags"
+    ],
+    "product": {
+      "plugin": "AngelscriptManualBindCore",
+      "module": "AngelscriptManualBindCore",
+      "source": "Public/GameplayTags/UGameplayTagAssetInterface_Bridge.h",
+      "redirects": [
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptAutoBindGenerated.GameplayTagAssetInterface_Bridge",
+          "new": "/Script/AngelscriptManualBindCore.GameplayTagAssetInterface_Bridge"
+        },
+        {
+          "kind": "Class",
+          "old": "/Script/AngelscriptProjectBindings.GameplayTagAssetInterface_Bridge",
+          "new": "/Script/AngelscriptManualBindCore.GameplayTagAssetInterface_Bridge"
+        }
+      ]
+    },
+    "fixedSource": true
+  },
+  {
+    "path": "Tests/TargetDataFixture.cpp.in",
+    "destination": "Private/Tests/TargetDataFixture.cpp",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "requiresFixedSource": "Public/Generated/GameplayAbilities/UGameplayAbilityTargetData_Bridge.h",
+    "editorOnly": true
+  },
+  {
+    "path": "Fixed/UEnhancedInputUserSettings_Bridge.cpp",
+    "destination": "Private/Generated/EnhancedInput/UEnhancedInputUserSettings_Bridge.cpp",
+    "requiresModules": [
+      "EnhancedInput"
+    ],
+    "fixedSource": true,
+    "projectFixedSource": true
+  },
+  {
+    "path": "Fixed/UEnhancedPlayerInput_Bridge.cpp",
+    "destination": "Private/Generated/EnhancedInput/UEnhancedPlayerInput_Bridge.cpp",
+    "requiresModules": [
+      "EnhancedInput"
+    ],
+    "fixedSource": true,
+    "projectFixedSource": true
+  },
+  {
+    "path": "Fixed/GameplayEffectFindComponentBinding.cpp",
+    "destination": "Private/Generated/GameplayAbilities/GameplayEffectFindComponentBinding.cpp",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "fixedSource": true,
+    "projectFixedSource": true
+  },
+  {
+    "path": "Fixed/UGameplayAbilityTargetData_Bridge.cpp",
+    "destination": "Private/Generated/GameplayAbilities/UGameplayAbilityTargetData_Bridge.cpp",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "fixedSource": true,
+    "projectFixedSource": true
+  },
+  {
+    "path": "Fixed/UGameplayAbility_Bridge.cpp",
+    "destination": "Private/Generated/GameplayAbilities/UGameplayAbility_Bridge.cpp",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "fixedSource": true,
+    "projectFixedSource": true
+  },
+  {
+    "path": "Fixed/UEnhancedInputUserSettings_Bridge.h",
+    "destination": "Public/Generated/EnhancedInput/UEnhancedInputUserSettings_Bridge.h",
+    "requiresModules": [
+      "EnhancedInput"
+    ],
+    "fixedSource": true,
+    "projectFixedSource": true
+  },
+  {
+    "path": "Fixed/UEnhancedPlayerInput_Bridge.h",
+    "destination": "Public/Generated/EnhancedInput/UEnhancedPlayerInput_Bridge.h",
+    "requiresModules": [
+      "EnhancedInput"
+    ],
+    "fixedSource": true,
+    "projectFixedSource": true
+  },
+  {
+    "path": "Fixed/UGameplayAbilityTargetData_Bridge.h",
+    "destination": "Public/Generated/GameplayAbilities/UGameplayAbilityTargetData_Bridge.h",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "fixedSource": true,
+    "projectFixedSource": true
+  },
+  {
+    "path": "Fixed/UGameplayAbility_Bridge.h",
+    "destination": "Public/Generated/GameplayAbilities/UGameplayAbility_Bridge.h",
+    "requiresModules": [
+      "GameplayAbilities"
+    ],
+    "fixedSource": true,
+    "projectFixedSource": true
+  }
+]

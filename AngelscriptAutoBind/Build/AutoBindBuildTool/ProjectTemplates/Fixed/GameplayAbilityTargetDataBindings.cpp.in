@@ -1,0 +1,127 @@
+#define ASAB_TARGET_DATA_ENABLED 1
+// SPDX-License-Identifier: MPL-2.0
+// Copyright Cuviss Studio.
+
+#include "AngelscriptManualBindCoreRegistry.h"
+
+#if ASAB_TARGET_DATA_ENABLED
+
+#include "AngelscriptManualBindCoreAdapter.h"
+#include "AngelscriptManualBindCoreFoundationPointers.h"
+#include "Generated/GameplayAbilities/UGameplayAbilityTargetData_Bridge.h"
+
+namespace AngelscriptAutoBind::Generated::TargetData
+{
+	using namespace Foundation;
+
+#if WITH_DEV_AUTOMATION_TESTS
+	namespace
+	{
+		void* LastToSharedCallbackAddress = nullptr;
+	}
+
+	{{MODULE_API}} void ResetLastToSharedCallbackAddressForTesting()
+	{
+		if (IsInGameThread())
+		{
+			LastToSharedCallbackAddress = nullptr;
+		}
+	}
+
+	{{MODULE_API}} void* GetLastToSharedCallbackAddressForTesting()
+	{
+		return IsInGameThread() ? LastToSharedCallbackAddress : nullptr;
+	}
+#endif
+
+	/**
+	 * The script declaration intentionally names the native TSharedPtr type,
+	 * while the VM value is Foundation::FScriptSharedPointer.  Pair the exact
+	 * native base type before erasing the already-created owner; the Foundation
+	 * import retains that same control block and deleter.
+	 */
+	FScriptSharedPointer ToShared(UObject* Object)
+	{
+		if (!IsInGameThread())
+		{
+			return FScriptSharedPointer();
+		}
+		const uint64 FoundationEpoch = GetRuntimeEpoch();
+		if (FoundationEpoch == 0
+			|| !IsCurrentRuntimeEpoch(FRuntimeEpochToken{FoundationEpoch}))
+		{
+			return FScriptSharedPointer();
+		}
+		UGameplayAbilityTargetData_Bridge* Carrier = Cast<UGameplayAbilityTargetData_Bridge>(Object);
+		if (Carrier == nullptr || !IsValid(Carrier)
+			|| Carrier->HasAnyFlags(
+				RF_ClassDefaultObject | RF_ArchetypeObject | RF_BeginDestroyed | RF_FinishDestroyed))
+		{
+			return FScriptSharedPointer();
+		}
+
+		FTypeSnapshot TargetDataType;
+		if (!ResolveTypeByDeclaration(TEXT("FGameplayAbilityTargetData"), TargetDataType)
+			|| !TargetDataType.Token.IsValid()
+			|| TargetDataType.Token.Epoch != FoundationEpoch
+			|| !IsCurrentRuntimeEpoch(FRuntimeEpochToken{FoundationEpoch}))
+		{
+			return FScriptSharedPointer();
+		}
+
+		TSharedPtr<FGameplayAbilityTargetData> NativeOwner = Carrier->ToShared();
+		if (!NativeOwner.IsValid())
+		{
+			return FScriptSharedPointer();
+		}
+		if (!IsCurrentRuntimeEpoch(FRuntimeEpochToken{FoundationEpoch}))
+		{
+			return FScriptSharedPointer();
+		}
+
+		TSharedPtr<void, ESPMode::ThreadSafe> ErasedOwner =
+			StaticCastSharedPtr<void>(NativeOwner);
+		FScriptSharedPointer Result;
+		if (!ImportTrustedNativeSharedOwner(Result, TargetDataType.Token, MoveTemp(ErasedOwner)))
+		{
+			return FScriptSharedPointer();
+		}
+
+#if WITH_DEV_AUTOMATION_TESTS
+		LastToSharedCallbackAddress = Result.GetAddress();
+#endif
+		return Result;
+	}
+
+	{{MODULE_API}} bool SubmitBinding(FString& OutReason)
+	{
+		OutReason.Reset();
+		UScriptStruct* TargetDataStruct = FGameplayAbilityTargetData::StaticStruct();
+		if (TargetDataStruct == nullptr)
+		{
+			OutReason = TEXT("GameplayAbilityTargetData reflected struct is unavailable");
+			return false;
+		}
+		FGeneratedValueTypeDescriptor TypeDescriptor;
+		TypeDescriptor.StableId = TEXT("AngelscriptAutoBind.Generated.TargetData.Type");
+		TypeDescriptor.ScriptName = TEXT("FGameplayAbilityTargetData");
+		TypeDescriptor.ScriptStruct = TargetDataStruct;
+		TypeDescriptor.bReflectionIsPOD =
+			(TargetDataStruct->StructFlags & STRUCT_IsPlainOldData) != 0;
+		if (!SubmitGeneratedValueTypeDescriptor(TypeDescriptor, OutReason))
+		{
+			return false;
+		}
+
+		FGeneratedMethodDescriptor Descriptor;
+		Descriptor.StableId = TEXT("AngelscriptAutoBind.Generated.TargetData.ToShared");
+		Descriptor.ScriptClass = TEXT("UGameplayAbilityTargetData_Bridge");
+		Descriptor.ScriptDeclaration = TEXT("TSharedPtr<FGameplayAbilityTargetData> ToShared()");
+		Descriptor.Epoch = GetNextGeneratedMethodEpoch();
+		Descriptor.Callback = &ToShared;
+		return SubmitGeneratedMethodDescriptor(Descriptor, OutReason);
+	}
+}
+
+#endif
+

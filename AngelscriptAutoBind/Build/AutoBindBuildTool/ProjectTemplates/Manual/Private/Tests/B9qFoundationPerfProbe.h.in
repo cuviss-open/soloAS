@@ -1,0 +1,654 @@
+// Copyright Cuviss Studio. All Rights Reserved.
+// B9q native probe for Foundation value-type performance and lifecycle facts.
+// The Foundation rebaseline (temp/AA-plan/FoundationPerf-Parity.zh.md) was
+// decided from structure; this probe turns its claims into measured numbers
+// (FPlatformTime::Cycles64 + FPlatformMemory::GetStats) on the actual UE-AS fork
+// commandlet run. Every measurement is logged at LogTemp Log level under a
+// B9q<FunctionName>: prefix so the controller can extract the data from the
+// run log; each function also returns a bool that only reports functional
+// value round-trip fidelity so the AS test asserts correctness and never a
+// performance threshold.
+//
+// Scope notes:
+//  - FAnyBuffer rejects non-inline shapes by design (<=24B POD only); the
+//    over-inline / non-POD value path is FAny->FSharedPtrAny. The "inline vs
+//    big" contrast therefore measures FAnyBuffer(int) against FAny(FString).
+//  - The pointer "script values" are the erased wrappers the bind thunks
+//    operate on (FScriptSharedPointer/FScriptWeakPointer).
+//  - The bind thunk hot path is simulated in-probe (warm cached token + the
+//    exact Get body the thunk runs); a cold re-resolution loop quantifies the
+//    per-call token/ops cost the rebaseline removed.
+//  - The AngelscriptTest commandlet cannot advance the Runtime epoch, so the
+//    stale-epoch payload-abandon path is not directly triggerable; the probe
+//    measures the reachable lifecycle control and the doc records the limit.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "HAL/PlatformMemory.h"
+#include "HAL/PlatformTime.h"
+#include "UObject/ObjectRedirector.h"
+#include "UObject/UObjectGlobals.h"
+
+#include "AngelscriptManualBindCoreFoundationAny.h"
+#include "AngelscriptManualBindCoreFoundationOperations.h"
+#include "AngelscriptManualBindCoreFoundationPointers.h"
+#include "AngelscriptManualBindCoreFoundationTypes.h"
+
+#include "B9qFoundationPerfProbe.generated.h"
+
+using namespace AngelscriptAutoBind::Foundation;
+
+UCLASS(BlueprintType)
+class {{MODULE_API}} UB9qFoundationPerfProbe : public UObject
+{
+	GENERATED_BODY()
+
+private:
+	/** Logs one measurement: per-operation nanoseconds and process delta. */
+	static void B9qReport(
+		const TCHAR* Tag,
+		int32 Cycles,
+		uint64 StartCycles,
+		uint64 EndCycles,
+		const FPlatformMemoryStats& Before,
+		const FPlatformMemoryStats& After)
+	{
+		const double SecondsPerCycle = FPlatformTime::GetSecondsPerCycle64();
+		const uint64 Elapsed = EndCycles > StartCycles ? EndCycles - StartCycles : 1u;
+		const double PerOpNs = static_cast<double>(Elapsed) * SecondsPerCycle * 1e9
+			/ static_cast<double>(FMath::Max(1, Cycles));
+		const int64 DeltaBytes = static_cast<int64>(After.UsedPhysical)
+			- static_cast<int64>(Before.UsedPhysical);
+		UE_LOG(LogTemp, Log,
+			TEXT("%s: cycles=%d perOpNs=%.3f before=%llu after=%llu deltaBytes=%lld"),
+			Tag,
+			Cycles,
+			PerOpNs,
+			static_cast<unsigned long long>(Before.UsedPhysical),
+			static_cast<unsigned long long>(After.UsedPhysical),
+			static_cast<long long>(DeltaBytes));
+	}
+
+public:
+	/** FAnyBuffer int (inline POD) make/copy/assign/destroy churn. */
+	UFUNCTION(BlueprintCallable)
+	static bool AnyBufferIntChurn(int32 Cycles)
+	{
+		if (Cycles <= 0)
+		{
+			return false;
+		}
+		bool bFunctional = true;
+		{
+			FAnyBuffer Seed;
+			bFunctional = bFunctional && Seed.SetInt(1000003);
+			int32 Read = 0;
+			bFunctional = bFunctional && Seed.GetInt(Read) && Read == 1000003;
+			Seed.Reset();
+		}
+		bool bLiveOk = true;
+		const FPlatformMemoryStats Before = FPlatformMemory::GetStats();
+		const uint64 Start = FPlatformTime::Cycles64();
+		for (int32 Cycle = 0; Cycle < Cycles; ++Cycle)
+		{
+			FAnyBuffer A;
+			bLiveOk = bLiveOk && A.SetInt(Cycle);
+			FAnyBuffer Copy(A);
+			bLiveOk = bLiveOk && Copy.IsValid();
+			FAnyBuffer Assigned;
+			Assigned = A;
+			bLiveOk = bLiveOk && Assigned.IsValid();
+			A.Reset();
+			Copy.Reset();
+			Assigned.Reset();
+		}
+		const uint64 End = FPlatformTime::Cycles64();
+		const FPlatformMemoryStats After = FPlatformMemory::GetStats();
+		B9qReport(TEXT("B9qAnyBufferIntChurn"), Cycles, Start, End, Before, After);
+		return bFunctional && bLiveOk;
+	}
+
+	/** FAny int (Buffer mode, inline POD) make/copy/assign/destroy churn. */
+	UFUNCTION(BlueprintCallable)
+	static bool AnyIntChurn(int32 Cycles)
+	{
+		if (Cycles <= 0)
+		{
+			return false;
+		}
+		bool bFunctional = true;
+		{
+			FAny Seed;
+			bFunctional = bFunctional && Seed.SetInt(1000003);
+			int32 Read = 0;
+			bFunctional = bFunctional && Seed.GetInt(Read) && Read == 1000003;
+			Seed.Reset();
+		}
+		bool bLiveOk = true;
+		const FPlatformMemoryStats Before = FPlatformMemory::GetStats();
+		const uint64 Start = FPlatformTime::Cycles64();
+		for (int32 Cycle = 0; Cycle < Cycles; ++Cycle)
+		{
+			FAny A;
+			bLiveOk = bLiveOk && A.SetInt(Cycle);
+			FAny Copy(A);
+			bLiveOk = bLiveOk && Copy.IsValid();
+			FAny Assigned;
+			Assigned = A;
+			bLiveOk = bLiveOk && Assigned.IsValid();
+			A.Reset();
+			Copy.Reset();
+			Assigned.Reset();
+		}
+		const uint64 End = FPlatformTime::Cycles64();
+		const FPlatformMemoryStats After = FPlatformMemory::GetStats();
+		B9qReport(TEXT("B9qAnyIntChurn"), Cycles, Start, End, Before, After);
+		return bFunctional && bLiveOk;
+	}
+
+	/** FAny FString (SharedPtr mode, heap payload) make/copy/assign/destroy churn. */
+	UFUNCTION(BlueprintCallable)
+	static bool AnyBigValueChurn(int32 Cycles)
+	{
+		if (Cycles <= 0)
+		{
+			return false;
+		}
+		FString SeedValue;
+		SeedValue.Reserve(256);
+		for (int32 Index = 0; Index < 256; ++Index)
+		{
+			SeedValue.AppendChar(TEXT('A') + (Index % 26));
+		}
+		bool bFunctional = true;
+		{
+			FAny Seed;
+			bFunctional = bFunctional && Seed.SetString(SeedValue);
+			FString Read;
+			bFunctional = bFunctional && Seed.GetString(Read) && Read == SeedValue;
+			Seed.Reset();
+		}
+		bool bLiveOk = true;
+		const FPlatformMemoryStats Before = FPlatformMemory::GetStats();
+		const uint64 Start = FPlatformTime::Cycles64();
+		for (int32 Cycle = 0; Cycle < Cycles; ++Cycle)
+		{
+			FAny A;
+			bLiveOk = bLiveOk && A.SetString(SeedValue);
+			FAny Copy(A);
+			bLiveOk = bLiveOk && Copy.IsValid();
+			FAny Assigned;
+			Assigned = A;
+			bLiveOk = bLiveOk && Assigned.IsValid();
+			A.Reset();
+			Copy.Reset();
+			Assigned.Reset();
+		}
+		const uint64 End = FPlatformTime::Cycles64();
+		const FPlatformMemoryStats After = FPlatformMemory::GetStats();
+		B9qReport(TEXT("B9qAnyBigValueChurn"), Cycles, Start, End, Before, After);
+		return bFunctional && bLiveOk;
+	}
+
+	/** FAnyBuffer must reject non-inline shapes fail-closed (FString gate). */
+	UFUNCTION(BlueprintCallable)
+	static bool AnyBufferRejectsBigValue()
+	{
+		FTypeSnapshot Snapshot;
+		if (!ResolveTypeByDeclaration(TEXT("FString"), Snapshot) || !Snapshot.Token.IsValid())
+		{
+			return false;
+		}
+		FString Value(TEXT("big-non-inline"));
+		FAnyBuffer Buffer;
+		const bool bRejected = !Buffer.SetValue(Snapshot.Token, &Value) && !Buffer.IsValid();
+		UE_LOG(LogTemp, Log, TEXT("B9qAnyBufferRejectsBigValue: rejected=%s"),
+			bRejected ? TEXT("true") : TEXT("false"));
+		return bRejected;
+	}
+
+	/** FAny object value (weak or strong) make/copy/assign/destroy churn. */
+	UFUNCTION(BlueprintCallable)
+	static bool AnyObjectChurn(int32 Cycles, int32 Mode)
+	{
+		if (Cycles <= 0)
+		{
+			return false;
+		}
+		FTypeSnapshot ObjectSnapshot;
+		if (!ResolveTypeByDeclaration(TEXT("UObject"), ObjectSnapshot) || !ObjectSnapshot.Token.IsValid())
+		{
+			return false;
+		}
+		UObject* Object = NewObject<UObjectRedirector>(GetTransientPackage());
+		if (Object == nullptr)
+		{
+			return false;
+		}
+		FAny Seed;
+		bool bFunctional = Mode == 1
+			? Seed.SetStrongObject(ObjectSnapshot.Token, UObject::StaticClass(), Object)
+			: Seed.SetWeakObject(ObjectSnapshot.Token, UObject::StaticClass(), Object);
+		UObject* ReadObject = nullptr;
+		bFunctional = bFunctional
+			&& Seed.GetObject(ObjectSnapshot.Token, ReadObject) && ReadObject == Object;
+		Seed.Reset();
+		if (!bFunctional)
+		{
+			return false;
+		}
+
+		bool bLiveOk = true;
+		const FPlatformMemoryStats Before = FPlatformMemory::GetStats();
+		const uint64 Start = FPlatformTime::Cycles64();
+		for (int32 Cycle = 0; Cycle < Cycles; ++Cycle)
+		{
+			FAny A;
+			bLiveOk = bLiveOk && (Mode == 1
+				? A.SetStrongObject(ObjectSnapshot.Token, UObject::StaticClass(), Object)
+				: A.SetWeakObject(ObjectSnapshot.Token, UObject::StaticClass(), Object));
+			FAny Copy(A);
+			bLiveOk = bLiveOk && Copy.IsValid();
+			FAny Assigned;
+			Assigned = A;
+			bLiveOk = bLiveOk && Assigned.IsValid();
+			A.Reset();
+			Copy.Reset();
+			Assigned.Reset();
+		}
+		const uint64 End = FPlatformTime::Cycles64();
+		const FPlatformMemoryStats After = FPlatformMemory::GetStats();
+		B9qReport(Mode == 1 ? TEXT("B9qAnyStrongObjectChurn") : TEXT("B9qAnyWeakObjectChurn"),
+			Cycles, Start, End, Before, After);
+		return bFunctional && bLiveOk;
+	}
+
+	/** FSharedPtrAny FString make/copy/assign/destroy churn. */
+	UFUNCTION(BlueprintCallable)
+	static bool SharedAnyStringChurn(int32 Cycles)
+	{
+		if (Cycles <= 0)
+		{
+			return false;
+		}
+		FString SeedValue;
+		SeedValue.Reserve(256);
+		for (int32 Index = 0; Index < 256; ++Index)
+		{
+			SeedValue.AppendChar(TEXT('A') + (Index % 26));
+		}
+		bool bFunctional = true;
+		{
+			FSharedPtrAny Seed;
+			bFunctional = bFunctional && Seed.SetString(SeedValue);
+			FString Read;
+			bFunctional = bFunctional && Seed.GetString(Read) && Read == SeedValue;
+			Seed.Reset();
+		}
+		bool bLiveOk = true;
+		const FPlatformMemoryStats Before = FPlatformMemory::GetStats();
+		const uint64 Start = FPlatformTime::Cycles64();
+		for (int32 Cycle = 0; Cycle < Cycles; ++Cycle)
+		{
+			FSharedPtrAny A;
+			bLiveOk = bLiveOk && A.SetString(SeedValue);
+			FSharedPtrAny Copy(A);
+			bLiveOk = bLiveOk && Copy.IsValid();
+			FSharedPtrAny Assigned;
+			Assigned = A;
+			bLiveOk = bLiveOk && Assigned.IsValid();
+			A.Reset();
+			Copy.Reset();
+			Assigned.Reset();
+		}
+		const uint64 End = FPlatformTime::Cycles64();
+		const FPlatformMemoryStats After = FPlatformMemory::GetStats();
+		B9qReport(TEXT("B9qSharedAnyStringChurn"), Cycles, Start, End, Before, After);
+		return bFunctional && bLiveOk;
+	}
+
+	/** TSharedPtr<int> script value (FScriptSharedPointer) make/copy/assign/destroy churn. */
+	UFUNCTION(BlueprintCallable)
+	static bool SharedPtrIntChurn(int32 Cycles)
+	{
+		if (Cycles <= 0)
+		{
+			return false;
+		}
+		FTypeSnapshot IntSnapshot;
+		if (!ResolveTypeByDeclaration(TEXT("int"), IntSnapshot) || !IntSnapshot.Token.IsValid())
+		{
+			return false;
+		}
+		const FTypeToken IntToken = IntSnapshot.Token;
+		bool bFunctional = true;
+		{
+			int32 SeedValue = 1000003;
+			FScriptSharedPointer Seed = FScriptSharedPointer::MakeCopy(IntToken, &SeedValue);
+			bFunctional = bFunctional && Seed.IsValid() && Seed.GetAddress() != nullptr;
+			Seed.Reset();
+		}
+		bool bLiveOk = true;
+		const FPlatformMemoryStats Before = FPlatformMemory::GetStats();
+		const uint64 Start = FPlatformTime::Cycles64();
+		for (int32 Cycle = 0; Cycle < Cycles; ++Cycle)
+		{
+			const int32 Value = Cycle;
+			FScriptSharedPointer A = FScriptSharedPointer::MakeCopy(IntToken, &Value);
+			bLiveOk = bLiveOk && A.IsValid();
+			FScriptSharedPointer Copy(A);
+			bLiveOk = bLiveOk && Copy.IsValid();
+			FScriptSharedPointer Assigned;
+			Assigned = A;
+			bLiveOk = bLiveOk && Assigned.IsValid();
+			A.Reset();
+			Copy.Reset();
+			Assigned.Reset();
+		}
+		const uint64 End = FPlatformTime::Cycles64();
+		const FPlatformMemoryStats After = FPlatformMemory::GetStats();
+		B9qReport(TEXT("B9qSharedPtrIntChurn"), Cycles, Start, End, Before, After);
+		return bFunctional && bLiveOk;
+	}
+
+	/** TWeakPtr<int> script value (FScriptWeakPointer) make/pin/expire churn. */
+	UFUNCTION(BlueprintCallable)
+	static bool WeakPtrChurn(int32 Cycles)
+	{
+		if (Cycles <= 0)
+		{
+			return false;
+		}
+		FTypeSnapshot IntSnapshot;
+		if (!ResolveTypeByDeclaration(TEXT("int"), IntSnapshot) || !IntSnapshot.Token.IsValid())
+		{
+			return false;
+		}
+		const FTypeToken IntToken = IntSnapshot.Token;
+		bool bLiveOk = true;
+		const FPlatformMemoryStats Before = FPlatformMemory::GetStats();
+		const uint64 Start = FPlatformTime::Cycles64();
+		for (int32 Cycle = 0; Cycle < Cycles; ++Cycle)
+		{
+			const int32 Value = Cycle;
+			FScriptSharedPointer Shared = FScriptSharedPointer::MakeCopy(IntToken, &Value);
+			bLiveOk = bLiveOk && Shared.IsValid();
+			FScriptWeakPointer Weak = FScriptWeakPointer::FromShared(Shared);
+			bLiveOk = bLiveOk && Weak.IsValid() && !Weak.IsExpired();
+			FScriptSharedPointer Pinned = Weak.Pin();
+			bLiveOk = bLiveOk && Pinned.IsValid() && Pinned.GetAddress() == Shared.GetAddress();
+			Pinned.Reset();
+			Shared.Reset();
+			bLiveOk = bLiveOk && Weak.IsExpired();
+			Weak.Reset();
+		}
+		const uint64 End = FPlatformTime::Cycles64();
+		const FPlatformMemoryStats After = FPlatformMemory::GetStats();
+		B9qReport(TEXT("B9qWeakPtrChurn"), Cycles, Start, End, Before, After);
+		return bLiveOk;
+	}
+
+	/** Hold-live inline values: zero-heap proof for the FAnyBuffer inline path. */
+	UFUNCTION(BlueprintCallable)
+	static bool AnyBufferInlineHold(int32 HoldCount)
+	{
+		if (HoldCount <= 0)
+		{
+			return false;
+		}
+		bool bFunctional = true;
+		TArray<FAnyBuffer> Held;
+		Held.Reserve(HoldCount);
+		const FPlatformMemoryStats Before = FPlatformMemory::GetStats();
+		const uint64 Start = FPlatformTime::Cycles64();
+		for (int32 Index = 0; Index < HoldCount; ++Index)
+		{
+			FAnyBuffer Buffer;
+			bFunctional = bFunctional && Buffer.SetInt(Index);
+			Held.Add(MoveTemp(Buffer));
+		}
+		const uint64 End = FPlatformTime::Cycles64();
+		const FPlatformMemoryStats After = FPlatformMemory::GetStats();
+		int64 Checksum = 0;
+		for (int32 Index = 0; Index < HoldCount; ++Index)
+		{
+			int32 Value = 0;
+			bFunctional = bFunctional && Held[Index].GetInt(Value);
+			Checksum += Value;
+		}
+		Held.Reset();
+		B9qReport(TEXT("B9qAnyBufferInlineHold"), HoldCount, Start, End, Before, After);
+		UE_LOG(LogTemp, Log, TEXT("B9qAnyBufferInlineHold: checksum=%lld"),
+			static_cast<long long>(Checksum));
+		return bFunctional;
+	}
+
+	/** Hold-live heap payloads: the over-inline FAny (FString) cost at rest. */
+	UFUNCTION(BlueprintCallable)
+	static bool AnyHeapPayloadHold(int32 HoldCount, int32 PayloadBytes)
+	{
+		if (HoldCount <= 0 || PayloadBytes <= 0)
+		{
+			return false;
+		}
+		FString Payload;
+		Payload.Reserve(PayloadBytes);
+		for (int32 Index = 0; Index < PayloadBytes; ++Index)
+		{
+			Payload.AppendChar(TEXT('A') + (Index % 26));
+		}
+		bool bFunctional = true;
+		TArray<FAny> Held;
+		Held.Reserve(HoldCount);
+		const FPlatformMemoryStats Before = FPlatformMemory::GetStats();
+		const uint64 Start = FPlatformTime::Cycles64();
+		for (int32 Index = 0; Index < HoldCount; ++Index)
+		{
+			FString Distinct = Payload;
+			Distinct.AppendChar(TEXT('#'));
+			Distinct.AppendInt(Index);
+			FAny Any;
+			bFunctional = bFunctional && Any.SetString(Distinct);
+			Held.Add(MoveTemp(Any));
+		}
+		const uint64 End = FPlatformTime::Cycles64();
+		const FPlatformMemoryStats After = FPlatformMemory::GetStats();
+		FString Check;
+		bFunctional = bFunctional
+			&& Held[0].GetString(Check) && Check.StartsWith(Payload);
+		Held.Reset();
+		B9qReport(TEXT("B9qAnyHeapPayloadHold"), HoldCount, Start, End, Before, After);
+		return bFunctional;
+	}
+
+	/** Bind-thunk hot path: warm cached token, per-call Get body, no re-resolution. */
+	UFUNCTION(BlueprintCallable)
+	static bool SharedPtrGetHotLoop(int32 Cycles)
+	{
+		if (Cycles <= 0)
+		{
+			return false;
+		}
+		FTypeSnapshot IntSnapshot;
+		if (!ResolveTypeByDeclaration(TEXT("int"), IntSnapshot) || !IntSnapshot.Token.IsValid())
+		{
+			return false;
+		}
+		const FTypeToken Token = IntSnapshot.Token;
+		int32 Value = 41;
+		FScriptSharedPointer Live = FScriptSharedPointer::MakeCopy(Token, &Value);
+		if (!Live.IsValid())
+		{
+			return false;
+		}
+		bool bLiveOk = true;
+		void* volatile Sink = nullptr;
+		const FPlatformMemoryStats Before = FPlatformMemory::GetStats();
+		const uint64 Start = FPlatformTime::Cycles64();
+		for (int32 Cycle = 0; Cycle < Cycles; ++Cycle)
+		{
+			// The exact body of FFoundationPointerBinds::GetShared after the
+			// template identity was cached: token match, IsValid, address read.
+			const bool bTokenMatch = Live.GetTypeToken() == Token;
+			const bool bValid = bTokenMatch && Live.IsValid();
+			if (bValid)
+			{
+				Sink = Live.GetAddress();
+			}
+			bLiveOk = bLiveOk && bTokenMatch;
+		}
+		const uint64 End = FPlatformTime::Cycles64();
+		const FPlatformMemoryStats After = FPlatformMemory::GetStats();
+		B9qReport(TEXT("B9qSharedPtrGetHotLoop"), Cycles, Start, End, Before, After);
+		UE_LOG(LogTemp, Log, TEXT("B9qSharedPtrGetHotLoop: sink=%p"), Sink);
+		return bLiveOk;
+	}
+
+	/** Cold contrast: full per-call token + operations re-resolution (pre-rebaseline cost). */
+	UFUNCTION(BlueprintCallable)
+	static bool SharedPtrReResolveColdLoop(int32 Cycles)
+	{
+		if (Cycles <= 0)
+		{
+			return false;
+		}
+		bool bLiveOk = true;
+		const FPlatformMemoryStats Before = FPlatformMemory::GetStats();
+		const uint64 Start = FPlatformTime::Cycles64();
+		for (int32 Cycle = 0; Cycle < Cycles; ++Cycle)
+		{
+			FTypeSnapshot Snapshot;
+			if (!ResolveTypeByDeclaration(TEXT("int"), Snapshot))
+			{
+				bLiveOk = false;
+				continue;
+			}
+			FTypeOperationHandle Handle;
+			FTypeOperationsSnapshot OpsSnapshot;
+			if (!AcquireTypeOperations(Snapshot.Token, Handle, OpsSnapshot))
+			{
+				bLiveOk = false;
+				continue;
+			}
+			bLiveOk = bLiveOk && IsTypeOperationForToken(Handle, Snapshot.Token);
+		}
+		const uint64 End = FPlatformTime::Cycles64();
+		const FPlatformMemoryStats After = FPlatformMemory::GetStats();
+		B9qReport(TEXT("B9qSharedPtrReResolveColdLoop"), Cycles, Start, End, Before, After);
+		return bLiveOk;
+	}
+
+	/** Engine-lifetime ops-cache entry accumulation across many accepted types. */
+	UFUNCTION(BlueprintCallable)
+	static bool OpsCacheManyTypeChurn(int32 ValueCycles)
+	{
+		if (ValueCycles <= 0)
+		{
+			return false;
+		}
+		static const TCHAR* const CandidateDeclarations[] = {
+			TEXT("bool"), TEXT("int8"), TEXT("int16"), TEXT("int"), TEXT("int64"),
+			TEXT("uint8"), TEXT("uint16"), TEXT("uint32"), TEXT("uint64"),
+			TEXT("float"), TEXT("double"), TEXT("FString"), TEXT("FName")};
+		const int32 CandidateCount = UE_ARRAY_COUNT(CandidateDeclarations);
+		const int32 OwnersBefore = GetLiveOperationOwnerCount();
+		TArray<TSharedPtr<void, ESPMode::ThreadSafe>> Held;
+		int32 AcceptedTypes = 0;
+		int32 SkippedTypes = 0;
+		const FPlatformMemoryStats Before = FPlatformMemory::GetStats();
+		const uint64 Start = FPlatformTime::Cycles64();
+		for (int32 Cycle = 0; Cycle < ValueCycles; ++Cycle)
+		{
+			for (int32 Index = 0; Index < CandidateCount; ++Index)
+			{
+				FTypeSnapshot Snapshot;
+				if (!ResolveTypeByDeclaration(CandidateDeclarations[Index], Snapshot)
+					|| !Snapshot.Token.IsValid())
+				{
+					++SkippedTypes;
+					continue;
+				}
+				FTypeOperationHandle Handle;
+				FTypeOperationsSnapshot OpsSnapshot;
+				if (!AcquireTypeOperations(Snapshot.Token, Handle, OpsSnapshot)
+					|| !IsTypeOperationForToken(Handle, Snapshot.Token)
+					|| !OpsSnapshot.IsLifecycleComplete())
+				{
+					++SkippedTypes;
+					continue;
+				}
+				++AcceptedTypes;
+				if (Cycle == 0)
+				{
+					TSharedPtr<void, ESPMode::ThreadSafe> Owner = MakeSharedDefault(Handle);
+					if (Owner.IsValid())
+					{
+						Held.Add(MoveTemp(Owner));
+					}
+				}
+			}
+		}
+		const uint64 End = FPlatformTime::Cycles64();
+		const FPlatformMemoryStats After = FPlatformMemory::GetStats();
+		const int32 OwnersWhileHeld = GetLiveOperationOwnerCount();
+		const FString Breakdown = GetLiveOperationOwnerBreakdown();
+		Held.Reset();
+		const int32 OwnersAfterRelease = GetLiveOperationOwnerCount();
+		B9qReport(TEXT("B9qOpsCacheManyTypeChurn"),
+			FMath::Max(1, ValueCycles * CandidateCount), Start, End, Before, After);
+		UE_LOG(LogTemp, Log,
+			TEXT("B9qOpsCacheManyTypeChurn: acceptedTypes=%d skippedTypes=%d ownersBefore=%d ownersWhileHeld=%d ownersAfterRelease=%d breakdown=[%s]"),
+			AcceptedTypes,
+			SkippedTypes,
+			OwnersBefore,
+			OwnersWhileHeld,
+			OwnersAfterRelease,
+			*Breakdown);
+		return AcceptedTypes > 0 && OwnersAfterRelease == OwnersBefore;
+	}
+
+	/** Stale-wrapper release control: shared-owner deleter must not leak payloads. */
+	UFUNCTION(BlueprintCallable)
+	static bool StaleSharedAnyPayloadControl(int32 Cycles, int32 PayloadBytes)
+	{
+#if WITH_DEV_AUTOMATION_TESTS
+		if (Cycles <= 0 || PayloadBytes <= 0)
+		{
+			return false;
+		}
+		FString Payload;
+		Payload.Reserve(PayloadBytes);
+		for (int32 Index = 0; Index < PayloadBytes; ++Index)
+		{
+			Payload.AppendChar(TEXT('A') + (Index % 26));
+		}
+		const int32 OwnersBefore = GetLiveOperationOwnerCount();
+		bool bFunctional = true;
+		const FPlatformMemoryStats Before = FPlatformMemory::GetStats();
+		const uint64 Start = FPlatformTime::Cycles64();
+		for (int32 Cycle = 0; Cycle < Cycles; ++Cycle)
+		{
+			FSharedPtrAny Shared;
+			bFunctional = bFunctional && Shared.SetString(Payload);
+			Shared.InvalidateForTest();
+			bFunctional = bFunctional && !Shared.IsCurrent();
+			// The owner deleter pins the engine-lifetime operation entry and is
+			// epoch-independent; releasing a stale wrapper must destruct the
+			// payload and return the owner accounting to baseline.
+			Shared.Reset();
+		}
+		const uint64 End = FPlatformTime::Cycles64();
+		const FPlatformMemoryStats After = FPlatformMemory::GetStats();
+		const int32 OwnersAfter = GetLiveOperationOwnerCount();
+		B9qReport(TEXT("B9qStaleSharedAnyPayloadControl"), Cycles, Start, End, Before, After);
+		UE_LOG(LogTemp, Log,
+			TEXT("B9qStaleSharedAnyPayloadControl: ownersBefore=%d ownersAfter=%d"),
+			OwnersBefore, OwnersAfter);
+		return bFunctional && OwnersAfter == OwnersBefore;
+#else
+		UE_LOG(LogTemp, Log,
+			TEXT("B9qStaleSharedAnyPayloadControl: skipped (requires WITH_DEV_AUTOMATION_TESTS)"));
+		return true;
+#endif
+	}
+};

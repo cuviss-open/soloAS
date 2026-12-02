@@ -1,0 +1,85 @@
+#include "CoreMinimal.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+// Copyright Cuviss Studio. All Rights Reserved.
+#include "AngelscriptInclude.h"
+#include "AngelscriptManager.h"
+#include "AssetRegistry/AssetData.h"
+#include "Misc/AutomationTest.h"
+
+namespace AngelscriptAutoBind::TestSupport
+{
+    ANGELSCRIPTMANUALBINDCOREADAPTER_API asIScriptFunction* FindUniqueManagerProbe(asIScriptEngine*, int32&);
+    ANGELSCRIPTMANUALBINDCOREADAPTER_API asIScriptFunction* FindUniqueManagerProbeNamed(asIScriptEngine*, const TCHAR*, int32&, int32, bool);
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FAngelscriptAutoBindManagerIntegrationTest,
+	"SoloASIntegration.AutoBind.ManagerPipeline",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+
+bool FAngelscriptAutoBindManagerIntegrationTest::RunTest(const FString& Parameters)
+{
+	asIScriptEngine* Engine = FAngelscriptManager::Get().GetScriptEngine();
+	TestNotNull(TEXT("public Angelscript engine is available"), Engine);
+	if (Engine == nullptr)
+	{
+		return false;
+	}
+
+	int32 ProbeCount = 0;
+	asIScriptFunction* Probe = AngelscriptAutoBind::TestSupport::FindUniqueManagerProbe(Engine, ProbeCount);
+	TestEqual(TEXT("canonical manager probe is present exactly once"), ProbeCount, 1);
+	if (ProbeCount != 1 || Probe == nullptr)
+	{
+		return false;
+	}
+
+	asIScriptContext* Context = Engine->CreateContext();
+	TestNotNull(TEXT("public Angelscript context is available"), Context);
+	if (Context == nullptr)
+	{
+		return false;
+	}
+
+	const int PrepareResult = Context->Prepare(Probe);
+	TestEqual(TEXT("canonical manager probe prepares"), PrepareResult, 0);
+	const int ExecuteResult = PrepareResult == 0 ? Context->Execute() : asERROR;
+	TestEqual(TEXT("canonical manager probe executes"), ExecuteResult, asEXECUTION_FINISHED);
+	const bool bResult = PrepareResult == 0
+		&& ExecuteResult == asEXECUTION_FINISHED
+		&& Context->GetReturnByte() != 0;
+	TestTrue(TEXT("canonical manager probe returns true"), bResult);
+	Context->Release();
+
+	int32 P2ProbeCount = 0;
+	asIScriptFunction* P2Probe = AngelscriptAutoBind::TestSupport::FindUniqueManagerProbeNamed(
+		Engine, TEXT("AutoBindP2ManagerProbe"), P2ProbeCount, 2, true);
+	TestEqual(TEXT("canonical AssetRegistry manager probe is present exactly once"), P2ProbeCount, 1);
+	TestNotNull(TEXT("canonical AssetRegistry manager probe is available"), P2Probe);
+	if (P2ProbeCount != 1 || P2Probe == nullptr)
+	{
+		return false;
+	}
+	asIScriptContext* P2Context = Engine->CreateContext();
+	TestNotNull(TEXT("AssetRegistry manager probe context is available"), P2Context);
+	if (P2Context == nullptr)
+	{
+		return false;
+	}
+	const int P2PrepareResult = P2Context->Prepare(P2Probe);
+	TestEqual(TEXT("AssetRegistry manager probe prepares"), P2PrepareResult, 0);
+	FAssetData DefaultAsset;
+	const bool ExpectedPrimaryValid = DefaultAsset.GetPrimaryAssetId().IsValid();
+	const bool ExpectedTopLevel = DefaultAsset.IsTopLevelAsset();
+	TestEqual(TEXT("AssetRegistry C++ default primary-id expectation is passed"), P2Context->SetArgByte(0, ExpectedPrimaryValid ? 1 : 0), 0);
+	TestEqual(TEXT("AssetRegistry C++ default top-level expectation is passed"), P2Context->SetArgByte(1, ExpectedTopLevel ? 1 : 0), 0);
+	const int P2ExecuteResult = P2PrepareResult == 0 ? P2Context->Execute() : asERROR;
+	TestEqual(TEXT("AssetRegistry manager probe executes"), P2ExecuteResult, asEXECUTION_FINISHED);
+	const bool bP2Result = P2PrepareResult == 0 && P2ExecuteResult == asEXECUTION_FINISHED && P2Context->GetReturnByte() != 0;
+	TestTrue(TEXT("AssetRegistry AS default behavior matches C++ expectations"), bP2Result);
+	P2Context->Release();
+	return bResult && bP2Result;
+}
+
+#endif // WITH_DEV_AUTOMATION_TESTS

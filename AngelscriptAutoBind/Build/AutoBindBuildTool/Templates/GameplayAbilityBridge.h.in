@@ -1,0 +1,20 @@
+// Copyright Cuviss Studio. All Rights Reserved.
+// __ASAB_GENERATED_COMMENT_TAG__
+// ASAB_GENERATED_OWNER=__ASAB_GENERATED_OWNER__
+// ASAB_GENERATED_VERSION=__ASAB_GENERATED_VERSION__
+#pragma once
+#include "Abilities/GameplayAbility.h"
+#include "GameplayEffect.h"
+#include "AngelscriptAutoBindTargetRegistration.h"
+#include "UGameplayAbility_Bridge.generated.h"
+
+/** Ability queries own an explicit registration per object and target. */
+UCLASS(Blueprintable)
+class ANGELSCRIPTAUTOBINDGENERATED_API UGameplayAbility_Bridge : public UGameplayAbility
+{
+    GENERATED_BODY()
+public:
+__ASAB_TARGET_DECLARATIONS__
+private:
+__ASAB_TARGET_MEMBERS__
+};

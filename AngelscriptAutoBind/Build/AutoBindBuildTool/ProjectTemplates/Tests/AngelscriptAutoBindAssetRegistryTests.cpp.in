@@ -1,0 +1,250 @@
+#include "CoreMinimal.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+// Copyright Cuviss Studio. All Rights Reserved.
+#include "AngelscriptManualBindCoreAdapter.h"
+#include "AssetRegistry/AssetRegistryDirect.h"
+
+#include "AngelscriptInclude.h"
+#include "AngelscriptManager.h"
+#include "AssetRegistry/AssetData.h"
+#include "Async/Async.h"
+#include "Misc/AutomationTest.h"
+
+namespace AngelscriptAutoBind::TestSupport
+{
+	ANGELSCRIPTMANUALBINDCOREADAPTER_API asIScriptFunction* FindUniqueManagerProbeNamed(asIScriptEngine* Engine, const TCHAR* ProbeName, int32& OutCount, int32 ExpectedParamCount, bool bRequireBooleanParameters);
+}
+
+namespace
+{
+	using namespace AngelscriptAutoBind;
+
+	FAdapterBindingRequest GetPrimaryAssetIdRequest();
+	FAdapterBindingRequest GetTopLevelAssetRequest();
+
+	bool HasExistingAssetDataMethod(asIScriptEngine* Engine, const TCHAR* Name, const TCHAR* ReturnType)
+	{
+		if (Engine == nullptr)
+		{
+			return false;
+		}
+		FTCHARToUTF8 AssetDataDecl(TEXT("FAssetData"));
+		FTCHARToUTF8 ReturnTypeDecl(ReturnType);
+		asITypeInfo* Type = Engine->GetTypeInfoByDecl(AssetDataDecl.Get());
+		const int ExpectedReturnTypeId = Engine->GetTypeIdByDecl(ReturnTypeDecl.Get());
+		if (Type == nullptr || ExpectedReturnTypeId < 0)
+		{
+			return false;
+		}
+		for (asUINT Index = 0; Index < Type->GetMethodCount(); ++Index)
+		{
+			asIScriptFunction* Candidate = Type->GetMethodByIndex(Index);
+			asDWORD ReturnFlags = 0;
+			if (Candidate != nullptr
+				&& FString(ANSI_TO_TCHAR(Candidate->GetName())) == Name
+				&& Candidate->GetFuncType() == asFUNC_SYSTEM
+				&& Candidate->GetObjectType() == Type
+				&& Candidate->IsReadOnly()
+				&& Candidate->GetParamCount() == 0
+				&& Candidate->GetReturnTypeId(&ReturnFlags) == ExpectedReturnTypeId
+				&& ReturnFlags == 0)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+}
+
+namespace
+{
+	using namespace AngelscriptAutoBind;
+
+	FAdapterBindingRequest MakeRequest(const TCHAR* QualifiedName, const TCHAR* Signature, const TCHAR* BindingId, const TCHAR* Fingerprint)
+	{
+		FAdapterBindingRequest Request;
+		Request.BindingId = BindingId;
+		Request.RegistrationKey = FString::Printf(
+			TEXT("ASAB.Registration.v1|module=13:AssetRegistry|name=%d:%s|signature=%d:%s"),
+			FCString::Strlen(QualifiedName), QualifiedName, FCString::Strlen(Signature), Signature);
+		Request.Fingerprint = Fingerprint;
+		Request.ScriptModule = TEXT("AssetRegistry");
+		Request.ScriptQualifiedName = QualifiedName;
+		Request.ScriptSignature = Signature;
+		Request.Kind = EAdapterBindingKind::AssetRegistryMethod;
+		return Request;
+	}
+
+	FAdapterBindingRequest GetPrimaryAssetIdRequest()
+	{
+		return MakeRequest(
+			TEXT("FAssetData::GetPrimaryAssetId"), TEXT("FPrimaryAssetId() const"),
+			TEXT("ASAB.Binding.v1|module=13:AssetRegistry|name=29:FAssetData::GetPrimaryAssetId|signature=23:FPrimaryAssetId() const|kind=2"),
+			TEXT("ASAB.Fingerprint.v1|module=13:AssetRegistry|name=29:FAssetData::GetPrimaryAssetId|signature=23:FPrimaryAssetId() const|kind=2|script-module=13:AssetRegistry|script-name=29:FAssetData::GetPrimaryAssetId|script-signature=23:FPrimaryAssetId() const|ownership=2|public=1|blueprint=0|overrideable=0|read=0|write=0|const=1|bitfield=0|static=0|array=0|reflected=0|disposition=0"));
+	}
+
+	FAdapterBindingRequest GetTopLevelAssetRequest()
+	{
+		return MakeRequest(
+			TEXT("FAssetData::IsTopLevelAsset"), TEXT("bool() const"),
+			TEXT("ASAB.Binding.v1|module=13:AssetRegistry|name=27:FAssetData::IsTopLevelAsset|signature=12:bool() const|kind=2"),
+			TEXT("ASAB.Fingerprint.v1|module=13:AssetRegistry|name=27:FAssetData::IsTopLevelAsset|signature=12:bool() const|kind=2|script-module=13:AssetRegistry|script-name=27:FAssetData::IsTopLevelAsset|script-signature=12:bool() const|ownership=2|public=1|blueprint=0|overrideable=0|read=0|write=0|const=1|bitfield=0|static=0|array=0|reflected=0|disposition=0"));
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FAngelscriptAutoBindAssetRegistryOffIntegrationTest,
+	"SoloASIntegration.AutoBind.AssetRegistryOff",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+
+bool FAngelscriptAutoBindAssetRegistryOffIntegrationTest::RunTest(const FString& Parameters)
+{
+	using namespace AngelscriptAutoBind;
+	asIScriptEngine* Engine = FAngelscriptManager::Get().GetScriptEngine();
+	TestNotNull(TEXT("public Angelscript engine is available"), Engine);
+	if (Engine == nullptr)
+	{
+		return false;
+	}
+	FTCHARToUTF8 AssetDataDecl(TEXT("FAssetData"));
+	asITypeInfo* AssetDataType = Engine->GetTypeInfoByDecl(AssetDataDecl.Get());
+	TestNotNull(TEXT("Off consumer preserves the Runtime FAssetData type"), AssetDataType);
+	TestTrue(TEXT("Off consumer preserves Runtime GetSoftObjectPath"), HasExistingAssetDataMethod(Engine, TEXT("GetSoftObjectPath"), TEXT("FSoftObjectPath")));
+	const TArray<FAdapterBindingRequest> Requests = {GetPrimaryAssetIdRequest(), GetTopLevelAssetRequest()};
+	for (const FAdapterBindingRequest& Request : Requests)
+	{
+		const FAdapterProbeResult Probe = ProbeAutoBindRequest(Request);
+		TestEqual(TEXT("Off consumer leaves AutoBind method missing"), Probe.State, EAdapterProbeState::Missing);
+		TestFalse(TEXT("Off consumer has no AutoBind provenance"), GetAutoBindProvenanceLedger().Contains(Request.BindingId));
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FAngelscriptAutoBindAssetRegistryDirectTest,
+	"AngelscriptAutoBind.Adapter.AssetRegistry.Direct",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+
+bool FAngelscriptAutoBindAssetRegistryDirectTest::RunTest(const FString& Parameters)
+{
+	using namespace AngelscriptAutoBind;
+	asIScriptEngine* Engine = FAngelscriptManager::Get().GetScriptEngine();
+	TestNotNull(TEXT("public Angelscript engine is available"), Engine);
+	if (Engine == nullptr)
+	{
+		return false;
+	}
+	FTCHARToUTF8 AssetDataDecl(TEXT("FAssetData"));
+	FTCHARToUTF8 PrimaryAssetIdDecl(TEXT("FPrimaryAssetId"));
+	TestNotNull(TEXT("FAssetData prerequisite is visible"), Engine->GetTypeInfoByDecl(AssetDataDecl.Get()));
+	TestNotNull(TEXT("FPrimaryAssetId prerequisite is visible"), Engine->GetTypeInfoByDecl(PrimaryAssetIdDecl.Get()));
+
+	FAdapterBindingRequest PrimaryAssetId = GetPrimaryAssetIdRequest();
+	FAdapterBindingRequest TopLevelAsset = GetTopLevelAssetRequest();
+	const FAdapterProbeResult BadFingerprint = ProbeAutoBindRequest(
+		[&PrimaryAssetId]() { FAdapterBindingRequest Request = PrimaryAssetId; Request.Fingerprint += TEXT("|tampered"); return Request; }());
+	TestEqual(TEXT("wrong fingerprint fails closed"), BadFingerprint.State, EAdapterProbeState::Unsupported);
+	const FAdapterProbeResult WrongKind = ProbeAutoBindRequest(
+		[&PrimaryAssetId]() { FAdapterBindingRequest Request = PrimaryAssetId; Request.Kind = EAdapterBindingKind::GameplayTagsMethod; return Request; }());
+	TestEqual(TEXT("wrong module and binding kind fails closed"), WrongKind.State, EAdapterProbeState::InvalidRequest);
+	const FAdapterProbeResult ReverseWrongKind = ProbeAutoBindRequest(
+		[&PrimaryAssetId]() { FAdapterBindingRequest Request = PrimaryAssetId; Request.ScriptModule = TEXT("GameplayTags"); return Request; }());
+	TestEqual(TEXT("reverse module and kind mismatch fails closed"), ReverseWrongKind.State, EAdapterProbeState::InvalidRequest);
+	const FAdapterProbeResult WrongShape = ProbeAutoBindRequest(
+		[&PrimaryAssetId]() { FAdapterBindingRequest Request = PrimaryAssetId; Request.ScriptSignature = TEXT("FPrimaryAssetId(int32) const"); return Request; }());
+	TestEqual(TEXT("wrong zero-argument shape fails closed"), WrongShape.State, EAdapterProbeState::Unsupported);
+	const FAdapterProbeResult BackgroundProbe = Async(EAsyncExecution::Thread, [&PrimaryAssetId]()
+	{
+		return ProbeAutoBindRequest(PrimaryAssetId);
+	}).Get();
+	TestEqual(TEXT("non-game-thread probe fails closed"), BackgroundProbe.State, EAdapterProbeState::Unsupported);
+	FString BackgroundReason;
+	const bool bBackgroundRegistration = Async(EAsyncExecution::Thread, [&PrimaryAssetId, &BackgroundReason]()
+	{
+		return RegisterAutoBindRequest(PrimaryAssetId, 700, BackgroundReason);
+	}).Get();
+	TestFalse(TEXT("non-game-thread registration fails closed"), bBackgroundRegistration);
+	TestTrue(TEXT("non-game-thread registration reports game-thread requirement"), BackgroundReason.Contains(TEXT("game thread")));
+	const int32 BackgroundLedgerSize = Async(EAsyncExecution::Thread, []() -> int32
+	{
+		return GetAutoBindProvenanceLedger().Num();
+	}).Get();
+	TestEqual(TEXT("non-game-thread provenance read returns stable empty snapshot"), BackgroundLedgerSize, 0);
+
+	const TArray<FAdapterBindingRequest> Requests = {PrimaryAssetId, TopLevelAsset};
+	for (const FAdapterBindingRequest& Request : Requests)
+	{
+		FAdapterProbeResult Before = ProbeAutoBindRequest(Request);
+		const bool bRegisteredInThisTest = Before.State == EAdapterProbeState::Missing;
+		TestTrue(TEXT("valid AssetRegistry request reaches a known state"),
+			Before.State == EAdapterProbeState::Missing
+			|| Before.State == EAdapterProbeState::UnknownOwner
+			|| Before.State == EAdapterProbeState::ExactExisting);
+		if (Before.State == EAdapterProbeState::UnknownOwner)
+		{
+			FString Reason;
+			TestFalse(TEXT("unknown owner is not adopted"), RegisterAutoBindRequest(Request, 701, Reason));
+			TestFalse(TEXT("unknown owner does not acquire AutoBind provenance"), GetAutoBindProvenanceLedger().Contains(Request.BindingId));
+			continue;
+		}
+		if (bRegisteredInThisTest)
+		{
+			FString Reason;
+			TestTrue(TEXT("missing exact method registers"), RegisterAutoBindRequest(Request, 701, Reason));
+		}
+		const FAdapterProbeResult After = ProbeAutoBindRequest(Request);
+		TestEqual(TEXT("registered method re-probes exact"), After.State, EAdapterProbeState::ExactExisting);
+		const TMap<FString, FString>& Ledger = GetAutoBindProvenanceLedger();
+		const FString* Provenance = Ledger.Find(Request.BindingId);
+		TestNotNull(TEXT("registered method has provenance"), Provenance);
+		if (Provenance != nullptr)
+		{
+			TestTrue(TEXT("provenance contains registration identity"), Provenance->Contains(TEXT("registration=ASAB.Registration.v1|")));
+			TestTrue(bRegisteredInThisTest
+				? TEXT("new registration contains callback epoch 701")
+				: TEXT("pre-existing registration contains a non-empty callback epoch"),
+				bRegisteredInThisTest ? Provenance->Contains(TEXT("epoch=701")) : Provenance->Contains(TEXT("epoch=")));
+			TestTrue(TEXT("provenance identifies AutoBind origin"), Provenance->Contains(TEXT("origin=autobind")));
+		}
+		FString IdempotentReason;
+		TestTrue(TEXT("second registration is idempotent"), RegisterAutoBindRequest(Request, 702, IdempotentReason));
+	}
+
+	int32 ManagerProbeCount = 0;
+	asIScriptFunction* ManagerProbe = AngelscriptAutoBind::TestSupport::FindUniqueManagerProbeNamed(
+		Engine, TEXT("AutoBindP2ManagerProbe"), ManagerProbeCount, 2, true);
+	if (ManagerProbeCount == 0)
+	{
+		TestTrue(TEXT("AssetRegistry manager fixture is required for this gate"), false);
+		return false;
+	}
+	else
+	{
+		TestEqual(TEXT("AssetRegistry manager probe is unique"), ManagerProbeCount, 1);
+		TestNotNull(TEXT("AssetRegistry manager probe is available"), ManagerProbe);
+		if (ManagerProbe != nullptr)
+		{
+			asIScriptContext* Context = Engine->CreateContext();
+			TestNotNull(TEXT("AssetRegistry manager probe context is available"), Context);
+			if (Context != nullptr)
+			{
+				const int PrepareResult = Context->Prepare(ManagerProbe);
+				TestEqual(TEXT("AssetRegistry manager probe prepares"), PrepareResult, 0);
+				FAssetData DefaultAsset;
+				const bool ExpectedPrimaryValid = DefaultAsset.GetPrimaryAssetId().IsValid();
+				const bool ExpectedTopLevel = DefaultAsset.IsTopLevelAsset();
+				TestEqual(TEXT("AssetRegistry C++ default primary-id expectation is passed"), Context->SetArgByte(0, ExpectedPrimaryValid ? 1 : 0), 0);
+				TestEqual(TEXT("AssetRegistry C++ default top-level expectation is passed"), Context->SetArgByte(1, ExpectedTopLevel ? 1 : 0), 0);
+				const int ExecuteResult = PrepareResult == 0 ? Context->Execute() : asERROR;
+				TestEqual(TEXT("AssetRegistry manager probe executes"), ExecuteResult, asEXECUTION_FINISHED);
+				TestTrue(TEXT("AssetRegistry manager probe returns true"), PrepareResult == 0
+					&& ExecuteResult == asEXECUTION_FINISHED && Context->GetReturnByte() != 0);
+				Context->Release();
+			}
+		}
+	}
+	return true;
+}
+
+#endif // WITH_DEV_AUTOMATION_TESTS

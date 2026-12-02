@@ -1,0 +1,24 @@
+// Copyright Cuviss Studio. All Rights Reserved.
+// __ASAB_GENERATED_COMMENT_TAG__
+// ASAB_TARGET_DATA_OWNER=__ASAB_GENERATED_OWNER__
+// ASAB_TARGET_DATA_VERSION=__ASAB_GENERATED_VERSION__
+// This file is generated only for the TargetData Direct automation fixture.
+#pragma once
+
+#include "Generated/GameplayAbilities/UGameplayAbilityTargetData_Bridge.h"
+#include "AngelscriptAutoBindGeneratedTargetDataFixture.generated.h"
+
+UCLASS()
+class ANGELSCRIPTAUTOBINDGENERATED_API UAngelscriptAutoBindGeneratedTargetDataFixture
+    : public UGameplayAbilityTargetData_Bridge
+{
+    GENERATED_BODY()
+
+public:
+    virtual bool HasOrigin_Implementation() const override;
+    virtual FTransform GetOrigin_Implementation() const override;
+    virtual bool HasEndPoint_Implementation() const override;
+    virtual FVector GetEndPoint_Implementation() const override;
+    virtual FTransform GetEndPointTransform_Implementation() const override;
+    virtual FString ToString_Implementation() const override;
+};

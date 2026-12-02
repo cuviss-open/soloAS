@@ -261,8 +261,43 @@ struct FSystemFunctionBind
 	TSharedPtr<FAngelscriptType> ObjectType;
 };
 
+                                                                                                     
+#if WITH_EDITOR
+#include <atomic>
+namespace AngelscriptCoreExtensionPoints
+{
+extern ANGELSCRIPTCODE_API std::atomic<bool> RegistrationOriginCapture;
+ANGELSCRIPTCODE_API FDelegateHandle EnableRegistrationOriginCapture(FName FeatureId);
+ANGELSCRIPTCODE_API bool DisableRegistrationOriginCapture(FDelegateHandle Handle);
+ANGELSCRIPTCODE_API bool IsRegistrationOriginCaptureEnabled();
+ANGELSCRIPTCODE_API void ShutdownRegistrationOriginCapture();
+namespace Private
+{
+ANGELSCRIPTCODE_API void ForgetRegistrationOriginObject(const void* Object);
+ANGELSCRIPTCODE_API void ForgetRegistrationOriginEngine(const asIScriptEngine* Engine);
+}
+#if WITH_DEV_AUTOMATION_TESTS
+ANGELSCRIPTCODE_API void TestRegistrationOriginModuleUnloaded(FName Module);
+ANGELSCRIPTCODE_API void TestRegistrationOriginBind(const void* Address, TFunction<void()> Function);
+ANGELSCRIPTCODE_API void TestRegistrationOriginBindNamed(FName Module, TFunction<void()> Function);
+ANGELSCRIPTCODE_API void TestRecordRegistrationOrigin(const asIScriptEngine* Engine, const void* Object, const FString* Property = nullptr);
+ANGELSCRIPTCODE_API bool TestHasRegistrationOrigin(const void* Object, const FString* Property = nullptr);
+#endif
+}
+#endif
+                                                                                                   
+
 struct ANGELSCRIPTCODE_API FAngelscriptBinds
 {
+                                                                                                     
+#if WITH_EDITOR
+    enum class ERegistrationObjectKind : uint8 { Function, Type, Property, GlobalProperty };
+    // GlobalProperty uses the index accepted by GetGlobalPropertyByIndex.
+    static bool TryGetRegistrationModule(ERegistrationObjectKind Kind, int32 ObjectId,
+        FString& OutModule, const FString& ObjectName = FString());
+#endif
+                                                                                                   
+
 
 	/* 
 	* Class-specific binding.
@@ -575,24 +610,47 @@ struct ANGELSCRIPTCODE_API FAngelscriptBinds
 	{
 		FBind(int32 BindOrder, TFunction<void()> Function)
 		{
-			FAngelscriptBinds::RegisterBinds(BindOrder, Function);
+			                                                                                                     
+#if WITH_EDITOR
+            FAngelscriptBinds::RegisterBinds(BindOrder, Function, this);
+#else
+            FAngelscriptBinds::RegisterBinds(BindOrder, Function);
+#endif
+                                                                                                   
 
 		}
 
 		FBind(EOrder BindOrder, TFunction<void()> Function)
 		{
-			FAngelscriptBinds::RegisterBinds((int32)BindOrder, Function);
+			                                                                                                     
+#if WITH_EDITOR
+            FAngelscriptBinds::RegisterBinds((int32)BindOrder, Function, this);
+#else
+            FAngelscriptBinds::RegisterBinds((int32)BindOrder, Function);
+#endif
+                                                                                                   
 
 		}
 
 		FBind(TFunction<void()> Function)
 		{
-			FAngelscriptBinds::RegisterBinds(0, Function);
+			                                                                                                     
+#if WITH_EDITOR
+            FAngelscriptBinds::RegisterBinds(0, Function, this);
+#else
+            FAngelscriptBinds::RegisterBinds(0, Function);
+#endif
+                                                                                                   
 
 		}
 	};
 
 	static void RegisterBinds(int32 BindOrder, TFunction<void()> Function);
+                                                                                                     
+#if WITH_EDITOR
+    static void RegisterBinds(int32 BindOrder, TFunction<void()> Function, const void* BindAddress);
+#endif
+                                                                                                   
 
 
 	struct ANGELSCRIPTCODE_API FNamespace

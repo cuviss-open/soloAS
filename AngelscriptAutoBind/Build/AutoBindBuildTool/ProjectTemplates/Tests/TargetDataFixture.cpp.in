@@ -1,0 +1,31 @@
+#include "Generated/GameplayAbilities/AngelscriptAutoBindGeneratedTargetDataFixture.h"
+
+bool UAngelscriptAutoBindGeneratedTargetDataFixture::HasOrigin_Implementation() const
+{
+    return true;
+}
+
+FTransform UAngelscriptAutoBindGeneratedTargetDataFixture::GetOrigin_Implementation() const
+{
+    return FTransform(FVector(10.0f, 20.0f, 30.0f));
+}
+
+bool UAngelscriptAutoBindGeneratedTargetDataFixture::HasEndPoint_Implementation() const
+{
+    return true;
+}
+
+FVector UAngelscriptAutoBindGeneratedTargetDataFixture::GetEndPoint_Implementation() const
+{
+    return FVector(40.0f, 50.0f, 60.0f);
+}
+
+FTransform UAngelscriptAutoBindGeneratedTargetDataFixture::GetEndPointTransform_Implementation() const
+{
+    return FTransform(FVector(70.0f, 80.0f, 90.0f));
+}
+
+FString UAngelscriptAutoBindGeneratedTargetDataFixture::ToString_Implementation() const
+{
+    return FString(TEXT("TargetDataFixture"));
+}

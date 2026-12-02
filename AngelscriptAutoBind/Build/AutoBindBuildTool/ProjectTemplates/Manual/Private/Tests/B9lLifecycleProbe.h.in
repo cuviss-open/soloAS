@@ -1,0 +1,30 @@
+// Copyright Cuviss Studio. All Rights Reserved.
+// Test fixture for the B9l lifecycle runtime-behavior batch: the
+// AngelscriptTest commandlet provides a standalone game world with a live
+// game instance, so the IGameFrameworkInitStateInterface state machine can be
+// driven for real. The fixture tags are resolved from the test project's
+// registered tag list (Config/DefaultGameplayTags.ini carries the B9l.Init.S*
+// entries): runtime AddNativeGameplayTag is only legal during engine startup
+// and returns an invalid tag from the commandlet, while config-registered
+// tags stay valid; the four sibling states share only their B9l.Init parents,
+// so the manager's IsInitStateAfterOrEqual treats them as equality-only.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameplayTagContainer.h"
+
+#include "B9lLifecycleProbe.generated.h"
+
+UCLASS(BlueprintType)
+class {{MODULE_API}} UB9lLifecycleProbe : public UObject
+{
+	GENERATED_BODY()
+
+public:
+	/** Resolve a valid, config-registered FGameplayTag from an FName. */
+	UFUNCTION(BlueprintCallable)
+	static FGameplayTag MakeInitStateTag(FName TagName)
+	{
+		return FGameplayTag::RequestGameplayTag(TagName, true);
+	}
+};

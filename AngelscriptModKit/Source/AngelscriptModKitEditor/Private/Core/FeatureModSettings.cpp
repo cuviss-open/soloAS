@@ -9,6 +9,7 @@
 const UFeatureModSettings* UFeatureModSettings::Get()
 {
 	static const TStrongObjectPtr<UFeatureModSettings> Policy(
-		DuplicateObject<UFeatureModSettings>(GetDefault<UFeatureModSettings>(), GetTransientPackage()));
+		DuplicateObject<UFeatureModSettings>(GetDefault<UFeatureModSettings>(), GetTransientPackage(),
+			MakeUniqueObjectName(GetTransientPackage(), UFeatureModSettings::StaticClass(), TEXT("FeatureModSettingsPolicySnapshot"))));
 	return Policy.Get();
 }

@@ -1,0 +1,461 @@
+{
+  "symbols": {
+    "Niagara|FNDCAccessContextLegacy::GetLocation|UE::Math::TVector<double>{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "unsupported",
+      "reason": "declared-exported-no-definition-in-module",
+      "engineVersion": "5.8.3",
+      "evidence": "Stock UE 5.8.3 Niagara/Public/NiagaraDataChannelAccessContext.h:204 declares NIAGARA_API FVector GetLocation()const; current HeaderCollector reports definition=false. Editor job abpilot-r2-niagara-editor-v6 (q20261020T102323_6cfe9bed44) failed LNK2019 for FNDCAccessContextLegacy::GetLocation() const from CuvissStockASAutoCaller::RedirectMethodCallerThunk."
+    },
+    "CommonUI|FUIInputAction::HasAnyHoldMappings|bool{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "unsupported",
+      "reason": "declared-exported-no-definition-in-module",
+      "engineVersion": "5.8.3",
+      "evidence": "UE 5.8.3 CommonUI/Public/Input/CommonUIInputSettings.h declares UE_API bool HasAnyHoldMappings() const, but none of the 59 CommonUI/Private .cpp files defines it and UnrealEditor-CommonUI.dll has no matching export. closure-r1: temp/closure/commonui-declaration.txt, commonui-definition-search.txt, commonui-exports.txt; abpilot q20261019T234738_1fff023672 link failure."
+    },
+    "GameplayTags|FGameplayTagContainer::IsValidIndex|bool{c=0,r=0,p=0,o=value}(int{c=0,r=0,p=0,o=value}) const": {
+      "disposition": "direct",
+      "reason": "accepted-value-receiver-inline-wrapper",
+      "evidence": "Source/AngelscriptManualBindCoreAdapter/Private/Tests/AngelscriptAutoBindRuntimeTests.cpp: AngelscriptAutoBind.Adapter.GameplayTags.RuntimePlan"
+    },
+    "GameplayTags|FGameplayTagContainer::GetByIndex|FGameplayTag{c=0,r=0,p=0,o=value}(int{c=0,r=0,p=0,o=value}) const": {
+      "disposition": "direct",
+      "reason": "accepted-value-return-inline-wrapper",
+      "evidence": "Source/AngelscriptManualBindCoreAdapter/Private/Tests/AngelscriptAutoBindRuntimeTests.cpp: AngelscriptAutoBind.Adapter.GameplayTags.RuntimePlan"
+    },
+    "Engine|FBodyInstance::IsInstanceSimulatingPhysics|bool{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FDistanceFieldDownsampling::CanDownsample|bool{c=0,r=0,p=0,o=value}()": {
+      "disposition": "unsupported",
+      "reason": "abi-not-exported",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact declared API symbol was unresolved from the consumer module."
+    },
+    "Engine|FFontParameterValue::IsValid|bool{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsDefaultReplication::GetCorrectConnectedBodiesFriction|bool{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsDefaultReplication::GetCorrectConnectedBodies|bool{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsDefaultReplication::GetHardsnapDefaultLegacyInPT|bool{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsNetworkPhysicsComponent::GetAllowInputExtrapolation|const bool{c=1,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsNetworkPhysicsComponent::GetApplyDataInsteadOfMergeData|const bool{c=1,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsNetworkPhysicsComponent::GetApplyInputDecayOverSetTime|const bool{c=1,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsNetworkPhysicsComponent::GetApplyInputDecaySimProxyInputAtRuntime|const bool{c=1,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsNetworkPhysicsComponent::GetApplySimProxyInputAtRuntime|const bool{c=1,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsNetworkPhysicsComponent::GetApplySimProxyStateAtRuntime|const bool{c=1,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsNetworkPhysicsComponent::GetDynamicInputBufferScalingEnabled|const bool{c=1,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsNetworkPhysicsComponent::GetEnableLagScalingInputDecay|const bool{c=1,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsNetworkPhysicsComponent::GetEnableLagScalingSimProxyRuntimeInputDecay|const bool{c=1,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsNetworkPhysicsComponent::GetEnableReliableFlow|const bool{c=1,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsNetworkPhysicsComponent::GetEnableUnreliableFlow|const bool{c=1,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsNetworkPhysicsComponent::GetInputDecayReferenceLagMs|const float{c=1,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsNetworkPhysicsComponent::GetInputDecaySetTime|const float{c=1,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsNetworkPhysicsComponent::GetInputDecaySimProxyInputAtRuntime|const float{c=1,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsNetworkPhysicsComponent::GetRedundantInputs|const unsigned short{c=1,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsNetworkPhysicsComponent::GetRedundantRemoteInputs|const unsigned short{c=1,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsNetworkPhysicsComponent::GetRedundantStates|const unsigned short{c=1,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsNetworkPhysicsComponent::GetTriggerResimOnInputReceive|const bool{c=1,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsNetworkPhysicsComponent::GetValidateDataOnGameThread|const bool{c=1,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsPredictiveInterpolation::GetCorrectConnectedBodiesFriction|bool{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsPredictiveInterpolation::GetCorrectConnectedBodies|bool{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsPredictiveInterpolation::GetCorrectionAsVelocity|bool{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsPredictiveInterpolation::GetDisableSoftSnap|bool{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsPredictiveInterpolation::GetPosCorrectionTimeBase|float{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsPredictiveInterpolation::GetPosCorrectionTimeMin|float{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsPredictiveInterpolation::GetPosCorrectionTimeMultiplier|float{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsPredictiveInterpolation::GetPosInterpolationTimeMultiplier|float{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsPredictiveInterpolation::GetPostResimWaitForUpdate|bool{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsPredictiveInterpolation::GetRotCorrectionTimeBase|float{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsPredictiveInterpolation::GetRotCorrectionTimeMin|float{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsPredictiveInterpolation::GetRotCorrectionTimeMultiplier|float{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsPredictiveInterpolation::GetRotInterpolationTimeMultiplier|float{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsPredictiveInterpolation::GetSkipVelocityRepOnPosEarlyOut|bool{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsPredictiveInterpolation::GetSoftSnapPosStrength|float{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsPredictiveInterpolation::GetSoftSnapRotStrength|float{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsPredictiveInterpolation::GetSoftSnapToSource|bool{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsPredictiveInterpolation::GetVelocityBased|bool{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsResimulation::GetAngVelStabilityMultiplier|float{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsResimulation::GetRotStabilityMultiplier|float{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsResimulation::GetRuntimeCorrectConnectedBodies|bool{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsResimulation::GetRuntimeCorrectionEnabled|bool{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsResimulation::GetRuntimeVelocityCorrectionEnabled|bool{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FNetworkPhysicsSettingsResimulation::GetVelStabilityMultiplier|float{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|GetRayTracingMaskFromMaterial|unsigned char{c=0,r=0,p=0,o=value}(EBlendMode{c=0,r=0,p=0,o=value})": {
+      "disposition": "unsupported",
+      "reason": "abi-not-exported",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact declared API symbol was unresolved from the consumer module."
+    },
+    "Engine|UGameEngine::SafeFrameChanged|void{c=0,r=0,p=0,o=value}()": {
+      "disposition": "unsupported",
+      "reason": "abi-not-exported",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact declared API symbol was unresolved from the consumer module."
+    },
+    "Engine|UGameUserSettings::GetConfigDir|FString{c=0,r=0,p=0,o=value}()": {
+      "disposition": "unsupported",
+      "reason": "abi-not-exported",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact declared API symbol was unresolved from the consumer module."
+    },
+    "Engine|VirtualTextureScalability::GetRuntimeVirtualTextureSizeBias|int{c=0,r=0,p=0,o=value}()": {
+      "disposition": "unsupported",
+      "reason": "abi-not-exported",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact declared API symbol was unresolved from the consumer module."
+    },
+    "SlateCore|FInputEvent::GetPlatformUserId|FPlatformUserId{c=0,r=0,p=0,o=value}() const": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-batchfix-retry1-20261016; exact wrapper references unresolved inline dependencies."
+    },
+    "Engine|FBodyInstance::SetContactReportForceThreshold|void{c=0,r=0,p=0,o=value}(float{c=0,r=0,p=0,o=value})": {
+      "disposition": "unsupported",
+      "reason": "abi-not-exported",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-typequal-shards-20261016; the exact imported Engine symbol was unresolved."
+    },
+    "Engine|ULevel::ResetNavList|void{c=0,r=0,p=0,o=value}()": {
+      "disposition": "unsupported",
+      "reason": "abi-not-exported",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-typequal-shards-20261016; the exact imported Engine symbol was unresolved."
+    },
+    "Engine|UPendingNetGame::InitPeerListen|void{c=0,r=0,p=0,o=value}()": {
+      "disposition": "unsupported",
+      "reason": "abi-not-exported",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-typequal-shards-20261016; the exact imported Engine symbol was unresolved."
+    },
+    "Engine|USkeletalMeshComponent::InitSkelControls|void{c=0,r=0,p=0,o=value}()": {
+      "disposition": "unsupported",
+      "reason": "abi-not-exported",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-typequal-shards-20261016; the exact imported Engine symbol was unresolved."
+    },
+    "Engine|USkeletalMeshComponent::UpdateClothCollision|void{c=0,r=0,p=0,o=value}()": {
+      "disposition": "unsupported",
+      "reason": "abi-not-exported",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-typequal-shards-20261016; the exact imported Engine symbol was unresolved."
+    },
+    "GameplayAbilities|AAbilitySystemDebugHUD::RegisterHUDClass|void{c=0,r=0,p=0,o=value}(TSubclassOf<AAbilitySystemDebugHUD>{c=0,r=0,p=0,o=value})": {
+      "disposition": "unsupported",
+      "reason": "abi-not-exported",
+      "evidence": "Stock consumer link failed in autobind-step2-stock-w7-typequal-shards-20261016; the exact imported Engine symbol was unresolved."
+    },
+    "Engine|UE::Net::ShouldUseIrisReplication|bool{c=0,r=0,p=0,o=value}(const UObject *{c=0,r=0,p=1,o=unknown})": {
+      "disposition": "unsupported",
+      "reason": "abi-not-exported",
+      "evidence": "Stock UE 5.8.3 consumer link failed in autobind-step2-stock-w7pointer2-20261017; MSVC LNK2019 could not resolve ?ShouldUseIrisReplication@Net@UE@@YA_NPEBVUObject@@@Z."
+    },
+    "Engine|UMaterialExpressionTextureSample::UpdateTextureResource|void{c=0,r=0,p=0,o=value}(UTexture *{c=0,r=0,p=1,o=unknown})": {
+      "disposition": "unsupported",
+      "reason": "abi-not-exported",
+      "evidence": "Stock UE 5.8.3 consumer link failed in autobind-step2-stock-w7pointer2-20261017; MSVC LNK2019 could not resolve ?UpdateTextureResource@UMaterialExpressionTextureSample@@QEAAXPEAVUTexture@@@Z."
+    },
+    "Engine|USoundfieldEndpointSubmix::RecurseCheckChild|bool{c=0,r=0,p=0,o=value}(const USoundSubmix *{c=0,r=0,p=1,o=unknown}) const": {
+      "disposition": "unsupported",
+      "reason": "abi-not-exported",
+      "evidence": "Stock UE 5.8.3 consumer link failed in autobind-step2-stock-w7pointer2-20261017; MSVC LNK2019 could not resolve ?RecurseCheckChild@USoundfieldEndpointSubmix@@QEBA_NPEBVUSoundSubmix@@@Z."
+    },
+    "Engine|UMaterialInstanceDynamic::Create|UMaterialInstanceDynamic *{c=0,r=0,p=1,o=unknown}(UMaterialInterface *{c=0,r=0,p=1,o=unknown},UObject *{c=0,r=0,p=1,o=unknown},FName{c=0,r=0,p=0,o=value})": {
+      "disposition": "excluded",
+      "reason": "existing-manual-registration",
+      "evidence": "The existing UMaterialInstanceDynamic::Create binding in AngelscriptAutoBindRuntime/Private/Binds/Engine/Bind_UMaterialInstanceDynamic.cpp supplies the Name=NAME_None default and its B4d material test covers the call; a generated duplicate without that default returns asALREADY_REGISTERED."
+    },
+    "Engine|AActor::SetRootComponent|bool{c=0,r=0,p=0,o=value}(USceneComponent *{c=0,r=0,p=1,o=unknown})": {
+      "disposition": "excluded",
+      "reason": "existing-runtime-signature",
+      "evidence": "The Stock runtime API catalog contains void AActor::SetRootComponent(USceneComponent), while the collected native declaration is bool AActor::SetRootComponent(USceneComponent*); the generated registration selector confirmed that only the existing void signature is exposed."
+    },
+    "Engine|FMaterialLayersFunctions::LinkAllLayersToParent|void{c=0,r=0,p=0,o=value}()": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-mutable-signature-family-e2e-r1: inline body calls unexported FMaterialLayersFunctionsEditorOnlyData::LinkAllLayersToParent; exact wrapper produced LNK2019."
+    },
+    "Engine|FSpecularProfileStruct::Invalidate|void{c=0,r=0,p=0,o=value}()": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-mutable-signature-family-e2e-r1: inline body constructs FSpecularProfileStruct through its unexported default constructor; exact wrapper produced LNK2019."
+    },
+    "Engine|FToonProfileStruct::Invalidate|void{c=0,r=0,p=0,o=value}()": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock consumer link failed in autobind-mutable-signature-family-e2e-r1: inline body constructs FToonProfileStruct through its unexported default constructor; exact wrapper produced LNK2019."
+    },
+    "Engine|FNetworkPhysicsSettingsResimulation::GetPosStabilityMultiplier|float{c=0,r=0,p=0,o=value}()": {
+      "disposition": "curated",
+      "reason": "inline-dependency-link-proof-required",
+      "evidence": "Stock Win64 Development Editor consumer ab-mv-20261017b failed LNK2001/LNK1120: the inline body references the unexported PhysicsReplicationCVars::ResimulationCVars::PosStabilityMultiplier global. Game compilation alone does not establish modular Editor linkability."
+    },
+    "GameplayAbilities|FGameplayAttribute::operator==|bool{c=0,r=0,p=0,o=value}(const FGameplayAttribute &{c=0,r=1,p=0,o=unknown}) const": {
+      "disposition": "excluded",
+      "reason": "existing-manual-native-equality-forwarder",
+      "evidence": "Source/AngelscriptAutoBindRuntime/Private/Binds/GameplayAbilities/GameplayAttribute_MixinLibrary.h: BP_IsEqualTo returns GameplayAttribute.operator==(Other); registered ScriptMixin route in frozen R027 catalog."
+    }
+  },
+  "targetAvailability": {
+    "Engine|ALODActor::ClearInstances|void{c=0,r=0,p=0,o=value}()": {
+      "availableTargets": [
+        "Editor"
+      ],
+      "reason": "native-definition-with-editor",
+      "evidence": "Stock UE 5.8.3 Win64 Development: Engine/Source/Runtime/Engine/Classes/Engine/LODActor.h:135 declares ENGINE_API unconditionally; Engine/Source/Runtime/Engine/Private/LODActor.cpp:1039 is enclosed by WITH_EDITOR at line 690. A consumer Game link failed LNK2019/LNK1120 (UBT exit 6)."
+    },
+    "Engine|ALODActor::SetStaticMesh|void{c=0,r=0,p=0,o=value}(UStaticMesh *{c=0,r=0,p=1,o=unknown})": {
+      "availableTargets": [
+        "Editor"
+      ],
+      "reason": "native-definition-with-editor",
+      "evidence": "Stock UE 5.8.3 Win64 Development: Engine/Source/Runtime/Engine/Classes/Engine/LODActor.h:128 declares ENGINE_API unconditionally; Engine/Source/Runtime/Engine/Private/LODActor.cpp:1022 is enclosed by WITH_EDITOR at line 690. A consumer Game link failed LNK2019/LNK1120 (UBT exit 6)."
+    },
+    "Engine|UAnimSequence::BeginCacheDerivedDataForCurrentPlatform|void{c=0,r=0,p=0,o=value}()": {
+      "availableTargets": [
+        "Editor"
+      ],
+      "reason": "native-definition-with-editor",
+      "evidence": "Stock UE 5.8.3 Win64 Development: Engine/Source/Runtime/Engine/Classes/Animation/AnimSequence.h:821 declares ENGINE_API unconditionally; Engine/Source/Runtime/Engine/Private/Animation/AnimSequence.cpp:5377 is enclosed by WITH_EDITOR at line 4559. A consumer Game link failed LNK2019/LNK1120 (UBT exit 6)."
+    },
+    "Engine|UAnimSequence::CacheDerivedDataForCurrentPlatform|void{c=0,r=0,p=0,o=value}()": {
+      "availableTargets": [
+        "Editor"
+      ],
+      "reason": "native-definition-with-editor",
+      "evidence": "Stock UE 5.8.3 Win64 Development: Engine/Source/Runtime/Engine/Classes/Animation/AnimSequence.h:822 declares ENGINE_API unconditionally; Engine/Source/Runtime/Engine/Private/Animation/AnimSequence.cpp:5385 is enclosed by WITH_EDITOR at line 4559. A consumer Game link failed LNK2019/LNK1120 (UBT exit 6)."
+    },
+    "Engine|URuntimeVirtualTextureComponent::GetStreamingMipsFixedColor|FLinearColor{c=0,r=0,p=0,o=value}() const": {
+      "availableTargets": [
+        "Editor"
+      ],
+      "reason": "native-definition-with-editor",
+      "evidence": "Stock UE 5.8.3 Win64 Development: Engine/Source/Runtime/Engine/Classes/Components/RuntimeVirtualTextureComponent.h:212 declares ENGINE_API unconditionally; Engine/Source/Runtime/Engine/Private/Components/RuntimeVirtualTextureComponent.cpp:455 is enclosed by WITH_EDITOR at line 443. A consumer Game link failed LNK2019/LNK1120 (UBT exit 6)."
+    },
+    "Engine|UStaticMesh::ComputeLODScreenSize|float{c=0,r=0,p=0,o=value}(int{c=0,r=0,p=0,o=value},float{c=0,r=0,p=0,o=value})": {
+      "availableTargets": [
+        "Editor"
+      ],
+      "reason": "native-definition-with-editor",
+      "evidence": "Stock UE 5.8.3 Win64 Development: Engine/Source/Runtime/Engine/Classes/Engine/StaticMesh.h:967 declares ENGINE_API unconditionally; Engine/Source/Runtime/Engine/Private/StaticMesh.cpp:3458 is enclosed by WITH_EDITOR at line 3058. A consumer Game link failed LNK2019/LNK1120 (UBT exit 6)."
+    },
+    "Engine|UStaticMesh::GetNumUVChannels|int{c=0,r=0,p=0,o=value}(int{c=0,r=0,p=0,o=value}) const": {
+      "availableTargets": [
+        "Editor"
+      ],
+      "reason": "native-definition-with-editor",
+      "evidence": "Stock UE 5.8.3 Win64 Development: Engine/Source/Runtime/Engine/Classes/Engine/StaticMesh.h:1904 declares ENGINE_API unconditionally; Engine/Source/Runtime/Engine/Private/StaticMesh.cpp:7170 is enclosed by WITH_EDITOR at line 6601. A consumer Game link failed LNK2019/LNK1120 (UBT exit 6)."
+    },
+    "Engine|UAnimSequence::ClearAllCompressionData|void{c=0,r=0,p=0,o=value}()": {
+      "availableTargets": [
+        "Editor"
+      ],
+      "reason": "native-definition-with-editor",
+      "evidence": "Stock UE 5.8.3 Win64 Development: Engine/Source/Runtime/Engine/Classes/Animation/AnimSequence.h:803 declares protected ENGINE_API unconditionally; Engine/Source/Runtime/Engine/Private/Animation/AnimSequence.cpp:5399 is enclosed by WITH_EDITOR at line 4559. Same-seal Game job q20261024T060436_2603684716 failed LNK2001/LNK1120 for ?ClearAllCompressionData@UAnimSequence@@IEAAXXZ; Editor q20261024T054722_4ebc42cadb linked successfully."
+    }
+  },
+  "manualDefaultBindings": {
+    "GameplayAbilities|FScalableFloat::GetValueChecked|float{c=0,r=0,p=0,o=value}() const": {
+      "declaration": "float32 GetValueChecked() const",
+      "source": "Source/AngelscriptAutoBindRuntime/Private/Binds/GameplayAbilities/Bind_FScalableFloat.cpp",
+      "sourcePin": "4568c17b38497435e9850557351980980429a016"
+    },
+    "GameplayAbilities|FScalableFloat::IsStatic|bool{c=0,r=0,p=0,o=value}() const": {
+      "declaration": "bool IsStatic() const",
+      "source": "Source/AngelscriptAutoBindRuntime/Private/Binds/GameplayAbilities/Bind_FScalableFloat.cpp",
+      "sourcePin": "4568c17b38497435e9850557351980980429a016"
+    },
+    "GameplayAbilities|FScalableFloat::IsValid|bool{c=0,r=0,p=0,o=value}() const": {
+      "declaration": "bool IsValid() const",
+      "source": "Source/AngelscriptAutoBindRuntime/Private/Binds/GameplayAbilities/Bind_FScalableFloat.cpp",
+      "sourcePin": "4568c17b38497435e9850557351980980429a016"
+    },
+    "GameplayAbilities|FScalableFloat::ToSimpleString|FString{c=0,r=0,p=0,o=value}() const": {
+      "declaration": "FString ToSimpleString() const",
+      "source": "Source/AngelscriptAutoBindRuntime/Private/Binds/GameplayAbilities/Bind_FScalableFloat.cpp",
+      "sourcePin": "4568c17b38497435e9850557351980980429a016"
+    },
+    "GameplayAbilities|FGameplayEffectAttributeCaptureDefinition::ToSimpleString|FString{c=0,r=0,p=0,o=value}() const": {
+      "declaration": "FString ToSimpleString() const",
+      "source": "Source/AngelscriptAutoBindRuntime/Private/Binds/GameplayAbilities/Bind_FGameplayEffectAttributeCaptureDefinition.cpp",
+      "sourcePin": "9d067a707dbf0e68d0e5f1c546ea37862072a630"
+    }
+  }
+}

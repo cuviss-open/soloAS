@@ -4,6 +4,11 @@
                                                                                                 
 
 #include "AngelscriptManager.h"
+                                                                                                     
+#if WITH_EDITOR
+#include "AngelscriptBinds.h"
+#endif
+                                                                                                   
                                                                                                   
 #include "AngelscriptExecutionBudget.h"
                                                                                                 
@@ -54,6 +59,11 @@ void FAngelscriptCodeModule::StartupModule()
 
 void FAngelscriptCodeModule::ShutdownModule()
 {
+                                                                                                     
+#if WITH_EDITOR
+    AngelscriptCoreExtensionPoints::ShutdownRegistrationOriginCapture();
+#endif
+                                                                                                   
                                                                                                           
 	BeginAngelscriptExecutionShutdown();
 	if (FAngelscriptManager::IsInitialized())

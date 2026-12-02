@@ -987,3 +987,60 @@ bool FAngelscriptTypeUsage::GetDebuggerMember(void* Address, const FString& Memb
         && Type->GetDebuggerMember(*this, Address, Member, Value);
 }
                                                                                             
+
+                                                                                                         
+#include "ClassGenerator/AngelscriptPropertyInitialization.h"
+FStructProperty* FAngelscriptType::CreateStructPropertyStorage(const FPropertyParams& Params)
+{
+    return CreateAngelscriptStructProperty(Params.Outer, Params.PropertyName);
+}
+bool FAngelscriptType::SupportsNativeStructProperty(const FAngelscriptType& Type)
+{
+    AngelscriptCoreExtensionPoints::Private::FNativeStructPropertyScope Scope(Type);
+    return Scope.Adapter != nullptr;
+}
+UStruct* FAngelscriptType::GetUnrealStruct(const FAngelscriptTypeUsage& Usage) const
+{
+    AngelscriptCoreExtensionPoints::Private::FNativeStructPropertyScope Scope(*this);
+    return Scope.Adapter ? Scope.Adapter->GetUnrealStruct(Usage) : nullptr;
+}
+bool FAngelscriptType::CanCreateProperty(const FAngelscriptTypeUsage& Usage) const
+{
+    AngelscriptCoreExtensionPoints::Private::FNativeStructPropertyScope Scope(*this);
+    return Scope.Adapter && Scope.Adapter->CanCreateProperty(Usage);
+}
+FProperty* FAngelscriptType::CreateProperty(const FAngelscriptTypeUsage& Usage, const FPropertyParams& Params) const
+{
+    AngelscriptCoreExtensionPoints::Private::FNativeStructPropertyScope Scope(*this);
+    if (Scope.Adapter) return Scope.Adapter->CreateProperty(Usage, Params);
+    ensure(false);
+    return nullptr;
+}
+bool FAngelscriptType::MatchesProperty(const FAngelscriptTypeUsage& Usage, const FProperty* Property, EPropertyMatchType MatchType) const
+{
+    AngelscriptCoreExtensionPoints::Private::FNativeStructPropertyScope Scope(*this);
+    return Scope.Adapter && Scope.Adapter->MatchesProperty(Usage, Property, MatchType);
+}
+bool FAngelscriptType::CanBeArgument(const FAngelscriptTypeUsage& Usage) const
+{
+    AngelscriptCoreExtensionPoints::Private::FNativeStructPropertyScope Scope(*this);
+    return Scope.Adapter && Scope.Adapter->CanBeArgument(Usage);
+}
+void FAngelscriptType::SetArgument(const FAngelscriptTypeUsage& Usage, int32 Index, asIScriptContext* Context, FFrame& Stack, const FArgData& Data) const
+{
+    AngelscriptCoreExtensionPoints::Private::FNativeStructPropertyScope Scope(*this);
+    if (Scope.Adapter) Scope.Adapter->SetArgument(Usage, Index, Context, Stack, Data);
+    else ensure(false);
+}
+bool FAngelscriptType::CanBeReturned(const FAngelscriptTypeUsage& Usage) const
+{
+    AngelscriptCoreExtensionPoints::Private::FNativeStructPropertyScope Scope(*this);
+    return Scope.Adapter && Scope.Adapter->CanBeReturned(Usage);
+}
+void FAngelscriptType::GetReturnValue(const FAngelscriptTypeUsage& Usage, asIScriptContext* Context, void* Destination) const
+{
+    AngelscriptCoreExtensionPoints::Private::FNativeStructPropertyScope Scope(*this);
+    if (Scope.Adapter) Scope.Adapter->GetReturnValue(Usage, Context, Destination);
+    else ensure(false);
+}
+                                                                                                       

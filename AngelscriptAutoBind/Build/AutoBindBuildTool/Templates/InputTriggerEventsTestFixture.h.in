@@ -1,0 +1,13 @@
+// Copyright Cuviss Studio. All Rights Reserved.
+// __ASAB_GENERATED_COMMENT_TAG__
+// ASAB_INPUT_TRIGGER_EVENTS_OWNER=__ASAB_GENERATED_OWNER__
+// ASAB_INPUT_TRIGGER_EVENTS_VERSION=__ASAB_GENERATED_VERSION__
+// UE-AS fork 5.7 Editor-only P4d fixed test fixture facts.
+#pragma once
+
+namespace AngelscriptAutoBind::Generated::InputTriggerEvents
+{
+	inline constexpr uint8 Instant = 1;
+	inline constexpr uint8 Ongoing = 4;
+	inline constexpr uint8 All = 7;
+}

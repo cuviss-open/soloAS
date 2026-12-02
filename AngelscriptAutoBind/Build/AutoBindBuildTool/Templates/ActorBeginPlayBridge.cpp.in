@@ -1,0 +1,71 @@
+// Copyright Cuviss Studio. All Rights Reserved.
+// __ASAB_GENERATED_COMMENT_TAG__
+// ASAB_ACTOR_BEGIN_PLAY_OWNER=__ASAB_GENERATED_OWNER__
+// ASAB_ACTOR_BEGIN_PLAY_VERSION=__ASAB_GENERATED_VERSION__
+// UE-AS fork 5.7 P4e fixed pre-native AActor::BeginPlay bridge.
+#include "Generated/Engine/AAActorBeginPlay_Bridge.h"
+
+#include "AngelscriptManualBindCoreAdapter.h"
+#include "AngelscriptManualBindCoreRegistry.h"
+
+namespace AngelscriptAutoBind::Generated::ActorBeginPlay
+{
+	bool SubmitBinding(FString& OutReason)
+	{
+		FGeneratedVirtualOverrideDescriptor Descriptor;
+		Descriptor.StableId = TEXT("haze57.actor.begin-play.pre-native");
+		Descriptor.NativeClassPath = TEXT("/Script/Engine.Actor");
+		Descriptor.BridgeClassPath = TEXT("/Script/AngelscriptAutoBindGenerated.AActorBeginPlay_Bridge");
+		Descriptor.ScriptModule = TEXT("Engine");
+		Descriptor.ScriptMethodName = TEXT("BeginPlay_Native");
+		Descriptor.CanonicalSignature = TEXT("void()");
+		Descriptor.Provenance = TEXT("ASAB.P4e.Haze57.PreNativeBeginPlay.v1|owner=AActor");
+		Descriptor.Fingerprint = TEXT("ASAB.P4e.Haze57.PreNativeBeginPlayFingerprint|Engine.AActor.BeginPlay");
+		return SubmitGeneratedVirtualOverrideDescriptor(Descriptor, OutReason);
+	}
+}
+
+void UActorBeginPlay_TestComponent::BeginPlay()
+{
+	Super::BeginPlay();
+
+#if WITH_DEV_AUTOMATION_TESTS
+	++BeginPlayCountForTesting;
+	if (const AAActorBeginPlay_Bridge* BridgeOwner = Cast<AAActorBeginPlay_Bridge>(GetOwner()))
+	{
+		CompletedPreNativeCallbackCountAtBeginPlayForTesting = BridgeOwner->GetCompletedPreNativeCallbackCountForTesting();
+	}
+#endif
+}
+
+AAActorBeginPlay_TestActor::AAActorBeginPlay_TestActor()
+{
+	BeginPlayTestComponent = CreateDefaultSubobject<UActorBeginPlay_TestComponent>(TEXT("P4eBeginPlayTestComponent"));
+}
+
+void AAActorBeginPlay_Bridge::BeginPlay()
+{
+	// This scope is intentionally per Actor: A's callback may spawn B, while a
+	// recursive entry for this Actor is rejected before callback or base work.
+	AngelscriptAutoBind::FActorBeginPlayPreNativeGuard EntryGuard(this);
+	if (!EntryGuard.IsEntered())
+	{
+		return;
+	}
+
+	if (UWorld* World = GetWorld(); World != nullptr && World->IsGameWorld())
+	{
+		// P4e has a dedicated, non-throwing exact-signature route. Do not route
+		// this pre-native callback through the generic void selector or guard.
+		AngelscriptAutoBind::TryInvokeActorBeginPlayPreNative(this);
+
+#if WITH_DEV_AUTOMATION_TESTS
+		++CompletedPreNativeCallbackCountForTesting;
+#endif
+	}
+
+#if WITH_DEV_AUTOMATION_TESTS
+	++BeginPlayBaseCallCountForTesting;
+#endif
+	AActor::BeginPlay();
+}

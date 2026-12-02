@@ -1,0 +1,18 @@
+// Copyright Cuviss Studio. All Rights Reserved.
+// __ASAB_GENERATED_COMMENT_TAG__
+// ASAB_INPUT_TRIGGER_EVENTS_OWNER=__ASAB_GENERATED_OWNER__
+// ASAB_INPUT_TRIGGER_EVENTS_VERSION=__ASAB_GENERATED_VERSION__
+// UE-AS fork 5.7 Editor-only P4d fixed enum-return ABI preflight.
+#pragma once
+
+#include "InputTriggers.h"
+#include "UInputTrigger_Bridge.generated.h"
+
+UCLASS(Blueprintable)
+class ANGELSCRIPTAUTOBINDGENERATED_API UInputTrigger_Bridge : public UInputTrigger
+{
+	GENERATED_BODY()
+
+public:
+	virtual ETriggerEventsSupported GetSupportedTriggerEvents() const override;
+};

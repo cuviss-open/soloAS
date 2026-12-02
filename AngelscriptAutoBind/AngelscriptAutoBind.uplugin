@@ -1,0 +1,46 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "VersionName": "0.4.0",
+  "FriendlyName": "Angelscript Auto Bind",
+  "Description": "Development-time automatic binding foundation for Angelscript.",
+  "Category": "Scripting",
+  "CreatedBy": "Cuviss Studio",
+  "EnabledByDefault": true,
+  "CanContainContent": false,
+  "IsBetaVersion": true,
+  "Installed": false,
+  "Modules": [
+    {
+      "Name": "AngelscriptAutoBindGenerator",
+      "Type": "Editor",
+      "LoadingPhase": "Default"
+    },
+    {
+      "Name": "AngelscriptAutoBindMcpProvider",
+      "Type": "Editor",
+      "LoadingPhase": "Default"
+    },
+    {
+      "Name": "AngelscriptAutoBindRuntime",
+      "Type": "Runtime",
+      "LoadingPhase": "Default"
+    }
+  ],
+  "Plugins": [
+    {
+      "Name": "SoloASDeveloperTools",
+      "Enabled": true,
+      "Optional": true,
+      "TargetAllowList": ["Editor"]
+    },
+    {
+      "Name": "Angelscript",
+      "Enabled": true
+    },
+    {
+      "Name": "AngelscriptManualBindCore",
+      "Enabled": true
+    }
+  ]
+}

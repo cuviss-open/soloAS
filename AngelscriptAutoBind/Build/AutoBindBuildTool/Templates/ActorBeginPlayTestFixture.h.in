@@ -1,0 +1,19 @@
+// Copyright Cuviss Studio. All Rights Reserved.
+// __ASAB_GENERATED_COMMENT_TAG__
+// ASAB_ACTOR_BEGIN_PLAY_OWNER=__ASAB_GENERATED_OWNER__
+// ASAB_ACTOR_BEGIN_PLAY_VERSION=__ASAB_GENERATED_VERSION__
+// UE-AS fork 5.7 P4e AS fixture identity; child-actor fixtures are intentionally absent.
+#pragma once
+
+#include "CoreMinimal.h"
+
+namespace AngelscriptAutoBind::Generated::ActorBeginPlay
+{
+	inline constexpr const TCHAR* ScriptFixtureClass = TEXT("AutoBindP4eActorBeginPlayBridge");
+	inline constexpr const TCHAR* DestroyFixtureClass = TEXT("AutoBindP4eActorBeginPlayDestroy");
+	inline constexpr const TCHAR* MissingCallbackFixtureClass = TEXT("AutoBindP4eActorBeginPlayMissing");
+	inline constexpr const TCHAR* ShapeMismatchFixtureClass = TEXT("AutoBindP4eActorBeginPlayWrongShape");
+	inline constexpr const TCHAR* NestingParentFixtureClass = TEXT("AutoBindP4eActorBeginPlayNestingA");
+	inline constexpr const TCHAR* NestingChildFixtureClass = TEXT("AutoBindP4eActorBeginPlayNestingB");
+	inline constexpr const TCHAR* ChildActorFixtureClass = TEXT("AutoBindP4eChildActorExcluded");
+}

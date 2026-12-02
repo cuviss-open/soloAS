@@ -1,0 +1,71 @@
+// Copyright Cuviss Studio. All Rights Reserved.
+// __ASAB_GENERATED_COMMENT_TAG__
+// ASAB_GENERATED_OWNER=__ASAB_GENERATED_OWNER__
+// ASAB_GENERATED_VERSION=__ASAB_GENERATED_VERSION__
+#include "Generated/EnhancedInput/UEnhancedPlayerInput_Bridge.h"
+
+#include "AngelscriptManualBindCoreAdapter.h"
+#include "AngelscriptManualBindCoreRegistry.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include <atomic>
+#endif
+
+namespace
+{
+	#if WITH_DEV_AUTOMATION_TESTS
+	std::atomic<int32> BridgeEntryCount{0};
+	std::atomic<int32> NativeFallbackCount{0};
+	std::atomic<int32> QualifiedSuperEntryCount{0};
+	#endif
+
+}
+
+__ASAB_TARGET_DEFINITIONS__
+
+void UEnhancedPlayerInput_Bridge::SetCurrentInputMode_Bridge(const FGameplayTagContainer& NewMode)
+{
+	if (!AngelscriptAutoBind::FAutoBindOverrideRegistry::Get().IsObjectInvocationAllowed(this))
+	{
+		return;
+	}
+	UEnhancedPlayerInput::SetCurrentInputMode(NewMode);
+}
+
+FGameplayTagContainer UEnhancedPlayerInput_Bridge::GetCurrentInputMode_Bridge()
+{
+	if (!AngelscriptAutoBind::FAutoBindOverrideRegistry::Get().IsObjectInvocationAllowed(this))
+	{
+		return FGameplayTagContainer();
+	}
+	FGameplayTagContainer& CurrentMode = UEnhancedPlayerInput::GetCurrentInputMode();
+	return CurrentMode;
+}
+
+#if WITH_DEV_AUTOMATION_TESTS
+int32 UEnhancedPlayerInput_Bridge::GetBridgeEntryCountForTesting()
+{
+	return IsInGameThread() ? BridgeEntryCount.load() : 0;
+}
+
+int32 UEnhancedPlayerInput_Bridge::GetNativeFallbackCountForTesting()
+{
+	return IsInGameThread() ? NativeFallbackCount.load() : 0;
+}
+
+int32 UEnhancedPlayerInput_Bridge::GetQualifiedSuperEntryCountForTesting()
+{
+	return IsInGameThread() ? QualifiedSuperEntryCount.load() : 0;
+}
+
+void UEnhancedPlayerInput_Bridge::ResetInvocationCountersForTesting()
+{
+	if (!IsInGameThread())
+	{
+		return;
+	}
+	BridgeEntryCount.store(0);
+	NativeFallbackCount.store(0);
+	QualifiedSuperEntryCount.store(0);
+}
+#endif

@@ -41,6 +41,7 @@ public sealed class SoloASCoreExtensions : ModuleRules
             new[]
             {
                 "SoloASBridge",
+                "DeveloperSettings",
                 "Engine",
                 "Projects",
                 "Json",
