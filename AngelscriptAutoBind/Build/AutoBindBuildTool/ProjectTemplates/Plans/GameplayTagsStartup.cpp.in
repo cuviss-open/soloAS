@@ -1,0 +1,10 @@
+#include "AngelscriptAutoBindGenerated.h"
+
+namespace AngelscriptAutoBind {
+void SubmitGameplayTagsProjectPlan()
+{
+    const auto& Registry = FAutoBindRegistry::Get();
+    if (Registry.IsEnabled() && Registry.GetModuleMode(FName(TEXT("GameplayTags"))) == EAutoBindModuleMode::Direct)
+        checkf(FAutoBindPlanRegistry::Get().SubmitPlanEntries(GetGeneratedGameplayTagsPlanEntries(Registry.GetGeneratedCommentTag())), TEXT("Project plan submission rejected"));
+}
+}

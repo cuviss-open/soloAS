@@ -1,0 +1,9 @@
+// Copyright Cuviss Studio. All Rights Reserved.
+// __ASAB_GENERATED_COMMENT_TAG__
+// ASAB_GENERATED_OWNER=__ASAB_GENERATED_OWNER__
+// ASAB_GENERATED_VERSION=__ASAB_GENERATED_VERSION__
+#include "Generated/Animation/UAnimInstance_Bridge.h"
+#include "AngelscriptManualBindCoreAdapter.h"
+#include "AngelscriptManualBindCoreRegistry.h"
+#include "GameFramework/Pawn.h"
+__ASAB_TARGET_DEFINITIONS__

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright Cuviss Studio.
 #include "BlueprintStructs/BlueprintStructsExtension.h"
+#include "Shared/CoreExtensionsSettings.h"
 #include "AngelscriptBinds.h"
 #include "AngelscriptManager.h"
 #include "GameDelegates.h"
@@ -237,8 +238,7 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Details(int32(FAngelscriptBinds::EO
 
 bool PrepareConfiguredBlueprintStructs(FString& Error)
 {
-    TArray<FString> Entries;
-    GConfig->GetArray(TEXT("SoloASCoreExtensions"), TEXT("BlueprintStructBindings"), Entries, GEngineIni);
+    TArray<FString> Entries = ReadBlueprintMappings(true);
     TMap<FName, FString> Values;
     TArray<FString> Names;
     for (const FString& Entry : Entries)

@@ -2,6 +2,20 @@
 
 #include "AngelscriptManager.h"
 #include "AngelscriptSettings.h"
+                                                                                                     
+#if WITH_EDITOR
+#include "Misc/ScopeLock.h"
+#include "Misc/Paths.h"
+#include "Modules/ModuleManager.h"
+#if PLATFORM_WINDOWS
+#include "Windows/AllowWindowsPlatformTypes.h"
+#include <windows.h>
+#include "Windows/HideWindowsPlatformTypes.h"
+#elif PLATFORM_MAC || PLATFORM_LINUX
+#include <dlfcn.h>
+#endif
+#endif
+                                                                                                   
 
 #include "AngelscriptInclude.h"
 #include "AngelscriptSettings.h"
@@ -18,6 +32,11 @@ struct FBindFunction
 {
 	int32 BindOrder;
 	TFunction<void()> Function;
+                                                                                                     
+#if WITH_EDITOR
+    const void* BindAddress = nullptr;
+#endif
+                                                                                                   
 
 	bool operator<(const FBindFunction& Other) const
 	{
@@ -31,15 +50,250 @@ static TArray<FBindFunction>& GetBindArray()
 	return BindArray;
 }
 
+                                                                                                     
+#if WITH_EDITOR
+namespace
+{
+struct FOriginState
+{
+    FDelegateHandle Client;
+    FDelegateHandle ModuleChanged;
+    TMap<const void*, FName> Objects;
+    TMap<const void*, const asIScriptEngine*> ObjectEngines;
+    TMap<const void*, FName> Images;
+    TMap<const void*, TMap<FString, FName>> Properties;
+};
+FCriticalSection OriginLock;
+TUniquePtr<FOriginState> Origins;
+thread_local FName CurrentOrigin;
+
+FName OriginForAddress(const void* Address)
+{
+#if IS_MONOLITHIC
+    return NAME_None;
+#else
+    if (!Address) return NAME_None;
+    FString ImagePath;
+    const void* ImageKey = nullptr;
+#if PLATFORM_WINDOWS
+    HMODULE Image = nullptr;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+        reinterpret_cast<LPCWSTR>(Address), &Image)) return NAME_None;
+    TCHAR Buffer[32768];
+    const DWORD Length = GetModuleFileNameW(Image, Buffer, UE_ARRAY_COUNT(Buffer));
+    if (!Length || Length >= UE_ARRAY_COUNT(Buffer)) return NAME_None;
+    ImagePath = Buffer;
+    ImageKey = Image;
+#elif PLATFORM_MAC || PLATFORM_LINUX
+    Dl_info Info{};
+    if (!dladdr(Address, &Info) || !Info.dli_fname || !Info.dli_fbase) return NAME_None;
+    ImagePath = UTF8_TO_TCHAR(Info.dli_fname);
+    ImageKey = Info.dli_fbase;
+#else
+    return NAME_None;
+#endif
+    {
+        FScopeLock Lock(&OriginLock);
+        if (Origins)
+            if (const FName* Cached = Origins->Images.Find(ImageKey)) return *Cached;
+    }
+    TArray<FModuleStatus> Modules;
+    FModuleManager::Get().QueryModules(Modules);
+    FName Match;
+    for (const auto& Module : Modules)
+        if (Module.bIsLoaded && FPaths::IsSamePath(Module.FilePath, ImagePath))
+        {
+            const FName Candidate(*Module.Name);
+            if (!Match.IsNone() && Match != Candidate) return NAME_None;
+            Match = Candidate;
+        }
+    if (!Match.IsNone())
+    {
+        FScopeLock Lock(&OriginLock);
+        if (Origins) Origins->Images.Add(ImageKey, Match);
+    }
+    return Match;
+#endif
+}
+void ForgetOriginModule(FName Module)
+{
+    FScopeLock Lock(&OriginLock);
+    if (!Origins) return;
+    for (auto It = Origins->Objects.CreateIterator(); It; ++It)
+        if (It.Value() == Module) It.RemoveCurrent();
+    for (auto It = Origins->Images.CreateIterator(); It; ++It)
+        if (It.Value() == Module) It.RemoveCurrent();
+    for (auto It = Origins->Properties.CreateIterator(); It; ++It)
+    {
+        for (auto Property = It.Value().CreateIterator(); Property; ++Property)
+            if (Property.Value() == Module) Property.RemoveCurrent();
+        if (It.Value().IsEmpty()) It.RemoveCurrent();
+    }
+    for (auto It = Origins->ObjectEngines.CreateIterator(); It; ++It)
+        if (!Origins->Objects.Contains(It.Key()) && !Origins->Properties.Contains(It.Key())) It.RemoveCurrent();
+}
+void RecordOrigin(const asIScriptEngine* Engine, const void* Object, const FString* Property = nullptr)
+{
+    if (!Engine || !Object || CurrentOrigin.IsNone()) return;
+    FScopeLock Lock(&OriginLock);
+    if (!Origins) return;
+    Origins->ObjectEngines.Add(Object, Engine);
+    if (Property) Origins->Properties.FindOrAdd(Object).Add(*Property, CurrentOrigin);
+    else Origins->Objects.Add(Object, CurrentOrigin);
+}
+void CallBindWithOrigin(FBindFunction& Bind)
+{
+    TGuardValue<FName> Guard(CurrentOrigin, OriginForAddress(Bind.BindAddress));
+    Bind.Function();
+}
+}
+namespace AngelscriptCoreExtensionPoints
+{
+std::atomic<bool> RegistrationOriginCapture{false};
+FDelegateHandle EnableRegistrationOriginCapture(FName FeatureId)
+{
+    if (!IsInGameThread() || FeatureId.IsNone()) return {};
+    FScopeLock Lock(&OriginLock);
+    if (Origins) return {};
+    Origins = MakeUnique<FOriginState>();
+    Origins->Client = FDelegateHandle(FDelegateHandle::GenerateNewHandle);
+    Origins->ModuleChanged = FModuleManager::Get().OnModulesChanged().AddLambda(
+        [](FName Module, EModuleChangeReason Reason)
+        { if (Reason == EModuleChangeReason::ModuleUnloaded) ForgetOriginModule(Module); });
+    RegistrationOriginCapture.store(true, std::memory_order_release);
+    return Origins->Client;
+}
+bool DisableRegistrationOriginCapture(FDelegateHandle Handle)
+{
+    if (!IsInGameThread()) return false;
+    FScopeLock Lock(&OriginLock);
+    if (!Origins || Origins->Client != Handle) return false;
+    RegistrationOriginCapture.store(false, std::memory_order_release);
+    FModuleManager::Get().OnModulesChanged().Remove(Origins->ModuleChanged);
+    Origins.Reset();
+    return true;
+}
+bool IsRegistrationOriginCaptureEnabled()
+{
+    FScopeLock Lock(&OriginLock);
+    return !!Origins;
+}
+void ShutdownRegistrationOriginCapture()
+{
+    FScopeLock Lock(&OriginLock);
+    if (!Origins) return;
+    RegistrationOriginCapture.store(false, std::memory_order_release);
+    FModuleManager::Get().OnModulesChanged().Remove(Origins->ModuleChanged);
+    Origins.Reset();
+}
+namespace Private
+{
+void ForgetRegistrationOriginObject(const void* Object)
+{
+    FScopeLock Lock(&OriginLock);
+    if (!Origins) return;
+    Origins->Objects.Remove(Object);
+    Origins->Properties.Remove(Object);
+    Origins->ObjectEngines.Remove(Object);
+}
+void ForgetRegistrationOriginEngine(const asIScriptEngine* Engine)
+{
+    FScopeLock Lock(&OriginLock);
+    if (!Origins) return;
+    for (auto It = Origins->ObjectEngines.CreateIterator(); It; ++It)
+    {
+        if (It.Value() != Engine) continue;
+        Origins->Objects.Remove(It.Key());
+        Origins->Properties.Remove(It.Key());
+        It.RemoveCurrent();
+    }
+}
+}
+#if WITH_DEV_AUTOMATION_TESTS
+void TestRegistrationOriginModuleUnloaded(FName Module) { ForgetOriginModule(Module); }
+void TestRegistrationOriginBindNamed(FName Module, TFunction<void()> Function)
+{
+    TGuardValue<FName> Guard(CurrentOrigin, Module);
+    Function();
+}
+void TestRegistrationOriginBind(const void* Address, TFunction<void()> Function)
+{
+    FBindFunction Bind{0, MoveTemp(Function), Address};
+    CallBindWithOrigin(Bind);
+}
+void TestRecordRegistrationOrigin(const asIScriptEngine* Engine, const void* Object, const FString* Property) { RecordOrigin(Engine, Object, Property); }
+bool TestHasRegistrationOrigin(const void* Object, const FString* Property)
+{
+    FScopeLock Lock(&OriginLock);
+    if (!Origins) return false;
+    if (!Property) return Origins->Objects.Contains(Object);
+    const auto* Entries = Origins->Properties.Find(Object);
+    return Entries && Entries->Contains(*Property);
+}
+#endif
+}
+bool FAngelscriptBinds::TryGetRegistrationModule(ERegistrationObjectKind Kind, int32 ObjectId,
+    FString& OutModule, const FString& ObjectName)
+{
+    OutModule.Reset();
+    if (!FAngelscriptManager::IsInitialized() || ObjectId < 0) return false;
+    auto* Engine = FAngelscriptManager::Get().Engine;
+    if (!Engine) return false;
+    const void* Object = nullptr;
+    switch (Kind)
+    {
+    case ERegistrationObjectKind::Function: Object = Engine->GetFunctionById(ObjectId); break;
+    case ERegistrationObjectKind::Type:
+    case ERegistrationObjectKind::Property: Object = Engine->GetTypeInfoById(ObjectId); break;
+    case ERegistrationObjectKind::GlobalProperty:
+        if (asUINT(ObjectId) < Engine->registeredGlobalProps.GetLength())
+            Object = Engine->registeredGlobalProps[ObjectId];
+        break;
+    }
+    if (!Object) return false;
+    FScopeLock Lock(&OriginLock);
+    if (!Origins) return false;
+    const FName* Found = nullptr;
+    if (Kind == ERegistrationObjectKind::Property)
+    {
+        const auto* Properties = Origins->Properties.Find(Object);
+        if (Properties) Found = Properties->Find(ObjectName);
+    }
+    else Found = Origins->Objects.Find(Object);
+    if (!Found || Found->IsNone()) return false;
+    OutModule = Found->ToString();
+    return true;
+}
+#endif
+                                                                                                   
+
 void FAngelscriptBinds::RegisterBinds(int32 BindOrder, TFunction<void()> Function)
 {
 	GetBindArray().Add({BindOrder, Function});
 }
 
 
+                                                                                                     
+#if WITH_EDITOR
+void FAngelscriptBinds::RegisterBinds(int32 BindOrder, TFunction<void()> Function, const void* BindAddress)
+{
+    GetBindArray().Add({BindOrder, MoveTemp(Function), BindAddress});
+}
+#endif
+                                                                                                   
+
 void FAngelscriptBinds::CallBinds()
 {
 	GetBindArray().Sort();
+                                                                                                     
+#if WITH_EDITOR
+    if (AngelscriptCoreExtensionPoints::IsRegistrationOriginCaptureEnabled())
+    {
+        for (auto& Function : GetBindArray()) CallBindWithOrigin(Function);
+        return;
+    }
+#endif
+                                                                                                   
 	for (auto& Function : GetBindArray())
                                                                                                                   
 	{
@@ -95,6 +349,21 @@ FAngelscriptBinds::FAngelscriptBinds(FBindString Name, int32 Flags, int32 Size)
 {
 	auto& Manager = FAngelscriptManager::Get();
 	int TypeId = Manager.Engine->RegisterObjectType(ClassName.ToCString(), Size, Flags);
+                                                                                                     
+#if WITH_EDITOR
+    // Successful template registration returns asSUCCESS, not a type id.
+    if ((Flags & asOBJ_TEMPLATE) && TypeId == asSUCCESS && !CurrentOrigin.IsNone())
+    {
+        const FString Declaration = ClassName.ToFString();
+        int32 Angle = INDEX_NONE;
+        if (Declaration.FindChar(TEXT('<'), Angle))
+        {
+            const FBindString BaseName(Declaration.Left(Angle));
+            RecordOrigin(Manager.Engine, Manager.Engine->GetTypeInfoByName(BaseName.ToCString()));
+        }
+    }
+#endif
+                                                                                                   
 
 	if (TypeId == asALREADY_REGISTERED)
 	{
@@ -105,6 +374,11 @@ FAngelscriptBinds::FAngelscriptBinds(FBindString Name, int32 Flags, int32 Size)
 	else
 	{
 		ScriptType = Manager.Engine->GetTypeInfoById(TypeId);
+                                                                                                     
+#if WITH_EDITOR
+        RecordOrigin(Manager.Engine, ScriptType);
+#endif
+                                                                                                   
 	}
 
 	ensure(ScriptType != nullptr || ((Flags & asOBJ_TEMPLATE) != 0));
@@ -255,6 +529,11 @@ void FAngelscriptBinds::PreviousBindPassScriptObjectTypeAsFirstParam()
 
 void FAngelscriptBinds::OnBind(int FunctionId, void* UserData, const FAngelscriptType::FBindParams* BindParams)
 {
+                                                                                                     
+#if WITH_EDITOR
+    if (FunctionId >= 0) RecordOrigin(FAngelscriptManager::Get().Engine, FAngelscriptManager::Get().Engine->GetFunctionById(FunctionId));
+#endif
+                                                                                                   
 	auto& Manager = FAngelscriptManager::Get();
 	asCScriptFunction* ScriptFunction = (asCScriptFunction*)Manager.Engine->GetFunctionById(FunctionId);
 	if (ScriptFunction != nullptr)
@@ -421,7 +700,23 @@ void FAngelscriptBinds::CompileOutPreviousBindAsMethodChain()
 void FAngelscriptBinds::BindProperty(FBindString Signature, size_t Offset)
 {
 	auto& Manager = FAngelscriptManager::Get();
-	Manager.Engine->RegisterObjectProperty(ClassName.ToCString(), Signature.ToCString(), Offset);
+                                                                                                     
+#if WITH_EDITOR
+    const int Result = Manager.Engine->RegisterObjectProperty(ClassName.ToCString(), Signature.ToCString(), Offset);
+    if (Result >= 0 && !CurrentOrigin.IsNone())
+    {
+        auto* Type = GetTypeInfo();
+        const char* Name = nullptr;
+        if (Type && Type->GetPropertyCount() && Type->GetProperty(Type->GetPropertyCount() - 1, &Name) >= 0 && Name)
+        {
+            const FString PropertyName = UTF8_TO_TCHAR(Name);
+            RecordOrigin(Manager.Engine, Type, &PropertyName);
+        }
+    }
+#else
+    Manager.Engine->RegisterObjectProperty(ClassName.ToCString(), Signature.ToCString(), Offset);
+#endif
+                                                                                                   
 	PreviouslyBoundPropertyOffset = (int)Offset;
 }
 
@@ -429,7 +724,23 @@ void FAngelscriptBinds::BindProperty(FBindString Signature, size_t Offset, const
 {
 	auto& Manager = FAngelscriptManager::Get();
 	const asUINT Access = asCObjectProperty::GenerateExposedType(BindParams.bCanEdit, BindParams.bCanRead, BindParams.bCanWrite);
-	Manager.Engine->RegisterObjectProperty(ClassName.ToCString(), Signature.ToCString(), Offset, 0, false, Access, BindParams.bProtected);
+                                                                                                     
+#if WITH_EDITOR
+    const int Result = Manager.Engine->RegisterObjectProperty(ClassName.ToCString(), Signature.ToCString(), Offset, 0, false, Access, BindParams.bProtected);
+    if (Result >= 0 && !CurrentOrigin.IsNone())
+    {
+        auto* Type = GetTypeInfo();
+        const char* Name = nullptr;
+        if (Type && Type->GetPropertyCount() && Type->GetProperty(Type->GetPropertyCount() - 1, &Name) >= 0 && Name)
+        {
+            const FString PropertyName = UTF8_TO_TCHAR(Name);
+            RecordOrigin(Manager.Engine, Type, &PropertyName);
+        }
+    }
+#else
+    Manager.Engine->RegisterObjectProperty(ClassName.ToCString(), Signature.ToCString(), Offset, 0, false, Access, BindParams.bProtected);
+#endif
+                                                                                                   
 	PreviouslyBoundPropertyOffset = (int)Offset;
 }
 
@@ -465,6 +776,12 @@ void FAngelscriptBinds::BindGlobalVariable(FBindString Signature, const void* Ad
 {
 	auto& Manager = FAngelscriptManager::Get();
 	PreviouslyBoundGlobalProperty = Manager.Engine->RegisterGlobalProperty(Signature.ToCString(), (void*)Address);
+                                                                                                     
+#if WITH_EDITOR
+    if (PreviouslyBoundGlobalProperty >= 0)
+        RecordOrigin(Manager.Engine, Manager.Engine->globalProperties[PreviouslyBoundGlobalProperty]);
+#endif
+                                                                                                   
 }
 
 void FAngelscriptBinds::SetPreviousBoundPropertyPureConstant(asQWORD ConstantValue)
@@ -483,6 +800,11 @@ FAngelscriptBinds::FEnumBind::FEnumBind(FBindString Name)
 	auto* PrevNamespace = Manager.Engine->GetDefaultNamespace();
 
 	TypeId = Manager.Engine->RegisterEnum(Name.ToCString());
+                                                                                                     
+#if WITH_EDITOR
+    if (TypeId >= 0) RecordOrigin(Manager.Engine, Manager.Engine->GetTypeInfoById(TypeId));
+#endif
+                                                                                                   
 }
 
 asITypeInfo* FAngelscriptBinds::FEnumBind::GetTypeInfo()

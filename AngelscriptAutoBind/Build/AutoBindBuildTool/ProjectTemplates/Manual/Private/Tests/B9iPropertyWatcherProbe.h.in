@@ -1,0 +1,101 @@
+// Copyright Cuviss Studio. All Rights Reserved.
+// Test fixture for the B9i property watcher runtime-behavior batch: the
+// AngelscriptTest commandlet never ticks UGameInstance, so these static
+// entries drive UPropertyWatcherSubsystem::Tick synchronously from the test
+// thread (the same call the game-thread tick would make) and run a native
+// register/modify/check/unregister churn whose process-memory delta proves
+// the snapshot value lifecycle. FText values are also set natively so the
+// non-POD registration path does not depend on script-side FText factories.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "HAL/PlatformMemory.h"
+#include "Binds/Engine/PropertyWatcherSubsystem.h"
+
+#include "B9iPropertyWatcherProbe.generated.h"
+
+UCLASS(BlueprintType)
+class {{MODULE_API}} UB9iPropertyWatcherProbe : public UObject
+{
+	GENERATED_BODY()
+
+public:
+	/** Drive one watcher check exactly as the game-thread tick would. */
+	UFUNCTION(BlueprintCallable)
+	static void ForceWatcherCheck(UPropertyWatcherSubsystem* Sys)
+	{
+		if (!IsValid(Sys))
+		{
+			return;
+		}
+		// Bypass the MinCheckInterval gate deterministically.
+		Sys->bCheckEveryTick = true;
+		Sys->Tick(0.0f);
+	}
+
+	/** Set an FText property natively (script-side FText factories are not
+	    part of the watcher contract under test). */
+	UFUNCTION(BlueprintCallable)
+	static void SetTextProperty(UObject* Target, FName PropName, const FString& Value)
+	{
+		if (!IsValid(Target) || PropName.IsNone())
+		{
+			return;
+		}
+		if (FTextProperty* TextProp = CastField<FTextProperty>(Target->GetClass()->FindPropertyByName(PropName)))
+		{
+			TextProp->SetPropertyValue_InContainer(Target, FText::FromString(Value));
+		}
+	}
+
+	/** Native register/modify/check/unregister churn on an FString property.
+	    Returns the process UsedPhysical delta in bytes across the churn; an
+	    unbounded delta means cached or snapshot property values are leaked. */
+	UFUNCTION(BlueprintCallable)
+	static int64 WatcherValueChurn(UPropertyWatcherSubsystem* Sys, UObject* Target, FName PropName, int32 Cycles)
+	{
+		if (!IsValid(Sys) || !IsValid(Target) || PropName.IsNone() || Cycles <= 0)
+		{
+			return 0;
+		}
+		FStrProperty* StrProp = CastField<FStrProperty>(Target->GetClass()->FindPropertyByName(PropName));
+		if (!StrProp)
+		{
+			return 0;
+		}
+
+		Sys->bCheckEveryTick = true;
+
+		// A 128 KiB value makes every cached/snapshot copy visible in the
+		// process memory counters.
+		FString BigValue;
+		BigValue.Reserve(128 * 1024);
+		for (int32 Index = 0; Index < 128 * 1024; ++Index)
+		{
+			BigValue.AppendChar(TCHAR(TEXT('A') + (Index % 26)));
+		}
+
+		const FPlatformMemoryStats Before = FPlatformMemory::GetStats();
+
+		for (int32 Cycle = 0; Cycle < Cycles; ++Cycle)
+		{
+			const FPropertyWatcherHandle Handle = Sys->RegisterWatcherWithoutDelegate(Target, PropName);
+			BigValue[0] = TCHAR(TEXT('a') + (Cycle % 26));
+			StrProp->SetPropertyValue_InContainer(Target, BigValue);
+			Sys->Tick(0.0f); // first check: re-baseline
+			BigValue[1] = TCHAR(TEXT('a') + ((Cycle + 1) % 26));
+			StrProp->SetPropertyValue_InContainer(Target, BigValue);
+			Sys->Tick(0.0f); // second check: change detected, cache replaced
+			Sys->UnregisterWatcher(Handle);
+		}
+
+		const FPlatformMemoryStats After = FPlatformMemory::GetStats();
+		const int64 Delta = static_cast<int64>(After.UsedPhysical) - static_cast<int64>(Before.UsedPhysical);
+		UE_LOG(LogTemp, Log, TEXT("B9iWatcherChurn: cycles=%d before=%llu after=%llu delta=%lld"),
+			Cycles,
+			static_cast<unsigned long long>(Before.UsedPhysical),
+			static_cast<unsigned long long>(After.UsedPhysical),
+			static_cast<long long>(Delta));
+		return Delta;
+	}
+};

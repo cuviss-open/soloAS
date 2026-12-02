@@ -1,0 +1,133 @@
+#include "CoreMinimal.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+// Copyright Cuviss Studio. All Rights Reserved.
+#include "AngelscriptManualBindCoreAdapter.h"
+
+#include "AngelscriptInclude.h"
+#include "AngelscriptManager.h"
+#include "Misc/AutomationTest.h"
+
+namespace
+{
+	using namespace AngelscriptAutoBind;
+
+	FAdapterBindingRequest MakeEnhancedRequest(
+		const TCHAR* BindingId,
+		const TCHAR* Signature,
+		const FString& Fingerprint,
+		const TCHAR* QualifiedName = TEXT("UEnhancedPlayerMappableKeyProfile::FindKeyMapping"))
+	{
+		FAdapterBindingRequest Request;
+		Request.BindingId = BindingId;
+		Request.ScriptModule = TEXT("EnhancedInput");
+		Request.ScriptQualifiedName = QualifiedName;
+		Request.ScriptSignature = Signature;
+		Request.RegistrationKey = FString::Printf(
+			TEXT("ASAB.Registration.v1|module=13:EnhancedInput|name=%d:%s|signature=%d:%s"),
+			Request.ScriptQualifiedName.Len(), *Request.ScriptQualifiedName,
+			FCString::Strlen(Signature), Signature);
+		Request.Fingerprint = Fingerprint;
+		Request.Kind = EAdapterBindingKind::EnhancedInputMethod;
+		return Request;
+	}
+
+	FString MakeV2Fingerprint(const TCHAR* NameFingerprint, uint32 Decision, const TCHAR* DecisionName, const TCHAR* Signature, const TCHAR* Reason)
+	{
+		return FString::Printf(
+			TEXT("ASAB.EnhancedInputFingerprint.v2|name-arbitration=%d:%s|decision=%u:%s|final-name=14:FindKeyMapping|canonical-signature=%d:%s|reason=%d:%s|header-sha256=64:6e0fd6a449740a3b1599e35508aff6893c73bdc5c1b7bfec31da6edce1a52459|virtual=1|as-overrideable=0|no-as-override"),
+			FCString::Strlen(NameFingerprint), NameFingerprint, Decision, DecisionName,
+			FCString::Strlen(Signature), Signature, FCString::Strlen(Reason), Reason);
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FAngelscriptAutoBindEnhancedInputShapeTest,
+	"AngelscriptAutoBind.Adapter.EnhancedInput.ShapeAndProvenance",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+
+bool FAngelscriptAutoBindEnhancedInputShapeTest::RunTest(const FString& Parameters)
+{
+	using namespace AngelscriptAutoBind;
+	const TCHAR* NativeId = TEXT("ASAB.Binding.v1|module=13:EnhancedInput|name=49:UEnhancedPlayerMappableKeyProfile::FindKeyMapping|signature=50:FPlayerKeyMapping*(const FMapPlayerKeyArgs&) const|kind=2");
+	const TCHAR* NativeSignature = TEXT("canonical-profile=39:angelscript-canonical-call-signature-v1|hidden-transform=36:angelscript-hidden-call-transform-v1|shape=2|const=1|return=26:TRawPtr<FPlayerKeyMapping>|params=1|param=17:FMapPlayerKeyArgs|direction=2:in");
+	const FString NativeFingerprint = MakeV2Fingerprint(TEXT("ASAB.NameFingerprint.v1.sha1=096e5c7b10f462ef9fe190960b0a8cf2c723531f"), 2, TEXT("overload-coexistence"), NativeSignature, TEXT("name-collision-overload-coexistence"));
+	FAdapterBindingRequest Native = MakeEnhancedRequest(NativeId, NativeSignature, NativeFingerprint);
+	const TCHAR* K2Id = TEXT("ASAB.Binding.v1|module=13:EnhancedInput|name=52:UEnhancedPlayerMappableKeyProfile::K2_FindKeyMapping|signature=55:void(FPlayerKeyMapping&,const FMapPlayerKeyArgs&) const|kind=2");
+	const TCHAR* K2Signature = TEXT("canonical-profile=39:angelscript-canonical-call-signature-v1|hidden-transform=36:angelscript-hidden-call-transform-v1|shape=2|const=1|return=4:void|params=2|param=17:FPlayerKeyMapping|direction=3:out|param=17:FMapPlayerKeyArgs|direction=2:in");
+	const FString K2Fingerprint = MakeV2Fingerprint(TEXT("ASAB.NameFingerprint.v1.sha1=7808b9764e6f8a9221499b62e0e60b33a3f76695"), 1, TEXT("reflected-fallback"), K2Signature, TEXT("name-collision-with-reflected"));
+	FAdapterBindingRequest K2 = MakeEnhancedRequest(K2Id, K2Signature, K2Fingerprint);
+	asIScriptEngine* Engine = FAngelscriptManager::Get().GetScriptEngine();
+	TestNotNull(TEXT("public Angelscript engine is available"), Engine);
+	if (Engine == nullptr)
+	{
+		return false;
+	}
+	const FAdapterProbeResult Probe = ProbeAutoBindRequest(Native);
+	TestTrue(TEXT("native request reaches a known state"), Probe.State == EAdapterProbeState::Missing || Probe.State == EAdapterProbeState::UnknownOwner || Probe.State == EAdapterProbeState::ExactExisting);
+	if (Probe.State == EAdapterProbeState::Missing)
+	{
+		const bool bPrerequisitesVisible = Engine->GetTypeInfoByDecl("UEnhancedPlayerMappableKeyProfile") != nullptr
+			&& Engine->GetTypeIdByDecl("FPlayerKeyMapping") >= 0
+			&& Engine->GetTypeIdByDecl("FMapPlayerKeyArgs") >= 0
+			&& Engine->GetTypeIdByDecl("TRawPtr<FPlayerKeyMapping>") >= 0;
+		if (bPrerequisitesVisible)
+		{
+			FString Reason;
+			TestTrue(TEXT("public Adapter route registers the audited native method"), RegisterAutoBindRequest(Native, 901, Reason));
+			TestEqual(TEXT("successful public registration re-probes exact"), ProbeAutoBindRequest(Native).State, EAdapterProbeState::ExactExisting);
+			const FString* Provenance = GetAutoBindProvenanceLedger().Find(Native.BindingId);
+			TestNotNull(TEXT("successful native registration records provenance"), Provenance);
+			if (Provenance != nullptr)
+			{
+				TestTrue(TEXT("native provenance records borrowed return"), Provenance->Contains(TEXT("borrowed-return=true")));
+				TestTrue(TEXT("native provenance records virtual dispatch"), Provenance->Contains(TEXT("virtual-dispatch=true")));
+			}
+		}
+		else
+		{
+			AddInfo(TEXT("native registration skipped: live engine does not expose all audited EnhancedInput/Foundation prerequisites"));
+		}
+	}
+	else if (Probe.State == EAdapterProbeState::UnknownOwner)
+	{
+		FString Reason;
+		TestFalse(TEXT("unknown existing owner is never adopted"), RegisterAutoBindRequest(Native, 901, Reason));
+	}
+	TestTrue(TEXT("exact v2 native fingerprint is accepted by the public route"), ProbeAutoBindRequest(Native).State != EAdapterProbeState::Unsupported);
+	const FAdapterProbeResult K2Probe = ProbeAutoBindRequest(K2);
+	TestTrue(TEXT("exact v2 reflected-collision fingerprint is accepted by the public route"), K2Probe.State != EAdapterProbeState::Unsupported);
+	TestTrue(TEXT("K2 collision is represented as a non-executable reflected candidate"),
+		K2Probe.State == EAdapterProbeState::Missing
+		|| K2Probe.State == EAdapterProbeState::UnknownOwner
+		|| K2Probe.State == EAdapterProbeState::ExactExisting);
+	FAdapterBindingRequest WrongReturn = Native;
+	WrongReturn.Fingerprint = NativeFingerprint.Replace(TEXT("canonical-signature="), TEXT("canonical-signature=0:"));
+	TestEqual(TEXT("tampered canonical signature fails closed"), ProbeAutoBindRequest(WrongReturn).State, EAdapterProbeState::Unsupported);
+	for (const TPair<FString, FString>& Tamper : {
+		TPair<FString, FString>(TEXT("name-arbitration="), TEXT("name-arbitration=1:tampered")),
+		TPair<FString, FString>(TEXT("decision=2:overload-coexistence"), TEXT("decision=1:reflected-fallback")),
+		TPair<FString, FString>(TEXT("final-name=14:FindKeyMapping"), TEXT("final-name=11:OtherMethod")),
+		TPair<FString, FString>(TEXT("reason=35:name-collision-overload-coexistence"), TEXT("reason=15:tampered-reason"))})
+	{
+		FAdapterBindingRequest Tampered = Native;
+		Tampered.Fingerprint = Tampered.Fingerprint.Replace(*Tamper.Key, *Tamper.Value);
+		TestEqual(TEXT("individual v2 arbitration tamper fails closed"), ProbeAutoBindRequest(Tampered).State, EAdapterProbeState::Unsupported);
+	}
+	FAdapterBindingRequest OldV1 = Native;
+	OldV1.Fingerprint = TEXT("ASAB.EnhancedInputFingerprint.v1|route=6:native");
+	TestEqual(TEXT("old v1 fingerprint is rejected"), ProbeAutoBindRequest(OldV1).State, EAdapterProbeState::Unsupported);
+	FAdapterBindingRequest K2OldV1 = K2;
+	K2OldV1.Fingerprint = TEXT("ASAB.EnhancedInputFingerprint.v1|route=10:reflected");
+	TestEqual(TEXT("old v1 reflected-collision fingerprint is rejected"), ProbeAutoBindRequest(K2OldV1).State, EAdapterProbeState::Unsupported);
+	FAdapterBindingRequest WrongOwner = Native;
+	WrongOwner.ScriptQualifiedName = TEXT("OtherProfile::FindKeyMapping");
+	TestEqual(TEXT("wrong owner fails closed"), ProbeAutoBindRequest(WrongOwner).State, EAdapterProbeState::Unsupported);
+	FAdapterBindingRequest WrongModule = Native;
+	WrongModule.ScriptModule = TEXT("GameplayTags");
+	TestEqual(TEXT("wrong module fails closed"), ProbeAutoBindRequest(WrongModule).State, EAdapterProbeState::InvalidRequest);
+	AddInfo(TEXT("native FPlayerKeyMapping* is exposed as Foundation TRawPtr borrowed view; tests never retain or dereference it after mapping/profile mutation or destruction"));
+	return true;
+}
+
+#endif // WITH_DEV_AUTOMATION_TESTS

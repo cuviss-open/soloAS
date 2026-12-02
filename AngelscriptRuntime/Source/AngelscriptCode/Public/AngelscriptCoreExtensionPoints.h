@@ -334,3 +334,16 @@ namespace AngelscriptCoreExtensionPoints
 ANGELSCRIPTCODE_API UFunction* FindBlueprintEventByScriptName(UClass* Class, const FString& ScriptName);
 }
                                                                                                 
+
+                                                                                                         
+namespace AngelscriptCoreExtensionPoints
+{
+// Borrowed compiled candidates are valid only during the game-thread callback.
+// The callback must not execute script, mutate candidates, compile, run GC or
+// change registrations. False rejects the whole candidate before publication.
+using FScriptVirtualValidator = TFunction<bool(
+    TConstArrayView<TSharedRef<FAngelscriptModuleDesc>> Candidates, FString& Error)>;
+ANGELSCRIPTCODE_API FDelegateHandle RegisterScriptVirtualValidator(FName FeatureId, FScriptVirtualValidator Validator);
+ANGELSCRIPTCODE_API ERemoveResult UnregisterScriptVirtualValidator(FDelegateHandle Handle);
+}
+                                                                                                       

@@ -9,6 +9,7 @@
 #include "../../../AngelscriptModKit/Private/FeatureMods/ModKitRuntimeOps.h"
 #include "../../../AngelscriptModKit/Private/FeatureMods/ModKitModRegistry.h"
 #include "Editor.h"
+#include "Interfaces/IPluginManager.h"
 #include "../../../AngelscriptModKit/Private/DeveloperTools/ModKitCommandlets.h"
 #include "Misc/Guid.h"
 #include "Misc/MessageDialog.h"
@@ -137,7 +138,7 @@ void SFeatureModManagerWidget::Construct(const FArguments& Arguments)
 						SNew(SButton).Text(AsText(TEXT("Sign"))).IsEnabled_Lambda([this] { return !SelectedFeatureModId.IsEmpty(); })
 						.OnClicked_Lambda([]()
 						{
-							FMessageDialog::Open(EAppMsgType::Ok, AsText(TEXT("Configure your publisher public key and Key ID, then Assemble to produce the package draft and .canonical bytes. Sign those exact bytes with your external Ed25519 tool and put the Base64 signature in signature.value. Run ModKitPatchVerify -Kind=package before deploying the Mod directory and its manifest. Private keys stay outside the product. Test fixture keys must not be used for publishing.")));
+							FMessageDialog::Open(EAppMsgType::Ok, AsText(TEXT("Configure your publisher public key and Key ID, then Assemble to produce the package draft and .canonical bytes. Sign those exact bytes with your external Ed25519 tool and put the Base64 signature in signature.value. Run ModKitPatchVerify -Kind=package before deploying the Mod directory and its manifest. Private keys stay outside the product. Test fixture keys must not be used for publishing. See soloas.cuviss.com: Feature Mod, “The three kinds of modules and trust”, for the signing steps.")));
 							return FReply::Handled();
 						})
 						.ToolTipText(AsText(TEXT("Show the official package signing workflow.")))
@@ -408,7 +409,7 @@ FReply SFeatureModManagerWidget::CreateFeatureMod()
 				.InitiallySelectedItem(SelectedRoot)
 				.OnGenerateWidget_Lambda([](TSharedPtr<FString> Item)
 				{
-					return SNew(STextBlock).Text(Item.IsValid() ? AsText(*Item) : FText::GetEmpty());
+					return SNew(STextBlock).Text(Item.IsValid() ? AsText(*Item == TEXT("Plugins/FeatureMods") ? TEXT("Ship with project (Plugins/FeatureMods)") : *Item == TEXT("FeatureMods") ? TEXT("External (FeatureMods)") : *Item) : FText::GetEmpty());
 				})
 				.OnSelectionChanged_Lambda([&SelectedRoot](TSharedPtr<FString> Item, ESelectInfo::Type)
 				{
@@ -420,7 +421,7 @@ FReply SFeatureModManagerWidget::CreateFeatureMod()
 				[
 					SNew(STextBlock).Text_Lambda([&SelectedRoot]()
 					{
-						return SelectedRoot.IsValid() ? AsText(*SelectedRoot) : FText::GetEmpty();
+						return SelectedRoot.IsValid() ? AsText(*SelectedRoot == TEXT("Plugins/FeatureMods") ? TEXT("Ship with project (Plugins/FeatureMods)") : *SelectedRoot == TEXT("FeatureMods") ? TEXT("External (FeatureMods)") : *SelectedRoot) : FText::GetEmpty();
 					})
 				]
 			]
@@ -445,6 +446,7 @@ FReply SFeatureModManagerWidget::CreateFeatureMod()
 								ErrorText->SetText(AsText(Error));
 								return FReply::Handled();
 							}
+							IPluginManager::Get().RefreshPluginsList();
 							Widget->RefreshCatalog();
 							Widget->SelectFeatureMod(IdInput->GetText().ToString());
 							if (DialogWindow.IsValid())

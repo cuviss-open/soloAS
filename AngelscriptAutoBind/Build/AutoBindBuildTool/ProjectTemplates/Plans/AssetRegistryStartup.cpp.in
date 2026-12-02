@@ -1,0 +1,10 @@
+#include "AngelscriptAutoBindGenerated.h"
+
+namespace AngelscriptAutoBind {
+void SubmitAssetRegistryProjectPlan()
+{
+    const auto& Registry = FAutoBindRegistry::Get();
+    if (Registry.IsEnabled() && Registry.GetModuleMode(FName(TEXT("AssetRegistry"))) == EAutoBindModuleMode::Direct)
+        checkf(FAutoBindPlanRegistry::Get().SubmitPlanEntries(GetGeneratedAssetRegistryPlanEntries(Registry.GetGeneratedCommentTag())), TEXT("Project plan submission rejected"));
+}
+}

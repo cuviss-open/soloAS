@@ -1,0 +1,25 @@
+{
+  "version": "3.4.6",
+  "sourceUrl": "https://github.com/libffi/libffi/releases/download/v3.4.6/libffi-3.4.6.tar.gz",
+  "archiveSha256": "b0dea9df23c863a7a50e825440f3ebffabd65df1497108e5d437747843895a4e",
+  "license": "MIT",
+  "upstreamFiles": {
+    "LICENSE": "67894089811f93fca47a76f85e017da6f8582d4ba0905963c6e0f1ad6df7a195",
+    "include/ffi.h.in": "ffb87630163c48c995404306eb676a90fb482acbdce02b989215bc99ec273228",
+    "include/ffi_common.h": "f8c65573c44b095b85dfe6cd60f628596a930b3384b67e218d8cf499e2421840",
+    "include/ffi_cfi.h": "165495aafcdb15ad48340b8b9906514032c284db3db372c31e3f4d6b35888dc5",
+    "include/tramp.h": "ef20dace99925672167a5f3b3898299d462ace170f0b90ca47fd36b30cfc7fbf",
+    "src/prep_cif.c": "6a902ea43fa441c480e7a352d78b2ed929e6c6d00e6c936a87cbc1cca838108c",
+    "src/types.c": "4ac9032fce88023c9f1c4dffe4017e260dc4f75eab778df59ad7d233c735fe4f",
+    "src/x86/ffiw64.c": "2c31bfeaf808f694433edb0c6c1a45901c1cc48bac784aeb6f4fbd6ca05f33ca",
+    "src/x86/win64_intel.S": "90866da412a9b58fc60e7ee2f0bfcbc167156a78c605217c0edbbdad7532ac76",
+    "src/x86/asmnames.h": "b1a0c704a97aa9bb3a998f7d55cae8bf8181e355249da19a53269a10d03edb8e",
+    "src/x86/ffitarget.h": "45e4fd2585aaed711e4fa3d1377b70c8e54dcdc56bdf402fa23a8816d19cc58a"
+  },
+  "configuration": "Win64 MSVC /MD /O2 static library; call and CIF sources; no closure allocator or executable memory allocation",
+  "librarySha256": "1bee354a9642e9ff9fc6cf3a346fc085d42f589f00aaf84fb1dcc5ea67ce2b10",
+  "configuredFiles": {
+    "include/win64/fficonfig.h": "beec03bb41b91fb1da74e41d5ede3e6948a9b1e8ff916f96e42948e35142fcf4",
+    "include/win64/ffi.h": "9f8545a844ef1be7c822c43604e1eb6c36389e609d412cd12dcc85c5035540e5"
+  }
+}

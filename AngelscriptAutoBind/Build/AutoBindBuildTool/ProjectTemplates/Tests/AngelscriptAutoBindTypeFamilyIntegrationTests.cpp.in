@@ -1,0 +1,665 @@
+#include "CoreMinimal.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+// Copyright Cuviss Studio. All Rights Reserved.
+#include "AngelscriptAutoBindTypeFamilyIntegration.h"
+
+#include "Misc/AutomationTest.h"
+#include "GameplayTagContainer.h"
+#include "UObject/Class.h"
+
+namespace
+{
+	using namespace AngelscriptAutoBind;
+
+	FAutoBindTypeOwnerEntry Owner(const TCHAR* Canonical, const TCHAR* Module, const TCHAR* Usr = TEXT(""), bool bDefinition = true, bool bDefinitionKnown = true)
+	{
+		FAutoBindTypeOwnerEntry Entry;
+		Entry.CanonicalName = Canonical;
+		Entry.OwnerModule = FName(Module);
+		Entry.Usr = Usr;
+		Entry.bDefinitionKnown = bDefinitionKnown;
+		Entry.bDefinition = bDefinition;
+		return Entry;
+	}
+
+	FAutoBindTypeFamilyNode Node(const FAutoBindTypeToken& Token, EAutoBindFamilySource Source)
+	{
+		FAutoBindTypeFamilyNode Result;
+		Result.Token = Token;
+		Result.Sources = Source;
+		Result.bReflectionFacet = HasAutoBindFamilySource(Source, EAutoBindFamilySource::Reflection);
+		Result.bHeaderFacet = HasAutoBindFamilySource(Source, EAutoBindFamilySource::Header);
+		Result.bHeaderVirtualScanComplete = Result.bHeaderFacet;
+		Result.bHeaderSlicingRiskKnown = Result.bHeaderFacet;
+		return Result;
+	}
+
+	FAutoBindTypeFamilyEdge Edge(const FAutoBindTypeToken& Derived, const FAutoBindTypeToken& Base, EAutoBindFamilySource Source, EAutoBindFamilyAccess Access = EAutoBindFamilyAccess::Public)
+	{
+		FAutoBindTypeFamilyEdge Result;
+		Result.Derived = Derived;
+		Result.Base = Base;
+		Result.Source = Source;
+		Result.DerivedOwnerModule = FName(TEXT("TestModule"));
+		Result.Access = Access;
+		Result.bAccessKnown = true;
+		Result.bVirtualKnown = true;
+		Result.bResolved = true;
+		Result.bResolvedKnown = true;
+		Result.bTemplateDependentKnown = true;
+		Result.bMultipleInheritanceKnown = true;
+		Result.bAmbiguousKnown = true;
+		Result.bSlicingRiskKnown = true;
+		return Result;
+	}
+
+	FHeaderFrontendResult HeaderResult(const TCHAR* DerivedName, const TCHAR* BaseName, bool bComplete = true, bool bBaseVirtual = false, bool bBaseSlicingRisk = false)
+	{
+		FHeaderFrontendResult Result;
+		Result.bSuccess = true;
+		FHeaderTypeFacetIR DerivedFacet;
+		DerivedFacet.DeclaringModule = TEXT("TestModule");
+		DerivedFacet.OwnerModule = TEXT("TestModule");
+		DerivedFacet.CanonicalName = DerivedName;
+		DerivedFacet.bDefinition = true;
+		DerivedFacet.bDefinitionKnown = true;
+		DerivedFacet.bVirtualScanComplete = bComplete;
+		DerivedFacet.bVirtualScanCompleteKnown = bComplete;
+		DerivedFacet.bDirectVirtualMethodsKnown = bComplete;
+		DerivedFacet.bSlicingRiskKnown = bComplete;
+		Result.TypeFacets.Add(DerivedFacet);
+		FAutoBindTypeOwnerEntry BaseOwner = Owner(BaseName, TEXT("BaseModule"));
+		FHeaderTypeFacetIR BaseFacet;
+		BaseFacet.DeclaringModule = BaseOwner.OwnerModule.ToString();
+		BaseFacet.OwnerModule = BaseFacet.DeclaringModule;
+		BaseFacet.CanonicalName = BaseName;
+		BaseFacet.bDefinition = true;
+		BaseFacet.bDefinitionKnown = true;
+		BaseFacet.bVirtualScanComplete = bComplete;
+		BaseFacet.bVirtualScanCompleteKnown = bComplete;
+		BaseFacet.bDirectVirtualMethods = bBaseVirtual;
+		BaseFacet.bDirectVirtualMethodsKnown = bComplete;
+		BaseFacet.bSlicingRisk = bBaseSlicingRisk;
+		BaseFacet.bSlicingRiskKnown = bComplete;
+		Result.TypeFacets.Add(BaseFacet);
+		FHeaderInheritanceEdgeIR Inheritance;
+		Inheritance.DeclaringModule = TEXT("TestModule");
+		Inheritance.DerivedOwnerModule = TEXT("TestModule");
+		Inheritance.DerivedCanonicalName = DerivedName;
+		Inheritance.BaseCanonicalName = BaseName;
+		Inheritance.bBaseOwnerKnown = true;
+		Inheritance.BaseOwnerModule = TEXT("BaseModule");
+		Inheritance.Access = EHeaderAccess::Public;
+		Inheritance.bVirtualKnown = true;
+		Inheritance.bTemplateDependentKnown = true;
+		Inheritance.bResolved = true;
+		Inheritance.bResolvedKnown = true;
+		Result.InheritanceEdges.Add(Inheritance);
+		return Result;
+	}
+
+	FHeaderFrontendResult ThreeLevelHeaderResult()
+	{
+		FHeaderFrontendResult Result;
+		Result.bSuccess = true;
+		const auto AddFacet = [&Result](const TCHAR* Name, bool bDirectVirtual, bool bSlicingRisk)
+		{
+			FHeaderTypeFacetIR Facet;
+			Facet.CanonicalName = Name;
+			Facet.OwnerModule = FCString::Strcmp(Name, TEXT("FGrandBase")) == 0 ? TEXT("BaseModule") : TEXT("TestModule");
+			Facet.DeclaringModule = Facet.OwnerModule;
+			Facet.bDefinition = true;
+			Facet.bDefinitionKnown = true;
+			Facet.bVirtualScanComplete = true;
+			Facet.bVirtualScanCompleteKnown = true;
+			Facet.bDirectVirtualMethods = bDirectVirtual;
+			Facet.bDirectVirtualMethodsKnown = true;
+			Facet.bSlicingRisk = bSlicingRisk;
+			Facet.bSlicingRiskKnown = true;
+			Result.TypeFacets.Add(Facet);
+		};
+		AddFacet(TEXT("FGrandBase"), true, true);
+		AddFacet(TEXT("FBase"), false, false);
+		AddFacet(TEXT("FDerived"), false, false);
+		const auto AddEdge = [&Result](const TCHAR* DerivedName, const TCHAR* BaseName, const TCHAR* DerivedModule, const TCHAR* BaseModule)
+		{
+			FHeaderInheritanceEdgeIR Edge;
+			Edge.DeclaringModule = Edge.DerivedOwnerModule = DerivedModule;
+			Edge.DerivedCanonicalName = DerivedName;
+			Edge.BaseCanonicalName = BaseName;
+			Edge.BaseOwnerModule = BaseModule;
+			Edge.bBaseOwnerKnown = true;
+			Edge.Access = EHeaderAccess::Public;
+			Edge.bVirtualKnown = true;
+			Edge.bTemplateDependentKnown = true;
+			Edge.bResolved = true;
+			Edge.bResolvedKnown = true;
+			Result.InheritanceEdges.Add(Edge);
+		};
+		AddEdge(TEXT("FBase"), TEXT("FGrandBase"), TEXT("TestModule"), TEXT("BaseModule"));
+		AddEdge(TEXT("FDerived"), TEXT("FBase"), TEXT("TestModule"), TEXT("TestModule"));
+		return Result;
+	}
+
+	void AddCompleteFacet(FHeaderFrontendResult& Result, const TCHAR* Name, const TCHAR* Module)
+	{
+		FHeaderTypeFacetIR Facet;
+		Facet.OwnerModule = Module;
+		Facet.DeclaringModule = Module;
+		Facet.CanonicalName = Name;
+		Facet.bDefinition = true;
+		Facet.bDefinitionKnown = true;
+		Facet.bVirtualScanComplete = true;
+		Facet.bVirtualScanCompleteKnown = true;
+		Facet.bDirectVirtualMethodsKnown = true;
+		Facet.bSlicingRiskKnown = true;
+		Result.TypeFacets.Add(Facet);
+	}
+
+	void AddCompleteEdge(FHeaderFrontendResult& Result, const TCHAR* Derived, const TCHAR* DerivedModule, const TCHAR* Base, const TCHAR* BaseModule)
+	{
+		FHeaderInheritanceEdgeIR Edge;
+		Edge.DeclaringModule = DerivedModule;
+		Edge.DerivedOwnerModule = DerivedModule;
+		Edge.BaseOwnerModule = BaseModule;
+		Edge.bBaseOwnerKnown = true;
+		Edge.DerivedCanonicalName = Derived;
+		Edge.BaseCanonicalName = Base;
+		Edge.Access = EHeaderAccess::Public;
+		Edge.bVirtualKnown = true;
+		Edge.bTemplateDependentKnown = true;
+		Edge.bResolved = true;
+		Edge.bResolvedKnown = true;
+		Result.InheritanceEdges.Add(Edge);
+	}
+
+	FHeaderFrontendResult MultipleAndDiamondHeaderResult()
+	{
+		FHeaderFrontendResult Result;
+		Result.bSuccess = true;
+		AddCompleteFacet(Result, TEXT("FMulti"), TEXT("TestModule"));
+		AddCompleteFacet(Result, TEXT("FLeft"), TEXT("TestModule"));
+		AddCompleteFacet(Result, TEXT("FRight"), TEXT("TestModule"));
+		AddCompleteFacet(Result, TEXT("FRoot"), TEXT("BaseModule"));
+		AddCompleteFacet(Result, TEXT("FDiamond"), TEXT("TestModule"));
+		AddCompleteEdge(Result, TEXT("FMulti"), TEXT("TestModule"), TEXT("FLeft"), TEXT("TestModule"));
+		AddCompleteEdge(Result, TEXT("FMulti"), TEXT("TestModule"), TEXT("FRight"), TEXT("TestModule"));
+		AddCompleteEdge(Result, TEXT("FLeft"), TEXT("TestModule"), TEXT("FRoot"), TEXT("BaseModule"));
+		AddCompleteEdge(Result, TEXT("FRight"), TEXT("TestModule"), TEXT("FRoot"), TEXT("BaseModule"));
+		AddCompleteEdge(Result, TEXT("FDiamond"), TEXT("TestModule"), TEXT("FLeft"), TEXT("TestModule"));
+		AddCompleteEdge(Result, TEXT("FDiamond"), TEXT("TestModule"), TEXT("FRight"), TEXT("TestModule"));
+		return Result;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FAngelscriptAutoBindTypeFamilyOwnerRegistryTest,
+	"AngelscriptAutoBind.Generator.TypeFamilyOwnerRegistry",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FAngelscriptAutoBindTypeFamilyOwnerRegistryTest::RunTest(const FString& Parameters)
+{
+	FAutoBindTypeOwnerRegistry Registry;
+	TArray<FString> Diagnostics;
+	TestTrue(TEXT("owner registration succeeds"), Registry.Register(Owner(TEXT("FBase"), TEXT("BaseModule"), TEXT("usr-base")), &Diagnostics));
+	FAutoBindTypeOwnerEntry Resolved;
+	EAutoBindOwnerResolution Resolution;
+	TestTrue(TEXT("USR resolves before canonical fallback"), Registry.Resolve(TEXT("FWrong"), TEXT("usr-base"), Resolved, Resolution, &Diagnostics));
+	TestEqual(TEXT("USR owner is retained"), Resolved.OwnerModule, FName(TEXT("BaseModule")));
+	TestFalse(TEXT("unknown owner is rejected"), Registry.Resolve(TEXT("FUnknown"), TEXT(""), Resolved, Resolution, &Diagnostics));
+	TestEqual(TEXT("unknown owner reason is stable"), Resolution, EAutoBindOwnerResolution::UnknownType);
+	TestFalse(TEXT("wrong non-empty USR never falls back to canonical"), Registry.Resolve(TEXT("FBase"), TEXT("usr-wrong"), Resolved, Resolution, &Diagnostics));
+	TestEqual(TEXT("wrong USR remains unknown rather than selecting same spelling"), Resolution, EAutoBindOwnerResolution::UnknownType);
+	FAutoBindTypeOwnerRegistry EnrichmentRegistry;
+	TestTrue(TEXT("unknown definition entry is accepted"), EnrichmentRegistry.Register(Owner(TEXT("FEnriched"), TEXT("Module"), TEXT(""), true, false), &Diagnostics));
+	TestTrue(TEXT("known definition enriches unknown entry"), EnrichmentRegistry.Register(Owner(TEXT("FEnriched"), TEXT("Module"), TEXT("usr-enriched"), true), &Diagnostics));
+	TestTrue(TEXT("enriched owner resolves by USR"), EnrichmentRegistry.Resolve(TEXT("FEnriched"), TEXT("usr-enriched"), Resolved, Resolution, &Diagnostics));
+	FAutoBindTypeOwnerRegistry SameNameRegistry;
+	TestTrue(TEXT("same canonical with first USR is accepted"), SameNameRegistry.Register(Owner(TEXT("FSame"), TEXT("FirstModule"), TEXT("usr-first")), &Diagnostics));
+	TestTrue(TEXT("same canonical with different module and USR is accepted"), SameNameRegistry.Register(Owner(TEXT("FSame"), TEXT("SecondModule"), TEXT("usr-second")), &Diagnostics));
+	TestFalse(TEXT("ambiguous canonical fallback is rejected"), SameNameRegistry.Resolve(TEXT("FSame"), TEXT(""), Resolved, Resolution, &Diagnostics));
+	TestTrue(TEXT("distinct USR still resolves exactly"), SameNameRegistry.Resolve(TEXT("FSame"), TEXT("usr-second"), Resolved, Resolution, &Diagnostics));
+	TestEqual(TEXT("distinct USR selects its module"), Resolved.OwnerModule, FName(TEXT("SecondModule")));
+	FAutoBindTypeOwnerRegistry ConflictRegistry;
+	TestTrue(TEXT("first canonical owner is accepted"), ConflictRegistry.Register(Owner(TEXT("FConflict"), TEXT("FirstModule")), &Diagnostics));
+	TestFalse(TEXT("conflicting canonical owner is rejected"), ConflictRegistry.Register(Owner(TEXT("FConflict"), TEXT("SecondModule")), &Diagnostics));
+	TestFalse(TEXT("conflicting canonical owner cannot resolve"), ConflictRegistry.Resolve(TEXT("FConflict"), TEXT(""), Resolved, Resolution, &Diagnostics));
+	TestEqual(TEXT("conflicting owner reason is stable"), Resolution, EAutoBindOwnerResolution::Conflict);
+	TestFalse(TEXT("forward owner is rejected"), Registry.Register(Owner(TEXT("FForward"), TEXT("BaseModule"), TEXT("usr-forward"), false), &Diagnostics)
+		&& Registry.Resolve(TEXT("FForward"), TEXT("usr-forward"), Resolved, Resolution, &Diagnostics));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FAngelscriptAutoBindTypeFamilyConsumerMatrixTest,
+	"AngelscriptAutoBind.Generator.TypeFamilyConsumerMatrix",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FAngelscriptAutoBindTypeFamilyConsumerMatrixTest::RunTest(const FString& Parameters)
+{
+	const FAutoBindTypeToken Base = MakeAutoBindTypeToken(EAutoBindStructKind::Value, FName(TEXT("TestModule")), TEXT("FBase"));
+	const FAutoBindTypeToken Derived = MakeAutoBindTypeToken(EAutoBindStructKind::Value, FName(TEXT("TestModule")), TEXT("FDerived"));
+	FAutoBindTypeFamilyGraphBuilder Builder;
+	Builder.AddNode(Node(Base, EAutoBindFamilySource::Header));
+	Builder.AddNode(Node(Derived, EAutoBindFamilySource::Header));
+	Builder.AddEdge(Edge(Derived, Base, EAutoBindFamilySource::Header));
+	FAutoBindTypeFamilyGraph Graph;
+	TArray<FString> Diagnostics;
+	TestTrue(TEXT("header-only graph freezes"), Builder.Freeze(Graph, &Diagnostics));
+	TestTrue(TEXT("header-only graph is valid"), Graph.IsValid());
+	const FAutoBindConversionPlan Plan = FAutoBindTypeFamilyIntegration::MakeConversionPlan(Graph);
+	TestEqual(TEXT("legal direct edge emits one conversion item"), Plan.Items.Num(), 1);
+	TestEqual(TEXT("derived shard is the derived module"), Plan.Items[0].DerivedShardOwner, FName(TEXT("TestModule")));
+
+	TArray<FAutoBindRelationRule> Allow;
+	FAutoBindRelationRule AllowSubtree;
+	AllowSubtree.Type = Base;
+	AllowSubtree.Kind = EAutoBindRelationRuleKind::Subtree;
+	AllowSubtree.bAllow = true;
+	Allow.Add(AllowSubtree);
+	TestTrue(TEXT("subtree allow is evaluated by topology"), FAutoBindTypeFamilyIntegration::EvaluateRules(Graph, Allow, Derived));
+	FAutoBindRelationRule ExactAllow;
+	ExactAllow.Type = Derived;
+	ExactAllow.Kind = EAutoBindRelationRuleKind::Exact;
+	ExactAllow.bAllow = true;
+	TArray<FAutoBindRelationRule> ExactRules;
+	ExactRules.Add(ExactAllow);
+	TestTrue(TEXT("exact rule matches the candidate type"), FAutoBindTypeFamilyIntegration::EvaluateRules(Graph, ExactRules, Derived));
+	FAutoBindRelationRule Deny = AllowSubtree;
+	Deny.bAllow = false;
+	Allow.Insert(Deny, 0);
+	TestFalse(TEXT("deny wins regardless of rule order"), FAutoBindTypeFamilyIntegration::EvaluateRules(Graph, Allow, Derived));
+	Allow.RemoveAt(0);
+	Allow.Add(Deny);
+	TestFalse(TEXT("deny wins when written after allow"), FAutoBindTypeFamilyIntegration::EvaluateRules(Graph, Allow, Derived));
+	TArray<FAutoBindRelationRule> EmptyRules;
+	TestFalse(TEXT("default is deny"), FAutoBindTypeFamilyIntegration::EvaluateRules(Graph, EmptyRules, Derived));
+	const FAutoBindTypeToken Unknown = MakeAutoBindTypeToken(EAutoBindStructKind::Value, FName(TEXT("TestModule")), TEXT("FUnknown"));
+	const FAutoBindTypeToken Unrelated = MakeAutoBindTypeToken(EAutoBindStructKind::Value, FName(TEXT("TestModule")), TEXT("FUnrelated"));
+	FAutoBindRelationRule DenyBaseSubtree;
+	DenyBaseSubtree.Type = Base;
+	DenyBaseSubtree.Kind = EAutoBindRelationRuleKind::Subtree;
+	DenyBaseSubtree.bAllow = false;
+	TArray<FAutoBindRelationRule> DenyBaseRules;
+	DenyBaseRules.Add(DenyBaseSubtree);
+	TestFalse(TEXT("base subtree deny rejects every descendant"), FAutoBindTypeFamilyIntegration::EvaluateRules(Graph, DenyBaseRules, Derived));
+	FAutoBindRelationRule AllowBaseExact;
+	AllowBaseExact.Type = Base;
+	AllowBaseExact.Kind = EAutoBindRelationRuleKind::Exact;
+	AllowBaseExact.bAllow = true;
+	TArray<FAutoBindRelationRule> AllowBaseOnly;
+	AllowBaseOnly.Add(AllowBaseExact);
+	TestFalse(TEXT("base exact allow does not allow descendants"), FAutoBindTypeFamilyIntegration::EvaluateRules(Graph, AllowBaseOnly, Derived));
+	FAutoBindRelationRule AllowBaseSubtree = DenyBaseSubtree;
+	AllowBaseSubtree.bAllow = true;
+	FAutoBindRelationRule DenyDerivedExact;
+	DenyDerivedExact.Type = Derived;
+	DenyDerivedExact.Kind = EAutoBindRelationRuleKind::Exact;
+	DenyDerivedExact.bAllow = false;
+	TArray<FAutoBindRelationRule> AllowThenDeny;
+	AllowThenDeny.Add(AllowBaseSubtree);
+	AllowThenDeny.Add(DenyDerivedExact);
+	TArray<FAutoBindRelationRule> DenyThenAllow;
+	DenyThenAllow.Add(DenyDerivedExact);
+	DenyThenAllow.Add(AllowBaseSubtree);
+	TestFalse(TEXT("derived exact deny overrides base subtree allow"), FAutoBindTypeFamilyIntegration::EvaluateRules(Graph, AllowThenDeny, Derived));
+	TestFalse(TEXT("derived exact deny overrides base subtree allow in reverse order"), FAutoBindTypeFamilyIntegration::EvaluateRules(Graph, DenyThenAllow, Derived));
+	TArray<FString> RuleDiagnostics;
+	TestFalse(TEXT("unknown candidate is denied"), FAutoBindTypeFamilyIntegration::EvaluateRules(
+		Graph, AllowThenDeny, Unknown, true, &RuleDiagnostics));
+	TestTrue(TEXT("unknown candidate is reported by its stable type identity"),
+		RuleDiagnostics.Contains(FString::Printf(TEXT("unknown-target:%s"), *Unknown.Value)));
+	RuleDiagnostics.Reset();
+	TestFalse(TEXT("module-off invalidates otherwise matching class rules"), FAutoBindTypeFamilyIntegration::EvaluateRules(
+		Graph, AllowThenDeny, Derived, false, &RuleDiagnostics));
+	TestTrue(TEXT("module-off reports the invalidated target"),
+		RuleDiagnostics.Contains(FString::Printf(TEXT("target-module-disabled:%s"), *Derived.Value)));
+	FAutoBindRelationRule UnknownRule = AllowBaseSubtree;
+	UnknownRule.Type = Unknown;
+	TArray<FAutoBindRelationRule> UnknownRules;
+	UnknownRules.Add(UnknownRule);
+	RuleDiagnostics.Reset();
+	TestFalse(TEXT("unknown rule type is denied"), FAutoBindTypeFamilyIntegration::EvaluateRules(
+		Graph, UnknownRules, Derived, true, &RuleDiagnostics));
+	TestTrue(TEXT("unknown rule target is reported"), RuleDiagnostics.Contains(
+		FString::Printf(TEXT("unknown-rule-target:%s"), *UnknownRule.Type.Value)));
+	FAutoBindRelationRule UnrelatedRule = AllowBaseSubtree;
+	UnrelatedRule.Type = Unrelated;
+	TArray<FAutoBindRelationRule> UnrelatedRules;
+	UnrelatedRules.Add(UnrelatedRule);
+	TestFalse(TEXT("unrelated rule type is denied"), FAutoBindTypeFamilyIntegration::EvaluateRules(Graph, UnrelatedRules, Derived));
+
+	const FAutoBindRelationClassification Classification = FAutoBindTypeFamilyIntegration::Classify(Graph, Derived, Base);
+	TestTrue(TEXT("classifier reports direct edge"), Classification.bHasDirectEdge);
+	TestEqual(TEXT("classifier reports public access"), Classification.Access, EAutoBindFamilyAccess::Public);
+	TestTrue(TEXT("classifier exposes topology separately"), Classification.TopologyDecision.bTopology);
+	TestTrue(TEXT("classifier exposes conversion separately"), Classification.ConversionDecision.bAllowed);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FAngelscriptAutoBindTypeFamilyScopeTest,
+	"AngelscriptAutoBind.Generator.TypeFamilyExplicitScope",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FAngelscriptAutoBindTypeFamilyScopeTest::RunTest(const FString& Parameters)
+{
+	FAutoBindTypeOwnerRegistry Registry;
+	TArray<UStruct*> NoReflectionTypes;
+	TArray<FHeaderFrontendResult> NoHeaderResults;
+	const FAutoBindTypeFamilyBuildReport Report = FAutoBindTypeFamilyIntegration::Build(NoReflectionTypes, NoHeaderResults, Registry);
+	TestTrue(TEXT("empty explicit input is accepted"), Report.bSuccess);
+	TestEqual(TEXT("empty explicit input does not globally scan objects"), Report.Graph.GetNodes().Num(), 0);
+	TestEqual(TEXT("empty explicit input does not globally scan edges"), Report.Graph.GetEdges().Num(), 0);
+	TArray<UStruct*> ObjectInput;
+	ObjectInput.Add(UObject::StaticClass());
+	const FAutoBindTypeFamilyBuildReport ObjectReport = FAutoBindTypeFamilyIntegration::Build(ObjectInput, NoHeaderResults, Registry);
+	TestTrue(TEXT("UClass input is isolated without invalidating the graph"), ObjectReport.bSuccess);
+	TestTrue(TEXT("UClass rejection reason is stable"), ObjectReport.Diagnostics.Contains(TEXT("object-type-out-of-scope")));
+	TestTrue(TEXT("UClass rejection is structured"), ObjectReport.RejectedRelations.Num() >= 1);
+	TArray<UStruct*> ExplicitGameplayTags;
+	ExplicitGameplayTags.Add(FGameplayTag::StaticStruct());
+	FAutoBindTypeOwnerRegistry GameplayTagsRegistry;
+	const FAutoBindTypeFamilyBuildReport GameplayTagsReport = FAutoBindTypeFamilyIntegration::Build(ExplicitGameplayTags, NoHeaderResults, GameplayTagsRegistry);
+	TestTrue(TEXT("real UScriptStruct input builds"), GameplayTagsReport.bSuccess);
+	TestTrue(TEXT("real UScriptStruct is retained without a Header facet"), GameplayTagsReport.Graph.GetNodes().Num() >= 1);
+	TestEqual(TEXT("reflection without Header proof emits no conversion"), FAutoBindTypeFamilyIntegration::MakeConversionPlan(GameplayTagsReport.Graph).Items.Num(), 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FAngelscriptAutoBindTypeFamilyHeaderBuildTest,
+	"AngelscriptAutoBind.Generator.TypeFamilyHeaderBuild",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FAngelscriptAutoBindTypeFamilyHeaderBuildTest::RunTest(const FString& Parameters)
+{
+	FAutoBindTypeOwnerRegistry Registry;
+	Registry.Register(Owner(TEXT("FDerived"), TEXT("TestModule")));
+	Registry.Register(Owner(TEXT("FBase"), TEXT("BaseModule")));
+	TArray<UStruct*> EmptyReflection;
+	TArray<FHeaderFrontendResult> Results;
+	Results.Add(HeaderResult(TEXT("FDerived"), TEXT("FBase")));
+	const FAutoBindTypeFamilyBuildReport Report = FAutoBindTypeFamilyIntegration::Build(EmptyReflection, Results, Registry);
+	TestTrue(TEXT("header-only integration build succeeds"), Report.bSuccess);
+	TestEqual(TEXT("header-only integration has one direct edge"), Report.Graph.GetEdges().Num(), 1);
+	TestEqual(TEXT("cross-module conversion is emitted in derived shard"), FAutoBindTypeFamilyIntegration::MakeConversionPlan(Report.Graph).Items[0].DerivedShardOwner, FName(TEXT("TestModule")));
+
+	FAutoBindTypeOwnerRegistry UnknownRegistry;
+	UnknownRegistry.Register(Owner(TEXT("FDerived"), TEXT("TestModule")));
+	const FAutoBindTypeFamilyBuildReport Unknown = FAutoBindTypeFamilyIntegration::Build(EmptyReflection, Results, UnknownRegistry);
+	TestTrue(TEXT("unknown base owner does not invalidate unrelated graph metadata"), Unknown.bSuccess);
+	TestTrue(TEXT("unknown base owner has stable diagnostic"), Unknown.Diagnostics.Contains(TEXT("unknown-type")));
+	TestTrue(TEXT("unknown base owner is structured"), Unknown.RejectedRelations.Num() >= 1
+		&& Unknown.RejectedRelations[0].Reason == EAutoBindFamilyReason::UnknownType);
+	FHeaderFrontendResult ProvenanceMismatch = HeaderResult(TEXT("FDerived"), TEXT("FBase"));
+	ProvenanceMismatch.InheritanceEdges[0].BaseOwnerModule = TEXT("WrongModule");
+	TArray<FHeaderFrontendResult> ProvenanceResults;
+	ProvenanceResults.Add(ProvenanceMismatch);
+	const FAutoBindTypeFamilyBuildReport ProvenanceReport = FAutoBindTypeFamilyIntegration::Build(EmptyReflection, ProvenanceResults, Registry);
+	TestTrue(TEXT("header owner provenance mismatch is fatal"), !ProvenanceReport.bSuccess && ProvenanceReport.bFatal);
+	TestTrue(TEXT("header owner provenance mismatch is structured"), ProvenanceReport.RejectedRelations.Num() >= 1
+		&& ProvenanceReport.RejectedRelations[0].Reason == EAutoBindFamilyReason::ConflictingSources);
+	FHeaderFrontendResult FacetProvenanceMismatch = HeaderResult(TEXT("FDerived"), TEXT("FBase"));
+	FacetProvenanceMismatch.TypeFacets[0].Usr = TEXT("usr-derived");
+	FacetProvenanceMismatch.TypeFacets.SetNum(1);
+	FacetProvenanceMismatch.InheritanceEdges.Reset();
+	FAutoBindTypeOwnerRegistry FacetProvenanceRegistry;
+	FacetProvenanceRegistry.Register(Owner(TEXT("FDerived"), TEXT("WrongModule"), TEXT("usr-derived")));
+	TArray<FHeaderFrontendResult> FacetProvenanceResults;
+	FacetProvenanceResults.Add(FacetProvenanceMismatch);
+	const FAutoBindTypeFamilyBuildReport FacetProvenanceReport = FAutoBindTypeFamilyIntegration::Build(EmptyReflection, FacetProvenanceResults, FacetProvenanceRegistry);
+	TestTrue(TEXT("facet owner provenance mismatch is fatal"), !FacetProvenanceReport.bSuccess && FacetProvenanceReport.bFatal);
+	TestEqual(TEXT("facet owner provenance mismatch has exactly one structured rejection"), FacetProvenanceReport.RejectedRelations.Num(), 1);
+	TestTrue(TEXT("facet owner provenance rejection preserves identity and reason"), FacetProvenanceReport.RejectedRelations.Num() == 1
+		&& FacetProvenanceReport.RejectedRelations[0].DerivedCanonicalName == TEXT("FDerived")
+		&& FacetProvenanceReport.RejectedRelations[0].DerivedUsr == TEXT("usr-derived")
+		&& FacetProvenanceReport.RejectedRelations[0].Reason == EAutoBindFamilyReason::ConflictingSources
+		&& FacetProvenanceReport.RejectedRelations[0].ReasonDetail == TEXT("owner-conflict"));
+	FHeaderFrontendResult MalformedFacet;
+	MalformedFacet.bSuccess = true;
+	MalformedFacet.TypeFacets.Add(FHeaderTypeFacetIR());
+	TArray<FHeaderFrontendResult> MalformedResults;
+	MalformedResults.Add(MalformedFacet);
+	const FAutoBindTypeFamilyBuildReport MalformedReport = FAutoBindTypeFamilyIntegration::Build(EmptyReflection, MalformedResults, Registry);
+	TestTrue(TEXT("malformed facet identity is fatal and structured"), !MalformedReport.bSuccess && MalformedReport.bFatal
+		&& MalformedReport.RejectedRelations.Num() >= 1
+		&& MalformedReport.RejectedRelations[0].Reason == EAutoBindFamilyReason::ConflictingSources);
+
+	FAutoBindTypeOwnerRegistry IncompleteRegistry;
+	IncompleteRegistry.Register(Owner(TEXT("FDerived"), TEXT("TestModule")));
+	IncompleteRegistry.Register(Owner(TEXT("FBase"), TEXT("BaseModule")));
+	TArray<FHeaderFrontendResult> IncompleteResults;
+	IncompleteResults.Add(HeaderResult(TEXT("FDerived"), TEXT("FBase"), false));
+	const FAutoBindTypeFamilyBuildReport Incomplete = FAutoBindTypeFamilyIntegration::Build(EmptyReflection, IncompleteResults, IncompleteRegistry);
+	TestTrue(TEXT("incomplete header facts retain a valid graph"), Incomplete.bSuccess);
+	TestEqual(TEXT("incomplete facet emits no executable conversion"), FAutoBindTypeFamilyIntegration::MakeConversionPlan(Incomplete.Graph).Items.Num(), 0);
+	TestTrue(TEXT("incomplete direct edge is reported by conversion plan"), FAutoBindTypeFamilyIntegration::MakeConversionPlan(Incomplete.Graph).RejectedRelations.Num() >= 1);
+
+	FAutoBindTypeOwnerRegistry AncestorRegistry;
+	AncestorRegistry.Register(Owner(TEXT("FDerived"), TEXT("TestModule")));
+	AncestorRegistry.Register(Owner(TEXT("FBase"), TEXT("BaseModule")));
+	TArray<FHeaderFrontendResult> AncestorResults;
+	AncestorResults.Add(HeaderResult(TEXT("FDerived"), TEXT("FBase"), true, true, true));
+	const FAutoBindTypeFamilyBuildReport Ancestor = FAutoBindTypeFamilyIntegration::Build(EmptyReflection, AncestorResults, AncestorRegistry);
+	TestTrue(TEXT("ancestor facet aggregation builds"), Ancestor.bSuccess);
+	const FAutoBindTypeFamilyNode* DerivedNode = Ancestor.Graph.FindNode(MakeAutoBindTypeToken(EAutoBindStructKind::Value, FName(TEXT("TestModule")), TEXT("FDerived")));
+	TestTrue(TEXT("ancestor virtual and slicing facts propagate to derived node"), DerivedNode != nullptr && DerivedNode->bHeaderVirtual && DerivedNode->bSlicingRisk);
+	TestEqual(TEXT("ancestor slicing risk rejects conversion"), FAutoBindTypeFamilyIntegration::MakeConversionPlan(Ancestor.Graph).Items.Num(), 0);
+
+	FAutoBindTypeOwnerRegistry ThreeLevelRegistry;
+	ThreeLevelRegistry.Register(Owner(TEXT("FGrandBase"), TEXT("BaseModule")));
+	ThreeLevelRegistry.Register(Owner(TEXT("FBase"), TEXT("TestModule")));
+	ThreeLevelRegistry.Register(Owner(TEXT("FDerived"), TEXT("TestModule")));
+	TArray<FHeaderFrontendResult> ThreeLevelResults;
+	ThreeLevelResults.Add(ThreeLevelHeaderResult());
+	const FAutoBindTypeFamilyBuildReport ThreeLevel = FAutoBindTypeFamilyIntegration::Build(EmptyReflection, ThreeLevelResults, ThreeLevelRegistry);
+	TestTrue(TEXT("three-level virtual ancestor graph builds"), ThreeLevel.bSuccess);
+	const FAutoBindTypeToken ThreeLevelDerived = MakeAutoBindTypeToken(EAutoBindStructKind::Value, FName(TEXT("TestModule")), TEXT("FDerived"));
+	const FAutoBindTypeFamilyNode* ThreeLevelNode = ThreeLevel.Graph.FindNode(ThreeLevelDerived);
+	TestTrue(TEXT("grand-base virtual method propagates through non-virtual middle edge"), ThreeLevelNode != nullptr && ThreeLevelNode->bHeaderVirtual);
+	TestEqual(TEXT("grand-base virtual propagation rejects conversion"), FAutoBindTypeFamilyIntegration::MakeConversionPlan(ThreeLevel.Graph).Items.Num(), 0);
+
+	FAutoBindTypeOwnerRegistry EnrichmentRegistry;
+	EnrichmentRegistry.Register(Owner(TEXT("FDerived"), TEXT("TestModule")));
+	EnrichmentRegistry.Register(Owner(TEXT("FBase"), TEXT("BaseModule")));
+	TArray<UStruct*> NoTypes;
+	FHeaderFrontendResult Forward = HeaderResult(TEXT("FDerived"), TEXT("FBase"));
+	Forward.TypeFacets[1].bDefinition = false;
+	Forward.TypeFacets[1].bVirtualScanComplete = false;
+	Forward.TypeFacets[1].bVirtualScanCompleteKnown = false;
+	Forward.TypeFacets[1].bDirectVirtualMethods = false;
+	Forward.TypeFacets[1].bDirectVirtualMethodsKnown = false;
+	Forward.TypeFacets[1].bSlicingRisk = false;
+	Forward.TypeFacets[1].bSlicingRiskKnown = false;
+	Forward.InheritanceEdges[0].Access = EHeaderAccess::Invalid;
+	Forward.InheritanceEdges[0].bVirtualKnown = false;
+		Forward.InheritanceEdges[0].bTemplateDependentKnown = false;
+		Forward.InheritanceEdges[0].bResolvedKnown = false;
+		Forward.InheritanceEdges[0].bResolved = false;
+	Forward.InheritanceEdges[0].BaseOwnerModule.Reset();
+	Forward.InheritanceEdges[0].bBaseOwnerKnown = false;
+	FHeaderFrontendResult Definition = HeaderResult(TEXT("FDerived"), TEXT("FBase"), true, true, true);
+	TArray<FHeaderFrontendResult> ForwardThenDefinition;
+	ForwardThenDefinition.Add(Forward);
+	ForwardThenDefinition.Add(Definition);
+	const FAutoBindTypeFamilyBuildReport EnrichedForwardFirst = FAutoBindTypeFamilyIntegration::Build(NoTypes, ForwardThenDefinition, EnrichmentRegistry);
+	TArray<FHeaderFrontendResult> DefinitionThenForward;
+	DefinitionThenForward.Add(Definition);
+	DefinitionThenForward.Add(Forward);
+	const FAutoBindTypeFamilyBuildReport EnrichedDefinitionFirst = FAutoBindTypeFamilyIntegration::Build(NoTypes, DefinitionThenForward, EnrichmentRegistry);
+	const FAutoBindTypeToken EnrichedBase = MakeAutoBindTypeToken(EAutoBindStructKind::Value, FName(TEXT("BaseModule")), TEXT("FBase"));
+	const FAutoBindTypeFamilyNode* EnrichedNodeA = EnrichedForwardFirst.Graph.FindNode(EnrichedBase);
+	const FAutoBindTypeFamilyNode* EnrichedNodeB = EnrichedDefinitionFirst.Graph.FindNode(EnrichedBase);
+	TestTrue(TEXT("forward declaration is enriched by definition in either order"), EnrichedForwardFirst.bSuccess && EnrichedDefinitionFirst.bSuccess
+		&& EnrichedNodeA != nullptr && EnrichedNodeB != nullptr && EnrichedNodeA->bHeaderVirtual && EnrichedNodeB->bHeaderVirtual);
+	TestEqual(TEXT("header result permutation keeps diagnostics stable"), EnrichedForwardFirst.Diagnostics, EnrichedDefinitionFirst.Diagnostics);
+	TestEqual(TEXT("header result permutation keeps rejection count stable"), EnrichedForwardFirst.RejectedRelations.Num(), EnrichedDefinitionFirst.RejectedRelations.Num());
+	TestTrue(TEXT("resolved unknownness is enriched by the definition edge"), EnrichedForwardFirst.bSuccess
+		&& EnrichedForwardFirst.Graph.GetEdges().Num() == 1 && EnrichedForwardFirst.Graph.GetEdges()[0].bResolvedKnown
+		&& EnrichedForwardFirst.Graph.GetEdges()[0].bResolved);
+
+	FAutoBindTypeOwnerRegistry UsrEnrichmentRegistry;
+	UsrEnrichmentRegistry.Register(Owner(TEXT("FDerived"), TEXT("TestModule")));
+	UsrEnrichmentRegistry.Register(Owner(TEXT("FBase"), TEXT("BaseModule"), TEXT("usr-base")));
+	FHeaderFrontendResult ForwardWithUsr = HeaderResult(TEXT("FDerived"), TEXT("FBase"));
+	ForwardWithUsr.TypeFacets[1].Usr = TEXT("usr-base");
+	ForwardWithUsr.TypeFacets[1].bDefinition = false;
+	ForwardWithUsr.TypeFacets[1].bVirtualScanComplete = false;
+	ForwardWithUsr.TypeFacets[1].bVirtualScanCompleteKnown = false;
+	ForwardWithUsr.TypeFacets[1].bDirectVirtualMethodsKnown = false;
+	ForwardWithUsr.TypeFacets[1].bSlicingRiskKnown = false;
+	FHeaderFrontendResult DefinitionWithoutUsr = HeaderResult(TEXT("FDerived"), TEXT("FBase"));
+	TArray<FHeaderFrontendResult> UsrForwardThenDefinition;
+	UsrForwardThenDefinition.Add(ForwardWithUsr);
+	UsrForwardThenDefinition.Add(DefinitionWithoutUsr);
+	const FAutoBindTypeFamilyBuildReport UsrForwardFirst = FAutoBindTypeFamilyIntegration::Build(NoTypes, UsrForwardThenDefinition, UsrEnrichmentRegistry);
+	TArray<FHeaderFrontendResult> UsrDefinitionThenForward;
+	UsrDefinitionThenForward.Add(DefinitionWithoutUsr);
+	UsrDefinitionThenForward.Add(ForwardWithUsr);
+	const FAutoBindTypeFamilyBuildReport UsrDefinitionFirst = FAutoBindTypeFamilyIntegration::Build(NoTypes, UsrDefinitionThenForward, UsrEnrichmentRegistry);
+	TestTrue(TEXT("forward USR survives definition replacement"), UsrForwardFirst.bSuccess
+		&& UsrForwardFirst.Graph.GetNodes().Num() == UsrDefinitionFirst.Graph.GetNodes().Num());
+	TestTrue(TEXT("definition-first merge receives the forward USR"), UsrDefinitionFirst.bSuccess
+		&& UsrDefinitionFirst.Graph.GetNodes().Num() == 2);
+	TestEqual(TEXT("USR enrichment keeps diagnostics order independent"), UsrForwardFirst.Diagnostics, UsrDefinitionFirst.Diagnostics);
+
+	FAutoBindTypeOwnerRegistry ConflictingUsrRegistry;
+	ConflictingUsrRegistry.Register(Owner(TEXT("FUsrConflict"), TEXT("TestModule"), TEXT("usr-first")));
+	ConflictingUsrRegistry.Register(Owner(TEXT("FUsrConflict"), TEXT("TestModule"), TEXT("usr-second")));
+	FHeaderFrontendResult UsrFirstFacet;
+	UsrFirstFacet.bSuccess = true;
+	FHeaderTypeFacetIR UsrFacet = FHeaderTypeFacetIR();
+	UsrFacet.OwnerModule = TEXT("TestModule");
+	UsrFacet.DeclaringModule = TEXT("TestModule");
+	UsrFacet.CanonicalName = TEXT("FUsrConflict");
+	UsrFacet.Usr = TEXT("usr-first");
+	UsrFacet.bDefinitionKnown = true;
+	UsrFacet.bDefinition = true;
+	UsrFirstFacet.TypeFacets.Add(UsrFacet);
+	FHeaderFrontendResult UsrSecondFacet = UsrFirstFacet;
+	UsrSecondFacet.TypeFacets[0].Usr = TEXT("usr-second");
+	TArray<FHeaderFrontendResult> ConflictingUsrFirst;
+	ConflictingUsrFirst.Add(UsrFirstFacet);
+	ConflictingUsrFirst.Add(UsrSecondFacet);
+	const FAutoBindTypeFamilyBuildReport ConflictingUsrAB = FAutoBindTypeFamilyIntegration::Build(NoTypes, ConflictingUsrFirst, ConflictingUsrRegistry);
+	TArray<FHeaderFrontendResult> ConflictingUsrSecond;
+	ConflictingUsrSecond.Add(UsrSecondFacet);
+	ConflictingUsrSecond.Add(UsrFirstFacet);
+	const FAutoBindTypeFamilyBuildReport ConflictingUsrBA = FAutoBindTypeFamilyIntegration::Build(NoTypes, ConflictingUsrSecond, ConflictingUsrRegistry);
+	TestTrue(TEXT("conflicting non-empty USRs remain fail-closed in either order"), !ConflictingUsrAB.bSuccess && ConflictingUsrAB.bFatal
+		&& !ConflictingUsrBA.bSuccess && ConflictingUsrBA.bFatal);
+
+	FAutoBindTypeOwnerRegistry IdentityRegistry;
+	IdentityRegistry.Register(Owner(TEXT("FIdentity"), TEXT("TestModule"), TEXT("usr-identity")));
+	FHeaderFrontendResult IdentityA;
+	IdentityA.bSuccess = true;
+	FHeaderTypeFacetIR IdentityFacet = FHeaderTypeFacetIR();
+	IdentityFacet.OwnerModule = TEXT("TestModule");
+	IdentityFacet.DeclaringModule = TEXT("TestModule");
+	IdentityFacet.TargetModule = TEXT("TargetA");
+	IdentityFacet.CanonicalName = TEXT("FIdentity");
+	IdentityFacet.Usr = TEXT("usr-identity");
+	IdentityFacet.bDefinitionKnown = true;
+	IdentityFacet.bDefinition = false;
+	IdentityA.TypeFacets.Add(IdentityFacet);
+	FHeaderFrontendResult IdentityB = IdentityA;
+	IdentityB.TypeFacets[0].TargetModule = TEXT("TargetB");
+	TArray<FHeaderFrontendResult> IdentityForwardThenConflict;
+	IdentityForwardThenConflict.Add(IdentityA);
+	IdentityForwardThenConflict.Add(IdentityB);
+	const FAutoBindTypeFamilyBuildReport IdentityAB = FAutoBindTypeFamilyIntegration::Build(NoTypes, IdentityForwardThenConflict, IdentityRegistry);
+	TestTrue(TEXT("facet target identity conflict is fatal in forward-first order"), !IdentityAB.bSuccess && IdentityAB.bFatal);
+	TArray<FHeaderFrontendResult> IdentityConflictThenForward;
+	IdentityConflictThenForward.Add(IdentityB);
+	IdentityConflictThenForward.Add(IdentityA);
+	const FAutoBindTypeFamilyBuildReport IdentityBA = FAutoBindTypeFamilyIntegration::Build(NoTypes, IdentityConflictThenForward, IdentityRegistry);
+	TestTrue(TEXT("facet target identity conflict is fatal in reverse order"), !IdentityBA.bSuccess && IdentityBA.bFatal);
+	TestTrue(TEXT("facet identity conflict is structured"), IdentityAB.RejectedRelations.Num() >= 1
+		&& IdentityAB.RejectedRelations.Last().Reason == EAutoBindFamilyReason::ConflictingSources);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FAngelscriptAutoBindTypeFamilyBuildMultipleDiamondTest,
+	"AngelscriptAutoBind.Generator.TypeFamilyBuildMultipleDiamond",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FAngelscriptAutoBindTypeFamilyBuildMultipleDiamondTest::RunTest(const FString& Parameters)
+{
+	FAutoBindTypeOwnerRegistry Registry;
+	Registry.Register(Owner(TEXT("FMulti"), TEXT("TestModule")));
+	Registry.Register(Owner(TEXT("FLeft"), TEXT("TestModule")));
+	Registry.Register(Owner(TEXT("FRight"), TEXT("TestModule")));
+	Registry.Register(Owner(TEXT("FRoot"), TEXT("BaseModule")));
+	Registry.Register(Owner(TEXT("FDiamond"), TEXT("TestModule")));
+	TArray<UStruct*> NoReflection;
+	TArray<FHeaderFrontendResult> HeaderResults;
+	HeaderResults.Add(MultipleAndDiamondHeaderResult());
+	const FAutoBindTypeFamilyBuildReport Report = FAutoBindTypeFamilyIntegration::Build(NoReflection, HeaderResults, Registry);
+	TestTrue(TEXT("multiple and diamond metadata builds through integration"), Report.bSuccess);
+	TestFalse(TEXT("multiple and diamond facts are complete"), Report.Diagnostics.Contains(TEXT("incomplete-facts")));
+	const FAutoBindTypeToken Multi = MakeAutoBindTypeToken(EAutoBindStructKind::Value, FName(TEXT("TestModule")), TEXT("FMulti"));
+	const FAutoBindTypeToken Left = MakeAutoBindTypeToken(EAutoBindStructKind::Value, FName(TEXT("TestModule")), TEXT("FLeft"));
+	const FAutoBindTypeToken Diamond = MakeAutoBindTypeToken(EAutoBindStructKind::Value, FName(TEXT("TestModule")), TEXT("FDiamond"));
+	const FAutoBindTypeToken Root = MakeAutoBindTypeToken(EAutoBindStructKind::Value, FName(TEXT("BaseModule")), TEXT("FRoot"));
+	const FAutoBindFamilyDecision MultipleDecision = Report.Graph.EvaluateConversion(Multi, Left);
+	TestEqual(TEXT("simple multiple direct edge is classified as multiple-inheritance"), MultipleDecision.Reason, EAutoBindFamilyReason::MultipleInheritance);
+	TestEqual(TEXT("simple multiple direct edge has no legal conversion path"), MultipleDecision.LegalPathCount, static_cast<uint8>(0));
+	TestTrue(TEXT("simple multiple direct edge has complete facts"), MultipleDecision.Reason != EAutoBindFamilyReason::IncompleteFacts);
+	const FAutoBindFamilyDecision DiamondDecision = Report.Graph.EvaluateConversion(Diamond, Root);
+	TestTrue(TEXT("diamond topology has two paths"), DiamondDecision.bTopology && DiamondDecision.TopologyPathCount == 2);
+	TestEqual(TEXT("diamond conversion reason is ambiguous"), DiamondDecision.Reason, EAutoBindFamilyReason::Ambiguous);
+	TestEqual(TEXT("diamond has no legal conversion path under multiple policy"), DiamondDecision.LegalPathCount, static_cast<uint8>(0));
+	const FAutoBindConversionPlan Plan = FAutoBindTypeFamilyIntegration::MakeConversionPlan(Report.Graph);
+	bool bHasMultipleConversion = false;
+	for (const FAutoBindConversionItem& Item : Plan.Items)
+	{
+		bHasMultipleConversion |= Item.Derived.Value == Multi.Value && Item.Base.Value == Left.Value;
+	}
+	TestFalse(TEXT("multiple policy emits no conversion item for the direct multiple edge"), bHasMultipleConversion);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FAngelscriptAutoBindTypeFamilyProvenanceAndRulesTest,
+	"AngelscriptAutoBind.Generator.TypeFamilyProvenanceAndRules",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FAngelscriptAutoBindTypeFamilyProvenanceAndRulesTest::RunTest(const FString& Parameters)
+{
+	const FAutoBindTypeToken Base = MakeAutoBindTypeToken(EAutoBindStructKind::Value, FName(TEXT("TestModule")), TEXT("FBase"));
+	const FAutoBindTypeToken Middle = MakeAutoBindTypeToken(EAutoBindStructKind::Value, FName(TEXT("TestModule")), TEXT("FMiddle"));
+	const FAutoBindTypeToken Derived = MakeAutoBindTypeToken(EAutoBindStructKind::Value, FName(TEXT("TestModule")), TEXT("FDerived"));
+	FAutoBindTypeFamilyGraphBuilder Builder;
+	Builder.AddNode(Node(Base, EAutoBindFamilySource::Both));
+	Builder.AddNode(Node(Middle, EAutoBindFamilySource::Both));
+	Builder.AddNode(Node(Derived, EAutoBindFamilySource::Both));
+	FAutoBindTypeFamilyEdge First = Edge(Derived, Middle, EAutoBindFamilySource::Reflection);
+	FAutoBindTypeFamilyEdge FirstHeader = Edge(Derived, Middle, EAutoBindFamilySource::Header);
+	FAutoBindTypeFamilyEdge Second = Edge(Middle, Base, EAutoBindFamilySource::Reflection);
+	FAutoBindTypeFamilyEdge SecondHeader = Edge(Middle, Base, EAutoBindFamilySource::Header);
+	Builder.AddEdge(First);
+	Builder.AddEdge(SecondHeader);
+	Builder.AddEdge(Second);
+	Builder.AddEdge(FirstHeader);
+	FAutoBindTypeFamilyGraph Graph;
+	TArray<FString> Diagnostics;
+	TestTrue(TEXT("order-independent dual-source graph freezes"), Builder.Freeze(Graph, &Diagnostics));
+	const FAutoBindFamilyDecision Provenance = Graph.EvaluateConversion(Derived, Base);
+	TestTrue(TEXT("transitive conversion is legal"), Provenance.bAllowed);
+	TestEqual(TEXT("transitive provenance contains both sources"), static_cast<uint8>(Provenance.Sources), static_cast<uint8>(EAutoBindFamilySource::Both));
+
+	FAutoBindTypeFamilyGraphBuilder PrivateBuilder;
+	PrivateBuilder.AddNode(Node(Base, EAutoBindFamilySource::Header));
+	PrivateBuilder.AddNode(Node(Derived, EAutoBindFamilySource::Header));
+	PrivateBuilder.AddEdge(Edge(Derived, Base, EAutoBindFamilySource::Header, EAutoBindFamilyAccess::Private));
+	FAutoBindTypeFamilyGraph PrivateGraph;
+	TestTrue(TEXT("private graph freezes"), PrivateBuilder.Freeze(PrivateGraph, &Diagnostics));
+	TestFalse(TEXT("private conversion is denied"), PrivateGraph.EvaluateConversion(Derived, Base).bAllowed);
+	TestTrue(TEXT("private topology remains visible to subtree rules"), PrivateGraph.EvaluateSubtreeRelation(Derived, Base).bAllowed);
+	return true;
+}
+
+#endif // WITH_DEV_AUTOMATION_TESTS

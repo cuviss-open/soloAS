@@ -1,7 +1,7 @@
 {
   "FileVersion": 3,
   "Version": 2,
-  "VersionName": "0.3.0",
+  "VersionName": "0.4.0",
   "FriendlyName": "Angelscript Mod Kit",
   "Description": "Modding (GameFeature plugins writing Angelscript) and signed client script-update support for Angelscript.",
   "Category": "Scripting",

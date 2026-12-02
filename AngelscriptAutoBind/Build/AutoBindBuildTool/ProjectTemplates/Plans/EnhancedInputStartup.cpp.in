@@ -1,0 +1,10 @@
+#include "AngelscriptAutoBindGenerated.h"
+
+namespace AngelscriptAutoBind {
+void SubmitEnhancedInputProjectPlan()
+{
+    const auto& Registry = FAutoBindRegistry::Get();
+    if (Registry.IsEnabled() && Registry.GetModuleMode(FName(TEXT("EnhancedInput"))) == EAutoBindModuleMode::Direct)
+        checkf(FAutoBindPlanRegistry::Get().SubmitPlanEntries(GetGeneratedEnhancedInputPlanEntries(Registry.GetGeneratedCommentTag())), TEXT("Project plan submission rejected"));
+}
+}

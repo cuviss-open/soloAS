@@ -1,0 +1,100 @@
+// Copyright Cuviss Studio. All Rights Reserved.
+// __ASAB_GENERATED_COMMENT_TAG__
+// ASAB_TARGET_DATA_OWNER=__ASAB_GENERATED_OWNER__
+// ASAB_TARGET_DATA_VERSION=__ASAB_GENERATED_VERSION__
+// This file is generated from the GameplayAbilities TargetData fixed bridge template.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Abilities/GameplayAbilityTargetTypes.h"
+#include "AngelscriptManualBindCoreFoundationCarrier.h"
+#include "UGameplayAbilityTargetData_Bridge.generated.h"
+
+class UGameplayAbilityTargetData_Bridge;
+class FGameplayAbilityTargetDataBridgeState;
+
+/**
+ * Fixed native bridge for the public FGameplayAbilityTargetData virtual surface.
+ * This is intentionally native-only: it has no reflection, StaticStruct, or
+ * serialization role. The reflected UObject carrier below is the UHT-facing
+ * name peer used for BlueprintNativeEvent dispatch.
+ * The bridge has no payload members; its Foundation pair is the sole strong
+ * carrier edge and all carrier state is lifecycle-guarded native state.
+ */
+struct ANGELSCRIPTAUTOBINDGENERATED_API FGameplayAbilityTargetData_Bridge
+    : public FGameplayAbilityTargetData
+{
+    FGameplayAbilityTargetData_Bridge();
+    ~FGameplayAbilityTargetData_Bridge();
+    FGameplayAbilityTargetData_Bridge(const FGameplayAbilityTargetData_Bridge&) = delete;
+    FGameplayAbilityTargetData_Bridge(FGameplayAbilityTargetData_Bridge&&) = delete;
+    FGameplayAbilityTargetData_Bridge& operator=(const FGameplayAbilityTargetData_Bridge&) = delete;
+    FGameplayAbilityTargetData_Bridge& operator=(FGameplayAbilityTargetData_Bridge&&) = delete;
+
+    virtual bool HasOrigin() const override;
+    virtual FTransform GetOrigin() const override;
+    virtual bool HasEndPoint() const override;
+    virtual FVector GetEndPoint() const override;
+    virtual FTransform GetEndPointTransform() const override;
+    virtual FString ToString() const override;
+
+private:
+    TSharedPtr<FGameplayAbilityTargetDataBridgeState, ESPMode::ThreadSafe> State;
+
+    void SetNativeState(
+        const TSharedPtr<FGameplayAbilityTargetDataBridgeState, ESPMode::ThreadSafe>& InState);
+    friend class FGameplayAbilityTargetDataBridgeState;
+};
+
+/**
+ * UObject carrier for the fixed TargetData bridge. Derive this class for
+ * BlueprintNativeEvent overrides, then call explicit native ToShared().
+ * GetScriptStruct, network serialization, and implicit conversions are not
+ * part of this first generated surface.
+ */
+UCLASS(Abstract, Blueprintable)
+class ANGELSCRIPTAUTOBINDGENERATED_API UGameplayAbilityTargetData_Bridge : public UObject
+{
+    GENERATED_BODY()
+
+public:
+    /** Lazily creates one bridge pair and returns the same base control block. */
+    TSharedPtr<FGameplayAbilityTargetData> ToShared();
+
+    UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Angelscript Auto Bind|TargetData")
+    bool HasOrigin() const;
+    virtual bool HasOrigin_Implementation() const;
+
+    UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Angelscript Auto Bind|TargetData")
+    FTransform GetOrigin() const;
+    virtual FTransform GetOrigin_Implementation() const;
+
+    UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Angelscript Auto Bind|TargetData")
+    bool HasEndPoint() const;
+    virtual bool HasEndPoint_Implementation() const;
+
+    UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Angelscript Auto Bind|TargetData")
+    FVector GetEndPoint() const;
+    virtual FVector GetEndPoint_Implementation() const;
+
+    UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Angelscript Auto Bind|TargetData")
+    FTransform GetEndPointTransform() const;
+    virtual FTransform GetEndPointTransform_Implementation() const;
+
+    UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Angelscript Auto Bind|TargetData")
+    FString ToString() const;
+    virtual FString ToString_Implementation() const;
+
+protected:
+    virtual void BeginDestroy() override;
+
+private:
+    TWeakPtr<FGameplayAbilityTargetDataBridgeState, ESPMode::ThreadSafe> TypedState;
+    AngelscriptAutoBind::Foundation::FCarrierPairWeakHandle Pair;
+
+    void AttachNativeState(
+        const TSharedPtr<FGameplayAbilityTargetDataBridgeState, ESPMode::ThreadSafe>& InState,
+        const AngelscriptAutoBind::Foundation::FCarrierPairWeakHandle& InPair);
+    void ClearNativeState();
+    friend class FGameplayAbilityTargetDataBridgeState;
+};

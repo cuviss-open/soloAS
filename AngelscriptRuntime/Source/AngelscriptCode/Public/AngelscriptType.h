@@ -68,6 +68,9 @@ struct ANGELSCRIPTCODE_API FAngelscriptType : TSharedFromThis<FAngelscriptType>
 	static TSharedPtr<FAngelscriptType>& ScriptBoolType();
 
 	static const TArray<TSharedRef<FAngelscriptType>>& GetTypes();
+                                                                                                         
+	static bool SupportsNativeStructProperty(const FAngelscriptType& Type);
+                                                                                                       
 
 	// Register a new type to be usable by the system
 	static void Register(TSharedRef<FAngelscriptType> Type);
@@ -132,7 +135,14 @@ struct ANGELSCRIPTCODE_API FAngelscriptType : TSharedFromThis<FAngelscriptType>
 
 	// get the UStruct that this angelscript type implements as a direct member.
 	// Not all FAngelscriptTypes will be associated with a UStruct.
+	                                                                                                         
+#if 0
+                                                                                                       
 	virtual UStruct* GetUnrealStruct(const FAngelscriptTypeUsage& Usage) const { return nullptr; }
+                                                                                                         
+#endif
+	virtual UStruct* GetUnrealStruct(const FAngelscriptTypeUsage& Usage) const;
+                                                                                                       
 
 	// Get a data pointer that this type is associated with.
 	virtual void* GetData() const { return nullptr; }
@@ -149,10 +159,24 @@ struct ANGELSCRIPTCODE_API FAngelscriptType : TSharedFromThis<FAngelscriptType>
 	};
 
 	// Whether this type implements the specified FProperty
+	                                                                                                         
+#if 0
+                                                                                                       
 	virtual bool MatchesProperty(const FAngelscriptTypeUsage& Usage, const FProperty* Property, EPropertyMatchType MatchType) const { return false; }
+                                                                                                         
+#endif
+	virtual bool MatchesProperty(const FAngelscriptTypeUsage& Usage, const FProperty* Property, EPropertyMatchType MatchType) const;
+                                                                                                       
 
 	// Whether this supports created a FProperty for the type
+	                                                                                                         
+#if 0
+                                                                                                       
 	virtual bool CanCreateProperty(const FAngelscriptTypeUsage& Usage) const { return false; }
+                                                                                                         
+#endif
+	virtual bool CanCreateProperty(const FAngelscriptTypeUsage& Usage) const;
+                                                                                                       
 
 	// Create a new FProperty that contains this type
 	struct FPropertyParams
@@ -160,9 +184,20 @@ struct ANGELSCRIPTCODE_API FAngelscriptType : TSharedFromThis<FAngelscriptType>
 		UStruct* Struct = nullptr;
 		FFieldVariant Outer;
 		FName PropertyName;
+                                                                                                         
+		bool bTransient = false;
+                                                                                                       
 	};
 
+	                                                                                                         
+#if 0
+                                                                                                       
 	virtual FProperty* CreateProperty(const FAngelscriptTypeUsage& Usage, const FPropertyParams& Params) const { ensure(false);  return nullptr; }
+                                                                                                         
+#endif
+	virtual FProperty* CreateProperty(const FAngelscriptTypeUsage& Usage, const FPropertyParams& Params) const;
+	static FStructProperty* CreateStructPropertyStorage(const FPropertyParams& Params);
+                                                                                                       
 
 	// Whether params of this type in UFUNCTIONS are forced outparam refs
 	virtual bool IsParamForcedOutParam() const { return false; }
@@ -240,7 +275,14 @@ struct ANGELSCRIPTCODE_API FAngelscriptType : TSharedFromThis<FAngelscriptType>
 	virtual void DestructValue(const FAngelscriptTypeUsage& Usage, void* DestinationPtr) const {}
 
 	// Whether a value of this type can be used as a context argument
+	                                                                                                         
+#if 0
+                                                                                                       
 	virtual bool CanBeArgument(const FAngelscriptTypeUsage& Usage) const { return false; }
+                                                                                                         
+#endif
+	virtual bool CanBeArgument(const FAngelscriptTypeUsage& Usage) const;
+                                                                                                       
 
 	struct FArgData
 	{
@@ -248,13 +290,34 @@ struct ANGELSCRIPTCODE_API FAngelscriptType : TSharedFromThis<FAngelscriptType>
 	};
 
 	// Read a value from the unreal stack and push it to the angelscript context as an argument
+	                                                                                                         
+#if 0
+                                                                                                       
 	virtual void SetArgument(const FAngelscriptTypeUsage& Usage, int32 ArgumentIndex, class asIScriptContext* Context, struct FFrame& Stack, const FArgData& Data) const { ensure(false); }
+                                                                                                         
+#endif
+	virtual void SetArgument(const FAngelscriptTypeUsage& Usage, int32 ArgumentIndex, class asIScriptContext* Context, struct FFrame& Stack, const FArgData& Data) const;
+                                                                                                       
 
 	// Whether a value of this type can be returned from a script function
+	                                                                                                         
+#if 0
+                                                                                                       
 	virtual bool CanBeReturned(const FAngelscriptTypeUsage& Usage) const { return false; }
+                                                                                                         
+#endif
+	virtual bool CanBeReturned(const FAngelscriptTypeUsage& Usage) const;
+                                                                                                       
 
 	// Read a value from the unreal stack and push it to the angelscript context as an argument
+	                                                                                                         
+#if 0
+                                                                                                       
 	virtual void GetReturnValue(const FAngelscriptTypeUsage& Usage, class asIScriptContext* Context, void* Destination) const { ensure(false); }
+                                                                                                         
+#endif
+	virtual void GetReturnValue(const FAngelscriptTypeUsage& Usage, class asIScriptContext* Context, void* Destination) const;
+                                                                                                       
 
 	// Customized binding of properties to classes instead of standard by-value semantics
 	struct FBindParams
@@ -464,7 +527,14 @@ struct ANGELSCRIPTCODE_API FAngelscriptTypeUsage
 	FORCEINLINE void EmitReferenceInfo(FAngelscriptType::FGCReferenceParams& Params) const { Type->EmitReferenceInfo(*this, Params); }
 
 	// Whether this property needs to be known by the garbage collector
+	                                                                                                         
+#if 0
+                                                                                                       
 	FORCEINLINE bool NeverRequiresGC() const { return Type.IsValid() && Type->NeverRequiresGC(*this); }
+                                                                                                         
+#endif
+	FORCEINLINE bool NeverRequiresGC() const { return Type.IsValid() && !FAngelscriptType::SupportsNativeStructProperty(*Type) && Type->NeverRequiresGC(*this); }
+                                                                                                       
 
 	// Whether this must always be created as a FProperty in a class, instead of allowing it to be angelscript-only
 	FORCEINLINE bool RequiresProperty() const { return Type.IsValid() && Type->RequiresProperty(*this); }

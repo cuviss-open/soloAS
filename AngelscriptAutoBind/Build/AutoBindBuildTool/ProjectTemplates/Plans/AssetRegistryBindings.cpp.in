@@ -1,0 +1,80 @@
+// Copyright Cuviss Studio. All Rights Reserved.
+#include "AngelscriptAutoBindGenerated.h"
+#include "AngelscriptManualBindCoreRegistry.h"
+
+// __ASAB_GENERATED_COMMENT_TAG__: origin=cpp | target-module=AssetRegistry | declaring-module=CoreUObject | symbol=generated-shard | purpose=generated plan metadata only | docs=This file contains no AssetData header or Runtime registration call. | reproducible=true | manual-edit=forbidden
+// Generated shard; change the ini tag and regenerate this file to update provenance comments.
+namespace AngelscriptAutoBind
+{
+	namespace
+	{
+		constexpr int32 AssetRegistryModuleLength = 13;
+		bool IsValidAssetRegistryGeneratedCommentTag(const FString& Tag)
+		{
+			return !Tag.IsEmpty() && !Tag.TrimStartAndEnd().IsEmpty()
+				&& !Tag.Contains(TEXT("\n")) && !Tag.Contains(TEXT("\r"))
+				&& !Tag.Contains(TEXT("\\")) && !Tag.Contains(TEXT("/*"))
+				&& !Tag.Contains(TEXT("*/")) && !Tag.Contains(TEXT("//"));
+		}
+		FString AssetRegistryTypeBindingId(const TCHAR* Name, int32 Length)
+		{
+			return FString::Printf(TEXT("ASAB.Binding.v1|module=13:AssetRegistry|name=%d:%s|signature=4:type|kind=0"), Length, Name);
+		}
+		FString AssetRegistryRegistrationKey(const TCHAR* Name, int32 NameLength, const TCHAR* Signature, int32 SignatureLength)
+		{
+			return FString::Printf(TEXT("ASAB.Registration.v1|module=13:AssetRegistry|name=%d:%s|signature=%d:%s"), NameLength, Name, SignatureLength, Signature);
+		}
+		FString AssetRegistryTypeFingerprint(const TCHAR* Name, int32 Length)
+		{
+			return FString::Printf(TEXT("ASAB.Fingerprint.v1|module=13:AssetRegistry|name=%d:%s|signature=4:type|kind=0|script-module=13:AssetRegistry|script-name=%d:%s|script-signature=4:type|ownership=2|public=1|blueprint=0|overrideable=0|read=0|write=0|const=0|bitfield=0|static=0|array=0|reflected=0|disposition=1"), Length, Name, Length, Name);
+		}
+		FString AssetRegistryMethodFingerprint(const TCHAR* Name, int32 NameLength, const TCHAR* Signature, int32 SignatureLength)
+		{
+			return FString::Printf(TEXT("ASAB.Fingerprint.v1|module=13:AssetRegistry|name=%d:%s|signature=%d:%s|kind=2|script-module=13:AssetRegistry|script-name=%d:%s|script-signature=%d:%s|ownership=2|public=1|blueprint=0|overrideable=0|read=0|write=0|const=1|bitfield=0|static=0|array=0|reflected=0|disposition=0"), NameLength, Name, SignatureLength, Signature, NameLength, Name, SignatureLength, Signature);
+		}
+		FAutoBindPlanEntry MakeAssetRegistryType(const TCHAR* Name, int32 Length, const FString& Tag)
+		{
+			FAutoBindPlanEntry Entry;
+			Entry.BindingId = AssetRegistryTypeBindingId(Name, Length);
+			Entry.RegistrationKey = AssetRegistryRegistrationKey(Name, Length, TEXT("type"), 4);
+			Entry.Fingerprint = AssetRegistryTypeFingerprint(Name, Length);
+			Entry.Module = FName(TEXT("AssetRegistry")); Entry.ScriptModule = TEXT("AssetRegistry"); Entry.ScriptQualifiedName = Name; Entry.ScriptSignature = TEXT("type");
+			Entry.AdapterKind = TEXT("TypeEvidence"); Entry.Kind = EAutoBindBindingKind::TypeDeclaration; Entry.Stage = EAutoBindStage::TypeDeclaration;
+			Entry.Source = EAutoBindSource::Manual; Entry.Disposition = EAutoBindDisposition::Suppressed; Entry.bEnabled = true; Entry.bExecutable = false;
+			Entry.SourceDocumentation = FString::Printf(TEXT("origin=cpp | target-module=AssetRegistry | declaring-module=CoreUObject | existing type prerequisite %s."), Name);
+			Entry.GeneratedCommentTagReference = Tag; Entry.ClaimGroup = Name;
+			return Entry;
+		}
+		FAutoBindPlanEntry MakeAssetRegistryMethod(const TCHAR* Name, int32 NameLength, const TCHAR* Signature, int32 SignatureLength, const TCHAR* Docs, const TArray<FString>& Requires, const FString& Tag)
+		{
+			FAutoBindPlanEntry Entry;
+			Entry.BindingId = FString::Printf(TEXT("ASAB.Binding.v1|module=13:AssetRegistry|name=%d:%s|signature=%d:%s|kind=2"), NameLength, Name, SignatureLength, Signature);
+			Entry.RegistrationKey = AssetRegistryRegistrationKey(Name, NameLength, Signature, SignatureLength); Entry.Fingerprint = AssetRegistryMethodFingerprint(Name, NameLength, Signature, SignatureLength);
+			Entry.Module = FName(TEXT("AssetRegistry")); Entry.ScriptModule = TEXT("AssetRegistry"); Entry.ScriptQualifiedName = Name; Entry.ScriptSignature = Signature;
+			Entry.AdapterKind = TEXT("AssetRegistryMethod"); Entry.Kind = EAutoBindBindingKind::Function; Entry.Stage = EAutoBindStage::Function; Entry.Requires = Requires;
+			Entry.Source = EAutoBindSource::GeneratedDirect; Entry.Disposition = EAutoBindDisposition::Executable; Entry.bEnabled = true; Entry.bExecutable = true;
+			Entry.SourceDocumentation = Docs; Entry.GeneratedCommentTagReference = Tag; Entry.ClaimGroup = Name;
+			return Entry;
+		}
+	}
+	ANGELSCRIPTAUTOBINDGENERATED_API TArray<FAutoBindPlanEntry> GetGeneratedAssetRegistryPlanEntries(const FString& Tag)
+	{
+		if (!IsValidAssetRegistryGeneratedCommentTag(Tag)) { return TArray<FAutoBindPlanEntry>(); }
+		const FString AssetData = TEXT("FAssetData"), PrimaryAssetId = TEXT("FPrimaryAssetId");
+		const FString GetPrimaryAssetId = TEXT("FAssetData::GetPrimaryAssetId"), IsTopLevelAsset = TEXT("FAssetData::IsTopLevelAsset");
+		const FString GetPrimaryAssetIdSignature = TEXT("FPrimaryAssetId() const"), IsTopLevelAssetSignature = TEXT("bool() const");
+		TArray<FAutoBindPlanEntry> Entries;
+		// __ASAB_GENERATED_COMMENT_TAG__: origin=cpp | target-module=AssetRegistry | declaring-module=CoreUObject | symbol=FAssetData | purpose=existing type prerequisite | docs=AssetData is declared by CoreUObject but consumed through the AssetRegistry adapter. | reproducible=true | manual-edit=forbidden
+		Entries.Add(MakeAssetRegistryType(*AssetData, AssetData.Len(), Tag));
+		// __ASAB_GENERATED_COMMENT_TAG__: origin=cpp | target-module=AssetRegistry | declaring-module=CoreUObject | symbol=FPrimaryAssetId | purpose=existing type prerequisite | docs=PrimaryAssetId is the value return prerequisite for GetPrimaryAssetId. | reproducible=true | manual-edit=forbidden
+		Entries.Add(MakeAssetRegistryType(*PrimaryAssetId, PrimaryAssetId.Len(), Tag));
+		TArray<FString> GetRequires; GetRequires.Add(AssetRegistryTypeBindingId(*AssetData, AssetData.Len())); GetRequires.Add(AssetRegistryTypeBindingId(*PrimaryAssetId, PrimaryAssetId.Len()));
+		// __ASAB_GENERATED_COMMENT_TAG__: origin=cpp | target-module=AssetRegistry | declaring-module=CoreUObject | symbol=FAssetData::GetPrimaryAssetId | purpose=direct AssetData primary-id access | docs=Returns the primary asset identifier represented by this asset data. | reproducible=true | manual-edit=forbidden
+		Entries.Add(MakeAssetRegistryMethod(*GetPrimaryAssetId, GetPrimaryAssetId.Len(), *GetPrimaryAssetIdSignature, GetPrimaryAssetIdSignature.Len(), TEXT("origin=cpp | target-module=AssetRegistry | declaring-module=CoreUObject | Returns the primary asset identifier represented by this asset data."), GetRequires, Tag));
+		TArray<FString> TopRequires; TopRequires.Add(AssetRegistryTypeBindingId(*AssetData, AssetData.Len()));
+		// __ASAB_GENERATED_COMMENT_TAG__: origin=cpp | target-module=AssetRegistry | declaring-module=CoreUObject | symbol=FAssetData::IsTopLevelAsset | purpose=direct AssetData top-level classification | docs=Returns whether this asset data identifies a top-level asset. | reproducible=true | manual-edit=forbidden
+		Entries.Add(MakeAssetRegistryMethod(*IsTopLevelAsset, IsTopLevelAsset.Len(), *IsTopLevelAssetSignature, IsTopLevelAssetSignature.Len(), TEXT("origin=cpp | target-module=AssetRegistry | declaring-module=CoreUObject | Returns whether this asset data identifies a top-level asset."), TopRequires, Tag));
+		Entries.Sort([](const FAutoBindPlanEntry& Left, const FAutoBindPlanEntry& Right) { return Left.BindingId < Right.BindingId; });
+		return Entries;
+	}
+}

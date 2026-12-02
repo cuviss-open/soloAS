@@ -421,6 +421,12 @@ void asCScriptFunction::DeallocateScriptFunctionData()
 // internal
 asCScriptFunction::~asCScriptFunction()
 {
+                                                                                                     
+#if WITH_EDITOR
+    if (AngelscriptCoreExtensionPoints::RegistrationOriginCapture.load(std::memory_order_acquire))
+        AngelscriptCoreExtensionPoints::Private::ForgetRegistrationOriginObject(static_cast<asIScriptFunction*>(this));
+#endif
+                                                                                                   
                                                                                                           
     if (AngelscriptCoreExtensionPoints::Private::GTransientNativeTracking.load(std::memory_order_acquire))
         AngelscriptCoreExtensionPoints::Private::NativeFunctionRemoved(this);
