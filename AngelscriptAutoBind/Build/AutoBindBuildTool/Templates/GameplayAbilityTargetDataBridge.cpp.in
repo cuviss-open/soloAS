@@ -1,0 +1,329 @@
+// Copyright Cuviss Studio. All Rights Reserved.
+// __ASAB_GENERATED_COMMENT_TAG__
+// ASAB_TARGET_DATA_OWNER=__ASAB_GENERATED_OWNER__
+// ASAB_TARGET_DATA_VERSION=__ASAB_GENERATED_VERSION__
+#include "Generated/GameplayAbilities/UGameplayAbilityTargetData_Bridge.h"
+
+#include "AngelscriptManualBindCoreFoundationTypes.h"
+#include "UObject/UObjectGlobals.h"
+
+using namespace AngelscriptAutoBind::Foundation;
+
+class FGameplayAbilityTargetDataBridgeState final
+{
+public:
+    TWeakObjectPtr<UGameplayAbilityTargetData_Bridge> Carrier;
+    TWeakPtr<FGameplayAbilityTargetData_Bridge, ESPMode::ThreadSafe> Bridge;
+    FCarrierPairHandle Pair;
+
+    void SetBridge(
+        const TSharedPtr<FGameplayAbilityTargetData_Bridge, ESPMode::ThreadSafe>& InBridge,
+        const TSharedPtr<FGameplayAbilityTargetDataBridgeState, ESPMode::ThreadSafe>& Self)
+    {
+        Bridge = InBridge;
+        InBridge->SetNativeState(Self);
+    }
+
+    bool IsCurrent(UGameplayAbilityTargetData_Bridge* Expected) const
+    {
+        if (!IsInGameThread() || Expected == nullptr || Carrier.Get() != Expected
+            || !Pair.IsCurrent() || Pair.GetCarrier() != Expected)
+        {
+            return false;
+        }
+        return true;
+    }
+
+    UGameplayAbilityTargetData_Bridge* GetInvocationCarrier() const
+    {
+        if (!IsInGameThread())
+        {
+            return nullptr;
+        }
+        UGameplayAbilityTargetData_Bridge* Current = Carrier.Get();
+        return IsCurrent(Current) ? Current : nullptr;
+    }
+
+    TSharedPtr<FGameplayAbilityTargetData> GetShared(
+        UGameplayAbilityTargetData_Bridge* Expected) const
+    {
+        if (!IsCurrent(Expected))
+        {
+            return TSharedPtr<FGameplayAbilityTargetData>();
+        }
+        TSharedPtr<FGameplayAbilityTargetData_Bridge, ESPMode::ThreadSafe> Pinned = Bridge.Pin();
+        return Pinned.IsValid()
+            ? StaticCastSharedPtr<FGameplayAbilityTargetData>(Pinned)
+            : TSharedPtr<FGameplayAbilityTargetData>();
+    }
+
+    void AttachCarrier(
+        UGameplayAbilityTargetData_Bridge* InCarrier,
+        const TSharedPtr<FGameplayAbilityTargetDataBridgeState, ESPMode::ThreadSafe>& Self)
+    {
+        Carrier = InCarrier;
+        if (InCarrier != nullptr)
+        {
+            InCarrier->AttachNativeState(Self, Pair.GetWeak());
+        }
+    }
+
+    void ClearCarrier()
+    {
+        Carrier.Reset();
+    }
+
+};
+
+namespace
+{
+    struct FGameplayAbilityTargetDataBridgeCallbackState
+    {
+        TWeakPtr<FGameplayAbilityTargetDataBridgeState, ESPMode::ThreadSafe> TypedState;
+    };
+
+    using FBridgeStatePtr = TSharedPtr<FGameplayAbilityTargetDataBridgeState, ESPMode::ThreadSafe>;
+
+    void OnTargetDataPairInvalidated(void* OpaqueState)
+    {
+        FGameplayAbilityTargetDataBridgeCallbackState* CallbackState =
+            static_cast<FGameplayAbilityTargetDataBridgeCallbackState*>(OpaqueState);
+        if (CallbackState == nullptr)
+        {
+            return;
+        }
+        if (FBridgeStatePtr State = CallbackState->TypedState.Pin())
+        {
+            State->ClearCarrier();
+        }
+    }
+
+    void OnTargetDataPairRebound(void* OpaqueState, UObject* OldCarrier, UObject* NewCarrier)
+    {
+        (void)OldCarrier;
+        FGameplayAbilityTargetDataBridgeCallbackState* CallbackState =
+            static_cast<FGameplayAbilityTargetDataBridgeCallbackState*>(OpaqueState);
+        if (CallbackState == nullptr)
+        {
+            return;
+        }
+        if (FBridgeStatePtr State = CallbackState->TypedState.Pin())
+        {
+            if (UGameplayAbilityTargetData_Bridge* TypedCarrier =
+                Cast<UGameplayAbilityTargetData_Bridge>(NewCarrier))
+            {
+                State->AttachCarrier(TypedCarrier, State);
+            }
+            else
+            {
+                State->ClearCarrier();
+            }
+        }
+    }
+
+    void DestroyTargetDataPairState(void* OpaqueState)
+    {
+        delete static_cast<FGameplayAbilityTargetDataBridgeCallbackState*>(OpaqueState);
+    }
+
+    FBridgeStatePtr MakeTargetDataState(
+        UGameplayAbilityTargetData_Bridge* Carrier,
+        const TSharedPtr<FGameplayAbilityTargetData_Bridge, ESPMode::ThreadSafe>& Bridge)
+    {
+        if (!IsInGameThread() || Carrier == nullptr || !IsValid(Carrier))
+        {
+            return FBridgeStatePtr();
+        }
+        const uint64 FoundationEpoch = GetRuntimeEpoch();
+        if (FoundationEpoch == 0)
+        {
+            return FBridgeStatePtr();
+        }
+
+        FBridgeStatePtr State = MakeShared<FGameplayAbilityTargetDataBridgeState, ESPMode::ThreadSafe>();
+        State->SetBridge(Bridge, State);
+
+        FGameplayAbilityTargetDataBridgeCallbackState* CallbackState =
+            new FGameplayAbilityTargetDataBridgeCallbackState();
+        CallbackState->TypedState = State;
+
+        FCarrierPairRegistration Registration;
+        Registration.Family = TEXT("GameplayAbilityTargetData");
+        Registration.Carrier = Carrier;
+        Registration.CarrierClass = UGameplayAbilityTargetData_Bridge::StaticClass();
+        Registration.World = Carrier->GetWorld();
+        Registration.FoundationEpoch = FoundationEpoch;
+        Registration.OpaqueState = CallbackState;
+        Registration.OnInvalidated = &OnTargetDataPairInvalidated;
+        Registration.OnRebound = &OnTargetDataPairRebound;
+        Registration.DestroyOpaqueState = &DestroyTargetDataPairState;
+
+        FString Reason;
+        State->Pair = CreateCarrierPair(Registration, &Reason);
+        if (!State->Pair.IsValid())
+        {
+            delete CallbackState;
+            return FBridgeStatePtr();
+        }
+
+        State->AttachCarrier(Carrier, State);
+        return State;
+    }
+}
+
+FGameplayAbilityTargetData_Bridge::FGameplayAbilityTargetData_Bridge() = default;
+FGameplayAbilityTargetData_Bridge::~FGameplayAbilityTargetData_Bridge() = default;
+
+void FGameplayAbilityTargetData_Bridge::SetNativeState(
+    const TSharedPtr<FGameplayAbilityTargetDataBridgeState, ESPMode::ThreadSafe>& InState)
+{
+    State = InState;
+}
+
+bool FGameplayAbilityTargetData_Bridge::HasOrigin() const
+{
+    if (State.IsValid())
+    {
+        if (UGameplayAbilityTargetData_Bridge* Carrier = State->GetInvocationCarrier())
+        {
+            return Carrier->HasOrigin();
+        }
+    }
+    return FGameplayAbilityTargetData::HasOrigin();
+}
+
+FTransform FGameplayAbilityTargetData_Bridge::GetOrigin() const
+{
+    if (State.IsValid())
+    {
+        if (UGameplayAbilityTargetData_Bridge* Carrier = State->GetInvocationCarrier())
+        {
+            return Carrier->GetOrigin();
+        }
+    }
+    return FGameplayAbilityTargetData::GetOrigin();
+}
+
+bool FGameplayAbilityTargetData_Bridge::HasEndPoint() const
+{
+    if (State.IsValid())
+    {
+        if (UGameplayAbilityTargetData_Bridge* Carrier = State->GetInvocationCarrier())
+        {
+            return Carrier->HasEndPoint();
+        }
+    }
+    return FGameplayAbilityTargetData::HasEndPoint();
+}
+
+FVector FGameplayAbilityTargetData_Bridge::GetEndPoint() const
+{
+    if (State.IsValid())
+    {
+        if (UGameplayAbilityTargetData_Bridge* Carrier = State->GetInvocationCarrier())
+        {
+            return Carrier->GetEndPoint();
+        }
+    }
+    return FGameplayAbilityTargetData::GetEndPoint();
+}
+
+FTransform FGameplayAbilityTargetData_Bridge::GetEndPointTransform() const
+{
+    if (State.IsValid())
+    {
+        if (UGameplayAbilityTargetData_Bridge* Carrier = State->GetInvocationCarrier())
+        {
+            return Carrier->GetEndPointTransform();
+        }
+    }
+    return FGameplayAbilityTargetData::GetEndPointTransform();
+}
+
+FString FGameplayAbilityTargetData_Bridge::ToString() const
+{
+    if (State.IsValid())
+    {
+        if (UGameplayAbilityTargetData_Bridge* Carrier = State->GetInvocationCarrier())
+        {
+            return Carrier->ToString();
+        }
+    }
+    return FGameplayAbilityTargetData::ToString();
+}
+
+void UGameplayAbilityTargetData_Bridge::AttachNativeState(
+    const TSharedPtr<FGameplayAbilityTargetDataBridgeState, ESPMode::ThreadSafe>& InState,
+    const FCarrierPairWeakHandle& InPair)
+{
+    TypedState = InState;
+    Pair = InPair;
+}
+
+void UGameplayAbilityTargetData_Bridge::ClearNativeState()
+{
+    TypedState = TWeakPtr<FGameplayAbilityTargetDataBridgeState, ESPMode::ThreadSafe>();
+    Pair.Reset();
+}
+
+TSharedPtr<FGameplayAbilityTargetData> UGameplayAbilityTargetData_Bridge::ToShared()
+{
+    if (!IsInGameThread() || !IsValid(this))
+    {
+        return TSharedPtr<FGameplayAbilityTargetData>();
+    }
+    if (FBridgeStatePtr ExistingState = TypedState.Pin())
+    {
+        // A state from an earlier Foundation epoch is terminal for this
+        // carrier while it remains retained. Do not silently replace its
+        // control block during a stale access; a fresh pair is only created
+        // after the old state has been fully released.
+        return ExistingState->GetShared(this);
+    }
+
+    TSharedPtr<FGameplayAbilityTargetData_Bridge, ESPMode::ThreadSafe> Bridge =
+        MakeShared<FGameplayAbilityTargetData_Bridge, ESPMode::ThreadSafe>();
+    FBridgeStatePtr State = MakeTargetDataState(this, Bridge);
+    if (!State.IsValid())
+    {
+        return TSharedPtr<FGameplayAbilityTargetData>();
+    }
+    return StaticCastSharedPtr<FGameplayAbilityTargetData>(Bridge);
+}
+
+bool UGameplayAbilityTargetData_Bridge::HasOrigin_Implementation() const
+{
+    return false;
+}
+
+FTransform UGameplayAbilityTargetData_Bridge::GetOrigin_Implementation() const
+{
+    return FTransform::Identity;
+}
+
+bool UGameplayAbilityTargetData_Bridge::HasEndPoint_Implementation() const
+{
+    return false;
+}
+
+FVector UGameplayAbilityTargetData_Bridge::GetEndPoint_Implementation() const
+{
+    return FVector::ZeroVector;
+}
+
+FTransform UGameplayAbilityTargetData_Bridge::GetEndPointTransform_Implementation() const
+{
+    return FTransform::Identity;
+}
+
+FString UGameplayAbilityTargetData_Bridge::ToString_Implementation() const
+{
+    return FString();
+}
+
+void UGameplayAbilityTargetData_Bridge::BeginDestroy()
+{
+    InvalidateCarrierPairs(this);
+    ClearNativeState();
+    Super::BeginDestroy();
+}

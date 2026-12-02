@@ -15,6 +15,14 @@ bool ValidateModuleAdmission(TConstArrayView<TSharedRef<FAngelscriptModuleDesc>>
                                                                                                 
 }
 
+                                                                                                         
+namespace AngelscriptCoreExtensionPoints::Private
+{
+extern bool GHasScriptVirtualValidator;
+bool ValidateScriptVirtuals(TConstArrayView<TSharedRef<FAngelscriptModuleDesc>> Candidates, FString& Error);
+}
+                                                                                                       
+
                                                                                               
 #include "AngelscriptCoreExtensionPoints.h"
 #include "HAL/CriticalSection.h"

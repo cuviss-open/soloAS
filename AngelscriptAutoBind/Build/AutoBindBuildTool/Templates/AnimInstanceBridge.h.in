@@ -1,0 +1,27 @@
+// Copyright Cuviss Studio. All Rights Reserved.
+// __ASAB_GENERATED_COMMENT_TAG__
+// ASAB_GENERATED_OWNER=__ASAB_GENERATED_OWNER__
+// ASAB_GENERATED_VERSION=__ASAB_GENERATED_VERSION__
+#pragma once
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimTypes.h"
+#include "AngelscriptAutoBindTargetRegistration.h"
+#include "UAnimInstance_Bridge.generated.h"
+
+UCLASS(Blueprintable)
+class ANGELSCRIPTAUTOBINDGENERATED_API UAnimInstance_Bridge : public UAnimInstance
+{
+    GENERATED_BODY()
+public:
+__ASAB_TARGET_DECLARATIONS__
+#if WITH_DEV_AUTOMATION_TESTS
+    int32 ScalarUpdateBridgeEntryCount = 0;
+    int32 ScalarUpdateNativeFallbackCount = 0;
+    int32 ScalarUpdateQualifiedSuperEntryCount = 0;
+    int32 ScalarFinalizeBridgeEntryCount = 0;
+    int32 ScalarFinalizeNativeFallbackCount = 0;
+    int32 ScalarFinalizeQualifiedSuperEntryCount = 0;
+#endif
+private:
+__ASAB_TARGET_MEMBERS__
+};

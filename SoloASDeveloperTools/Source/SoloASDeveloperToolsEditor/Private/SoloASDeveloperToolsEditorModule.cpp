@@ -2,6 +2,7 @@
 // Copyright Cuviss Studio. All Rights Reserved.
 #include "SoloASDeveloperTools.h"
 #include "McpMenu.h"
+#include "VSCodeWorkspace.h"
 #include "McpEditServer.h"
 #include "Internationalization/Internationalization.h"
 #include "Internationalization/Culture.h"
@@ -117,6 +118,10 @@ class FSoloASDeveloperToolsEditorModule final : public IModuleInterface
             SoloASDeveloperTools::MenuText(TEXT("AI 辅助开发"), TEXT("AI-assisted development")),
             SoloASDeveloperTools::MenuText(TEXT("配置 AI 辅助开发。"), TEXT("Configure AI-assisted development.")),
             FNewToolMenuDelegate::CreateStatic(&SoloASDeveloperTools::PopulateMcpMenu));
+        Menu->FindOrAddSection("AIAssistance").AddMenuEntry("SoloAS.OpenVSCode",
+            SoloASDeveloperTools::MenuText(TEXT("在 VS Code 中打开"), TEXT("Open in VS Code")),
+            SoloASDeveloperTools::MenuText(TEXT("打开当前脚本工作区。"), TEXT("Open the current script workspace.")),
+            FSlateIcon(), FUIAction(FExecuteAction::CreateStatic(&SoloASDeveloperTools::OpenVSCodeWorkspace)));
         auto& Packaging = Menu->AddSection("Packaging", LOCTEXT("MenuSection", "Packaging"), FToolMenuInsert(TEXT("SoloASBlueprint"), EToolMenuInsertType::After));
         Packaging.AddMenuEntry("SoloAS.PackagingSettings", LOCTEXT("MenuSettings", "soloAS Packaging Settings"),
             LOCTEXT("MenuSettingsTip", "Open project defaults for soloAS script delivery and CLI packaging."), FSlateIcon(),

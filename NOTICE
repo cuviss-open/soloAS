@@ -16,8 +16,15 @@ Source identities and retained standalone license hashes:
 {
   "products": [
     {
+      "category": "extension",
+      "commit": "f7dd58d19cfc905341f6ef339569c73dce9c6a2b",
+      "name": "AngelscriptAutoBind",
+      "path": "AngelscriptAutoBind",
+      "tree": "62f0b6809aa770467d6ff777fbb4220602251153"
+    },
+    {
       "category": "UE-AS fork bindings",
-      "commit": "43380d6f260ba0959796d6ebb17a1c6da2d008fc",
+      "commit": "c8e5781474d31436cff2c739e32ce2adb5f67354",
       "license_scope": "Plugin source and Cuviss contributions: MIT.",
       "name": "AngelscriptEnhancedInput",
       "path": "AngelscriptManualBindPlugins/AngelscriptEnhancedInput",
@@ -25,7 +32,7 @@ Source identities and retained standalone license hashes:
     },
     {
       "category": "UE-AS fork bindings",
-      "commit": "067729db469044827ac04218cb72738a8091b3af",
+      "commit": "857d7820eb6e64dafa053c505b951739cca6d194",
       "license_scope": "Plugin source and Cuviss contributions: Apache-2.0 OR MIT.",
       "name": "AngelscriptGAS",
       "path": "AngelscriptManualBindPlugins/AngelscriptGAS",
@@ -33,22 +40,29 @@ Source identities and retained standalone license hashes:
     },
     {
       "category": "extension",
-      "commit": "48be6d20568df1a1b3a7fae31da6070ab5a3885f",
+      "commit": "2058f467c116a5a2bc73c026002502cc1e617ca6",
+      "name": "AngelscriptManualBindCore",
+      "path": "AngelscriptManualBindCore",
+      "tree": "28cfb17f974078134e09fc821ae80c2ffdfab06c"
+    },
+    {
+      "category": "extension",
+      "commit": "41c601459b21a6ff2f4de3e19debe09f0b756d89",
       "name": "AngelscriptModKit",
       "path": "AngelscriptModKit",
-      "tree": "3749f6f71c15be1c92cffba96bb2b8785476d9ed"
+      "tree": "8a797aadce52db34a1cfbb05d18a477bfe32ddfb"
     },
     {
       "category": "core",
-      "commit": "fab279c08fb4339bb521d28a100c16874e32c7a3",
+      "commit": "a8ff4fc52d59e52071e5f2a0af0fe5c3d3c82f2e",
       "license_scope": "Plugin source and Cuviss contributions: MIT. Embedded AngelScript library and its modifications: zlib.",
       "name": "AngelscriptRuntime",
       "path": "AngelscriptRuntime",
-      "tree": "e6ec93e6cd7c4122be6d560acd9ad3bd0accc6d0"
+      "tree": "4776795286cc0d4392735f9fb331b6d083d24fee"
     },
     {
       "category": "core",
-      "commit": "f128caeaa57b600c907e94a0a9b435847cfe7f62",
+      "commit": "0fd66037cb97b851183eea29f424c1bf60ae847c",
       "license_scope": "Cuviss original code and modifications are under MPL-2.0.",
       "name": "SoloASBridge",
       "path": "SoloASBridge",
@@ -56,20 +70,47 @@ Source identities and retained standalone license hashes:
     },
     {
       "category": "extension",
-      "commit": "387d95f9ce762d2d7940fbe545ab0398c8be5c84",
+      "commit": "ead6e67992a8c5570d127c324655a099856a9e25",
       "name": "SoloASCoreExtensions",
       "path": "SoloASCoreExtensions",
-      "tree": "cc73222c85ac0452bc95842d817bf0997a7d08fe"
+      "tree": "f7dcab18589afe46a9f79baaf4f45b8dba0f9ed5"
     },
     {
       "category": "extension",
-      "commit": "3091e3b242c5f78591deee04fbc12086915b7cd4",
+      "commit": "195e50f15642fa3968e02283a3f2fa6232dc8300",
       "name": "SoloASDeveloperTools",
       "path": "SoloASDeveloperTools",
-      "tree": "eed07a45aebf6b227173f746cecc3ca0cc3b81ac"
+      "tree": "9a80361abb1301097d5631d2e27e64ff586bc859"
+    },
+    {
+      "category": "extension",
+      "commit": "82e2bd3d1004e26724c1f32659286ef7e40af978",
+      "name": "SoloASPacks",
+      "path": "AngelscriptManualBindPlugins/SoloASPacks",
+      "tree": "011a9831bbb84d63217b6e235fb6e0af550a0ea5"
     }
   ],
   "retained_license_files": [
+    {
+      "path": "AngelscriptAutoBind/LICENSE",
+      "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85"
+    },
+    {
+      "path": "AngelscriptAutoBind/NOTICE",
+      "sha256": "6418f3266ff2c4e7aaf1169d40a3eb9188d2141788e32da07ccf38ddabd0af1e"
+    },
+    {
+      "path": "AngelscriptAutoBind/ThirdParty/LLVM/LICENSE",
+      "sha256": "b88b52c2f55155ab8907b01c77bcb804d27ca26eb3354ebb70b55739984b935d"
+    },
+    {
+      "path": "AngelscriptAutoBind/ThirdParty/libffi/LICENSE",
+      "sha256": "67894089811f93fca47a76f85e017da6f8582d4ba0905963c6e0f1ad6df7a195"
+    },
+    {
+      "path": "AngelscriptManualBindCore/LICENSE",
+      "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85"
+    },
     {
       "path": "AngelscriptManualBindPlugins/AngelscriptEnhancedInput/LICENSE-MIT",
       "sha256": "032f3a74937e7f3e7ac0e39c35f8739736356544a77c749e78a5d1b3b55040d5"
@@ -89,6 +130,10 @@ Source identities and retained standalone license hashes:
     {
       "path": "AngelscriptManualBindPlugins/AngelscriptGAS/NOTICE",
       "sha256": "94767048b316e326254a5b7b714613cfed1ec92fbce3356bcc80dd4650bb4f59"
+    },
+    {
+      "path": "AngelscriptManualBindPlugins/SoloASPacks/LICENSE",
+      "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85"
     },
     {
       "path": "AngelscriptModKit/LICENSE",

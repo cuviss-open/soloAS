@@ -1,0 +1,25 @@
+// Copyright Cuviss Studio. All Rights Reserved.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "AngelscriptManualBindCoreRegistry.h"
+
+namespace AngelscriptAutoBind
+{
+	/** Submits generated binding shards; the Core callback performs registration. */
+	{{MODULE_API}} void RegisterGeneratedBindings();
+	/** Returns the deterministic GameplayTags shard without performing Runtime registration. */
+	{{MODULE_API}} TArray<FAutoBindPlanEntry> GetGeneratedGameplayTagsPlanEntries(
+		const FString& GeneratedCommentTag
+	);
+	/** Returns the deterministic AssetRegistry shard without Runtime side effects. */
+	{{MODULE_API}} TArray<FAutoBindPlanEntry> GetGeneratedAssetRegistryPlanEntries(
+		const FString& GeneratedCommentTag
+	);
+	/** Returns the manifest-derived EnhancedInput call-surface shard. */
+	{{MODULE_API}} TArray<FAutoBindPlanEntry> GetGeneratedEnhancedInputPlanEntries(
+		const FString& GeneratedCommentTag
+	);
+
+
+}

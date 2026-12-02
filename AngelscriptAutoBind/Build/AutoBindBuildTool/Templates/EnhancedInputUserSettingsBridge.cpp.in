@@ -1,0 +1,52 @@
+// Copyright Cuviss Studio. All Rights Reserved.
+// __ASAB_GENERATED_COMMENT_TAG__
+// ASAB_GENERATED_OWNER=__ASAB_GENERATED_OWNER__
+// ASAB_GENERATED_VERSION=__ASAB_GENERATED_VERSION__
+#include "Generated/EnhancedInput/UEnhancedInputUserSettings_Bridge.h"
+
+#include "AngelscriptManualBindCoreAdapter.h"
+#include "AngelscriptManualBindCoreRegistry.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include <atomic>
+#endif
+
+namespace
+{
+	#if WITH_DEV_AUTOMATION_TESTS
+	std::atomic<int32> UserSettingsBridgeEntryCount{0};
+	std::atomic<int32> UserSettingsNativeFallbackCount{0};
+	std::atomic<int32> UserSettingsQualifiedSuperEntryCount{0};
+	#endif
+
+}
+
+__ASAB_TARGET_DEFINITIONS__
+
+#if WITH_DEV_AUTOMATION_TESTS
+int32 UEnhancedInputUserSettings_Bridge::GetBridgeEntryCountForTesting()
+{
+	return IsInGameThread() ? UserSettingsBridgeEntryCount.load() : 0;
+}
+
+int32 UEnhancedInputUserSettings_Bridge::GetNativeFallbackCountForTesting()
+{
+	return IsInGameThread() ? UserSettingsNativeFallbackCount.load() : 0;
+}
+
+int32 UEnhancedInputUserSettings_Bridge::GetQualifiedSuperEntryCountForTesting()
+{
+	return IsInGameThread() ? UserSettingsQualifiedSuperEntryCount.load() : 0;
+}
+
+void UEnhancedInputUserSettings_Bridge::ResetInvocationCountersForTesting()
+{
+	if (!IsInGameThread())
+	{
+		return;
+	}
+	UserSettingsBridgeEntryCount.store(0);
+	UserSettingsNativeFallbackCount.store(0);
+	UserSettingsQualifiedSuperEntryCount.store(0);
+}
+#endif

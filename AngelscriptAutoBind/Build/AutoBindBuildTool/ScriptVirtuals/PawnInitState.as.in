@@ -1,0 +1,52 @@
+class UShimSpikeComp : UPawnComponent
+{
+    UPROPERTY() int Initialized = 0;
+    UPROPERTY() int InitializeCalls = 0;
+    UPROPERTY() int Handled = 0;
+    UPROPERTY() int Registered = 0;
+    UPROPERTY() int Unregistered = 0;
+    FString SuperText() const { return "Super::OnRegister()"; }
+    bool HasNativeInheritance()
+    {
+        UPawnComponent PawnBase = this;
+        UActorComponent ComponentBase = this;
+        return PawnBase != nullptr && ComponentBase != nullptr;
+    }
+    void InitializeComponent() override { Super::InitializeComponent(); Initialized = 17; InitializeCalls++; }
+    void OnRegister() override { Super::OnRegister(); RegisterInitStateFeature(); Registered++; }
+    void OnUnregister() override { UnregisterInitStateFeature(); Unregistered++; Super::OnUnregister(); }
+    FName GetFeatureName() const override { ShimRecordCall(0); return n"ShimSpike17"; }
+    bool CanChangeInitState(UGameFrameworkComponentManager Manager, FGameplayTag Current, FGameplayTag Desired) const override
+    { return Current == Desired || (Manager != nullptr && Desired.IsValid()); }
+    void HandleChangeInitState(UGameFrameworkComponentManager Manager, FGameplayTag Current, FGameplayTag Desired) override
+    { Handled = Current == Desired ? 29 : 31; }
+}
+class UShimSpikeChild : UShimSpikeComp
+{
+    UPROPERTY() int ChildInitializeCalls = 0;
+    void InitializeComponent() override { ChildInitializeCalls++; Super::InitializeComponent(); }
+    FName GetFeatureName() const override { ShimRecordCall(1); return Super::GetFeatureName(); }
+}
+class UShimSpikeGrandchild : UShimSpikeChild
+{
+    UPROPERTY() int GrandchildInitializeCalls = 0;
+    void InitializeComponent() override { GrandchildInitializeCalls++; Super::InitializeComponent(); }
+}
+class UShimSpikeExplicit : UPawnComponent, IGameFrameworkInitStateInterface
+{
+    FName GetFeatureName() const override { return n"ShimSpikeExplicit"; }
+}
+class UShimSpikeMissing : UPawnComponent {}
+class UShimSpikeException : UPawnComponent
+{
+    FName GetFeatureName() const override
+    {
+        UObject Missing;
+        return Missing.GetName();
+    }
+}
+void ShimExternalInitialize(UShimSpikeComp Value) { Value.InitializeComponent(); }
+FName ShimExternalFeature(UShimSpikeComp Value) { return Value.GetFeatureName(); }
+void ShimExternalNative(UAbilitySystemComponent Value) { Value.InitializeComponent(); }
+
+FName ShimExternalMissing(UShimSpikeMissing Value) { return Value.GetFeatureName(); }

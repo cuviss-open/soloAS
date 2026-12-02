@@ -1,0 +1,172 @@
+// Copyright Cuviss Studio. All Rights Reserved.
+#include "AngelscriptAutoBindGenerated.h"
+#include "AngelscriptManualBindCoreRegistry.h"
+
+// __ASAB_GENERATED_COMMENT_TAG__: origin=cpp | module=GameplayTags | symbol=generated-shard | purpose=generated source provenance | docs=This file is reproducible from this template. | reproducible=true | manual-edit=forbidden
+// Generated shard; change the ini tag and regenerate this file to update provenance comments.
+/**
+ * Generated GameplayTags output is a deterministic plan shard. Runtime
+ * registration is performed only by the Core single-callback execution path.
+ */
+namespace AngelscriptAutoBind
+{
+
+	// The generated shard deliberately depends only on the public Core contract;
+	// it must remain usable when the editor-only Generator module is unavailable.
+	namespace
+	{
+		constexpr int32 GameplayTagsModuleLength = 12;
+
+		FString TypeBindingId(const TCHAR* TypeName, int32 TypeNameLength)
+		{
+			return FString::Printf(
+				TEXT("ASAB.Binding.v1|module=%d:GameplayTags|name=%d:%s|signature=4:type|kind=0"),
+				GameplayTagsModuleLength,
+				TypeNameLength,
+				TypeName);
+		}
+
+		FString RegistrationKey(const TCHAR* Name, int32 NameLength, const TCHAR* Signature, int32 SignatureLength)
+		{
+			return FString::Printf(
+				TEXT("ASAB.Registration.v1|module=%d:GameplayTags|name=%d:%s|signature=%d:%s"),
+				GameplayTagsModuleLength,
+				NameLength,
+				Name,
+				SignatureLength,
+				Signature);
+		}
+
+		FString TypeFingerprint(const TCHAR* TypeName, int32 TypeNameLength)
+		{
+			return FString::Printf(
+				TEXT("ASAB.Fingerprint.v1|module=12:GameplayTags|name=%d:%s|signature=4:type|kind=0|script-module=12:GameplayTags|script-name=%d:%s|script-signature=4:type|ownership=2|public=1|blueprint=0|overrideable=0|read=0|write=0|const=0|bitfield=0|static=0|array=0|reflected=0|disposition=1"),
+				TypeNameLength, TypeName, TypeNameLength, TypeName);
+		}
+
+		bool IsValidGeneratedCommentTag(const FString& Tag)
+		{
+			return !Tag.IsEmpty() && !Tag.TrimStartAndEnd().IsEmpty()
+				&& !Tag.Contains(TEXT("\n")) && !Tag.Contains(TEXT("\r"))
+				&& !Tag.Contains(TEXT("\\")) && !Tag.Contains(TEXT("/*"))
+				&& !Tag.Contains(TEXT("*/")) && !Tag.Contains(TEXT("//"));
+		}
+
+		FString MethodFingerprint(const TCHAR* Name, int32 NameLength, const TCHAR* Signature, int32 SignatureLength)
+		{
+			return FString::Printf(
+				TEXT("ASAB.Fingerprint.v1|module=12:GameplayTags|name=%d:%s|signature=%d:%s|kind=2|script-module=12:GameplayTags|script-name=%d:%s|script-signature=%d:%s|ownership=2|public=1|blueprint=0|overrideable=0|read=0|write=0|const=1|bitfield=0|static=0|array=0|reflected=0|disposition=0"),
+				NameLength, Name, SignatureLength, Signature,
+				NameLength, Name, SignatureLength, Signature);
+		}
+
+		FAutoBindPlanEntry MakeSuppressedType(const TCHAR* TypeName, int32 TypeNameLength, const FString& GeneratedCommentTag)
+		{
+			FAutoBindPlanEntry Entry;
+			Entry.BindingId = TypeBindingId(TypeName, TypeNameLength);
+			Entry.RegistrationKey = RegistrationKey(TypeName, TypeNameLength, TEXT("type"), 4);
+			Entry.Fingerprint = TypeFingerprint(TypeName, TypeNameLength);
+			Entry.Module = FName(TEXT("GameplayTags"));
+			Entry.ScriptModule = TEXT("GameplayTags");
+			Entry.ScriptQualifiedName = TypeName;
+			Entry.ScriptSignature = TEXT("type");
+			Entry.AdapterKind = TEXT("TypeEvidence");
+			Entry.Kind = EAutoBindBindingKind::TypeDeclaration;
+			Entry.Stage = EAutoBindStage::TypeDeclaration;
+			Entry.Source = EAutoBindSource::Manual;
+			Entry.Disposition = EAutoBindDisposition::Suppressed;
+			Entry.bEnabled = true;
+			Entry.bExecutable = false;
+			Entry.SourceDocumentation = FString::Printf(TEXT("Existing reflected type %s."), TypeName);
+			Entry.GeneratedCommentTagReference = GeneratedCommentTag;
+			Entry.ClaimGroup = TypeName;
+			return Entry;
+		}
+
+		FAutoBindPlanEntry MakeCandidate(
+			const TCHAR* Name,
+			int32 NameLength,
+			const TCHAR* Signature,
+			int32 SignatureLength,
+			const TCHAR* Documentation,
+			const TArray<FString>& Requires,
+			const FString& GeneratedCommentTag)
+		{
+			FAutoBindPlanEntry Entry;
+			Entry.BindingId = FString::Printf(
+				TEXT("ASAB.Binding.v1|module=%d:GameplayTags|name=%d:%s|signature=%d:%s|kind=2"),
+				GameplayTagsModuleLength,
+				NameLength,
+				Name,
+				SignatureLength,
+				Signature);
+			Entry.RegistrationKey = RegistrationKey(Name, NameLength, Signature, SignatureLength);
+			Entry.Fingerprint = MethodFingerprint(Name, NameLength, Signature, SignatureLength);
+			Entry.Module = FName(TEXT("GameplayTags"));
+			Entry.ScriptModule = TEXT("GameplayTags");
+			Entry.ScriptQualifiedName = Name;
+			Entry.ScriptSignature = Signature;
+			Entry.AdapterKind = TEXT("GameplayTagsMethod");
+			Entry.Kind = EAutoBindBindingKind::Function;
+			Entry.Stage = EAutoBindStage::Function;
+			Entry.Requires = Requires;
+			Entry.Source = EAutoBindSource::GeneratedDirect;
+			Entry.Disposition = EAutoBindDisposition::Executable;
+			Entry.bEnabled = true;
+			Entry.bExecutable = true;
+			Entry.SourceDocumentation = Documentation;
+			Entry.GeneratedCommentTagReference = GeneratedCommentTag;
+			Entry.ClaimGroup = Name;
+			return Entry;
+		}
+	}
+
+	ANGELSCRIPTAUTOBINDGENERATED_API TArray<FAutoBindPlanEntry> GetGeneratedGameplayTagsPlanEntries(const FString& GeneratedCommentTag)
+	{
+		if (!IsValidGeneratedCommentTag(GeneratedCommentTag))
+		{
+			return TArray<FAutoBindPlanEntry>();
+		}
+		const FString GameplayTag = TEXT("FGameplayTag");
+		const FString GameplayTagContainer = TEXT("FGameplayTagContainer");
+		const FString IsValidIndex = TEXT("FGameplayTagContainer::IsValidIndex");
+		const FString GetByIndex = TEXT("FGameplayTagContainer::GetByIndex");
+		const FString IsValidIndexSignature = TEXT("bool(int32) const");
+		const FString GetByIndexSignature = TEXT("FGameplayTag(int32) const");
+
+		TArray<FAutoBindPlanEntry> Entries;
+		// __ASAB_GENERATED_COMMENT_TAG__: origin=cpp | module=GameplayTags | symbol=FGameplayTag | purpose=existing reflected type prerequisite | docs=Existing reflected type FGameplayTag. | reproducible=true | manual-edit=forbidden
+		Entries.Add(MakeSuppressedType(*GameplayTag, GameplayTag.Len(), GeneratedCommentTag));
+		// __ASAB_GENERATED_COMMENT_TAG__: origin=cpp | module=GameplayTags | symbol=FGameplayTagContainer | purpose=existing reflected type prerequisite | docs=Existing reflected type FGameplayTagContainer. | reproducible=true | manual-edit=forbidden
+		Entries.Add(MakeSuppressedType(*GameplayTagContainer, GameplayTagContainer.Len(), GeneratedCommentTag));
+
+		TArray<FString> IsValidIndexRequires;
+		IsValidIndexRequires.Add(TypeBindingId(*GameplayTagContainer, GameplayTagContainer.Len()));
+		// __ASAB_GENERATED_COMMENT_TAG__: origin=cpp | module=GameplayTags | symbol=FGameplayTagContainer::IsValidIndex | purpose=direct container index guard | docs=Returns whether the container has a tag at the requested index. | reproducible=true | manual-edit=forbidden
+		Entries.Add(MakeCandidate(
+			*IsValidIndex,
+			IsValidIndex.Len(),
+			*IsValidIndexSignature,
+			IsValidIndexSignature.Len(),
+			TEXT("Returns whether the container has a tag at the requested index."),
+			IsValidIndexRequires, GeneratedCommentTag));
+
+		TArray<FString> GetByIndexRequires;
+		GetByIndexRequires.Add(TypeBindingId(*GameplayTagContainer, GameplayTagContainer.Len()));
+		GetByIndexRequires.Add(TypeBindingId(*GameplayTag, GameplayTag.Len()));
+		// __ASAB_GENERATED_COMMENT_TAG__: origin=cpp | module=GameplayTags | symbol=FGameplayTagContainer::GetByIndex | purpose=direct container tag access | docs=Returns the tag at the requested index or an empty tag. | reproducible=true | manual-edit=forbidden
+		Entries.Add(MakeCandidate(
+			*GetByIndex,
+			GetByIndex.Len(),
+			*GetByIndexSignature,
+			GetByIndexSignature.Len(),
+			TEXT("Returns the tag at the requested index or an empty tag."),
+			GetByIndexRequires, GeneratedCommentTag));
+		Entries.Sort([](const FAutoBindPlanEntry& Left, const FAutoBindPlanEntry& Right)
+		{
+			return Left.BindingId < Right.BindingId;
+		});
+
+		return Entries;
+	}
+}

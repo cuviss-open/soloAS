@@ -1,0 +1,31 @@
+// Copyright Cuviss Studio. All Rights Reserved.
+// Test fixture for the B7h Border event binding batch: the migrated
+// BindOnMouseButton*Event mixins register a UObject function on the engine
+// FOnPointerEvent dynamic delegate through BindUFunction, which resolves the
+// target by name at execution time. AS test functions have no UObject self,
+// so this probe carries the UFUNCTION whose signature matches the delegate:
+// (FGeometry, const FPointerEvent&) -> FEventReply.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/Widget.h"
+#include "Input/Events.h"
+
+#include "B7hBorderEventProbe.generated.h"
+
+UCLASS(BlueprintType)
+class {{MODULE_API}} UB7hBorderEventProbe : public UObject
+{
+	GENERATED_BODY()
+
+public:
+	UFUNCTION()
+	FEventReply OnBorderPointerEvent(FGeometry MyGeometry, const FPointerEvent& MouseEvent)
+	{
+		CallCount += 1;
+		return FEventReply(false);
+	}
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 CallCount = 0;
+};

@@ -1,0 +1,35 @@
+// Copyright Cuviss Studio. All Rights Reserved.
+// Test fixture for the B6c GameFrameworkComponentManager mixin batch: the
+// engine rejects unbound extension handlers, and AS test functions have no
+// UObject self to bind, so this probe receives the bridged dynamic-delegate
+// callbacks and records them for assertions.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "UObject/Object.h"
+
+#include "B6cExtensionProbe.generated.h"
+
+UCLASS(BlueprintType)
+class {{MODULE_API}} UB6cExtensionProbe : public UObject
+{
+	GENERATED_BODY()
+
+public:
+	UFUNCTION()
+	void HandleExtension(AActor* Actor, FName EventName)
+	{
+		CallCount += 1;
+		LastEventName = EventName;
+		LastActor = Actor;
+	}
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 CallCount = 0;
+
+	UPROPERTY(BlueprintReadOnly)
+	FName LastEventName;
+
+	UPROPERTY(BlueprintReadOnly)
+	TObjectPtr<AActor> LastActor;
+};

@@ -22,6 +22,10 @@
 #include "GameFeatureData.h"
 #include "Misc/CoreDelegates.h"
 #include "Misc/App.h"
+#if WITH_EDITOR
+#include "HAL/IConsoleManager.h"
+#include "Misc/OutputDevice.h"
+#endif
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
 #include "Misc/AutomationTest.h"
 #endif
@@ -109,6 +113,20 @@ public:
 
 		FModKitApiClassification::Startup();
 		FModKitModRegistry::Startup();
+#if WITH_EDITOR
+        ActiveScriptRootsCommand = IConsoleManager::Get().RegisterConsoleCommand(
+            TEXT("ModKit.DeveloperTools.ActiveScriptRoots"), TEXT("Reports active FeatureMod script roots to editor tools."),
+            FConsoleCommandWithArgsAndOutputDeviceDelegate::CreateLambda([](const TArray<FString>&, FOutputDevice& Output)
+            {
+                TArray<FString> Names;
+                FModKitModRegistry::GetActivatedModNames(Names);
+                for (const FString& Name : Names)
+                {
+                    FString Root, Relative;
+                    if (FModKitModRegistry::GetModScriptPaths(Name, Root, Relative)) Output.Log(*Root);
+                }
+            }), ECVF_Default);
+#endif
 		FModKitCompilationManager::Startup();
 		FModKitRuntimeOps::Startup();
 
@@ -127,6 +145,13 @@ public:
 
 	virtual void ShutdownModule() override
 	{
+#if WITH_EDITOR
+        if (ActiveScriptRootsCommand)
+        {
+            IConsoleManager::Get().UnregisterConsoleObject(ActiveScriptRootsCommand);
+            ActiveScriptRootsCommand = nullptr;
+        }
+#endif
 		RevokeCoreProviders();
 		if (DebugServerStartHandle.IsValid() || FModKitDebugAccess::IsRetained()
 			|| FModKitCompilationManager::HasProviders() || FModKitSignature::HasSourceValidator()
@@ -148,6 +173,9 @@ public:
 	}
 
 private:
+#if WITH_EDITOR
+    IConsoleCommand* ActiveScriptRootsCommand = nullptr;
+#endif
 	void RevokeCoreProviders()
 	{
 		FModKitRuntimeOps::Shutdown();

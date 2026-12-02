@@ -1,0 +1,619 @@
+#include "CoreMinimal.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+// Copyright Cuviss Studio. All Rights Reserved.
+#include "AngelscriptAutoBindGenerator.h"
+#include "AngelscriptAutoBindGenerated.h"
+
+#include "Algo/Reverse.h"
+#include "HAL/FileManager.h"
+#include "Misc/AutomationTest.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+
+namespace
+{
+	using namespace AngelscriptAutoBind;
+
+	bool FindAutoBindPluginBaseDir(FString& OutBaseDir)
+	{
+		OutBaseDir = FPaths::Combine(FPaths::ProjectPluginsDir(), TEXT("soloAS/AngelscriptAutoBind"));
+		return !OutBaseDir.IsEmpty();
+	}
+
+	FSymbolDescription MakePublicValueMember()
+	{
+		FSymbolDescription Symbol;
+		Symbol.Kind = ESymbolKind::DataMember;
+		Symbol.Ownership = ESymbolOwnership::Value;
+		Symbol.bPublic = true;
+		return Symbol;
+	}
+
+	bool IsUnsupported(const FDataMemberClassification& Classification)
+	{
+		return Classification.Disposition == ESymbolDisposition::Unsupported;
+	}
+
+	FSymbolDescription MakeFunctionSymbol(const TCHAR* Name, const TCHAR* Signature)
+	{
+		FSymbolDescription Symbol;
+		Symbol.TargetModule = TEXT("GameplayTags");
+		Symbol.QualifiedName = Name;
+		Symbol.Signature = Signature;
+		Symbol.ScriptModule = TEXT("GameplayTags");
+		Symbol.ScriptQualifiedName = Name;
+		Symbol.ScriptSignature = Signature;
+		Symbol.Kind = ESymbolKind::Function;
+		Symbol.Disposition = ESymbolDisposition::AutoBind;
+		Symbol.SourceDocumentation = TEXT("stable documentation");
+		return Symbol;
+	}
+
+	FAutoBindPolymorphicCandidateFacts MakePolymorphicCandidateFacts()
+	{
+		FAutoBindPolymorphicCandidateFacts Facts;
+		Facts.CandidateId = TEXT("candidate.game-thread");
+		Facts.TargetModule = TEXT("CandidateModule");
+		Facts.QualifiedName = TEXT("FGameThreadCandidate");
+		Facts.Ownership = ESymbolOwnership::Shared;
+		Facts.bPolymorphic = true;
+		Facts.bPublic = true;
+		Facts.bExported = true;
+		Facts.bCallable = true;
+		Facts.bAbiSafe = true;
+		Facts.bNativePathPreserved = true;
+
+		FAutoBindCandidateCallSiteFact FactoryCallSite;
+		FactoryCallSite.Identity = TEXT("FGameThreadCandidate::MakeInstance");
+		FactoryCallSite.ThreadDomain = EAutoBindThreadDomain::GameThread;
+		Facts.CallSites.Add(MoveTemp(FactoryCallSite));
+
+		FAutoBindCandidateCallSiteFact VirtualCallSite;
+		VirtualCallSite.Identity = TEXT("FGameThreadCandidate::VirtualCall");
+		VirtualCallSite.ThreadDomain = EAutoBindThreadDomain::GameThread;
+		Facts.CallSites.Add(MoveTemp(VirtualCallSite));
+		return Facts;
+	}
+
+	FAutoBindCanonicalCallSignature MakeCanonicalSignature(
+		const TCHAR* ReturnType,
+		EAutoBindCallShape Shape = EAutoBindCallShape::Method,
+		bool bConst = false,
+		const TCHAR* ParameterType = nullptr,
+		const TCHAR* Direction = nullptr)
+	{
+		FAutoBindCanonicalCallSignature Signature;
+		Signature.ReturnType = ReturnType;
+		Signature.Shape = Shape;
+		Signature.bConst = bConst;
+		Signature.CanonicalSignatureProfile = CanonicalSignatureProfileVersion;
+		Signature.HiddenCallTransformProfile = HiddenCallTransformProfileVersion;
+		if (ParameterType != nullptr)
+		{
+			FAutoBindCanonicalParameter Parameter;
+			Parameter.Type = ParameterType;
+			Parameter.Direction = Direction == nullptr ? TEXT("in") : Direction;
+			Signature.Parameters.Add(MoveTemp(Parameter));
+		}
+		return Signature;
+	}
+
+	FAutoBindReflectedSurface MakeReflectedSurface(
+		const TCHAR* Owner,
+		const TCHAR* OriginalName,
+		const FAutoBindCanonicalCallSignature& Signature,
+		bool bEvent = false,
+		bool bCallable = true,
+		bool bPure = false,
+		bool bScriptCallable = false,
+		bool bOccupied = false)
+	{
+		FAutoBindReflectedSurface Surface;
+		Surface.OwnerIdentity = Owner;
+		Surface.CppQualifiedName = FString::Printf(TEXT("%s::%s"), Owner, OriginalName);
+		Surface.NameInput.OriginalName = OriginalName;
+		Surface.NameInput.FunctionIdentity = Surface.CppQualifiedName;
+		Surface.NameInput.bBlueprintEvent = bEvent;
+		if (bOccupied)
+		{
+			FRuntimeScriptNameInput::FPeer Peer;
+			Peer.FunctionIdentity = FString::Printf(TEXT("%s::Peer"), Owner);
+			Peer.RawName = OriginalName;
+			Peer.bFactsKnown = true;
+			Peer.bBlueprintCallable = true;
+			Surface.NameInput.OwnerPeers.Add(MoveTemp(Peer));
+		}
+		Surface.Signature = Signature;
+		Surface.bFactsKnown = true;
+		Surface.bBlueprintCallable = bCallable;
+		Surface.bBlueprintPure = bPure;
+		Surface.bScriptCallable = bScriptCallable;
+		return Surface;
+	}
+
+	FAutoBindGeneratedSurface MakeGeneratedSurface(
+		const TCHAR* BindingId,
+		const TCHAR* Owner,
+		const TCHAR* OriginalName,
+		const TCHAR* GeneratedName,
+		const FAutoBindCanonicalCallSignature& Signature)
+	{
+		FAutoBindGeneratedSurface Surface;
+		Surface.BindingId = BindingId;
+		Surface.OwnerIdentity = Owner;
+		Surface.CppQualifiedName = FString::Printf(TEXT("%s::%s"), Owner, OriginalName);
+		Surface.OriginalName = OriginalName;
+		Surface.GeneratedName = GeneratedName;
+		Surface.bFinalNameKnown = true;
+		Surface.NameTransformProfile = RuntimeScriptNameProfile;
+		Surface.Signature = Signature;
+		return Surface;
+	}
+
+	bool LoadGameplayTagsTemplateAndShard(FString& OutTemplate, FString& OutShard)
+	{
+		FString BaseDir;
+		if (!FindAutoBindPluginBaseDir(BaseDir)) return false;
+		const FString TemplatePath = FPaths::Combine(
+			BaseDir,
+			TEXT("Build/AutoBindBuildTool/ProjectTemplates/Plans/GameplayTagsBindings.cpp.in"));
+		if (!FFileHelper::LoadFileToString(OutTemplate, *TemplatePath))
+		{
+			return false;
+		}
+		OutShard = EmitGameplayTagsSourceFromTemplate(OutTemplate, TEXT("CS.AngelscriptAutoBind.Generated"));
+		const FString OutputPath = FPaths::Combine(FPaths::ProjectIntermediateDir(), TEXT("AngelscriptAutoBindTests/GameplayTagsBindings.inl"));
+		return !OutShard.IsEmpty()
+			&& IFileManager::Get().MakeDirectory(*FPaths::GetPath(OutputPath), true)
+			&& FFileHelper::SaveStringToFile(OutShard, *OutputPath);
+	}
+
+	bool LoadAssetRegistryTemplateAndShard(FString& OutTemplate, FString& OutShard)
+	{
+		FString BaseDir;
+		if (!FindAutoBindPluginBaseDir(BaseDir)) return false;
+		const FString TemplatePath = FPaths::Combine(
+			BaseDir,
+			TEXT("Build/AutoBindBuildTool/ProjectTemplates/Plans/AssetRegistryBindings.cpp.in"));
+		if (!FFileHelper::LoadFileToString(OutTemplate, *TemplatePath))
+		{
+			return false;
+		}
+		OutShard = EmitAssetRegistrySourceFromTemplate(OutTemplate, TEXT("CS.AngelscriptAutoBind.Generated"));
+		const FString OutputPath = FPaths::Combine(FPaths::ProjectIntermediateDir(), TEXT("AngelscriptAutoBindTests/AssetRegistryBindings.inl"));
+		return !OutShard.IsEmpty()
+			&& IFileManager::Get().MakeDirectory(*FPaths::GetPath(OutputPath), true)
+			&& FFileHelper::SaveStringToFile(OutShard, *OutputPath);
+	}
+
+	bool LoadEnhancedInputTemplateAndShard(FString& OutTemplate, FString& OutShard)
+	{
+		FString BaseDir;
+		if (!FindAutoBindPluginBaseDir(BaseDir)) return false;
+		const FString TemplatePath = FPaths::Combine(
+			BaseDir,
+			TEXT("Build/AutoBindBuildTool/ProjectTemplates/Plans/EnhancedInputBindings.cpp.in"));
+		if (!FFileHelper::LoadFileToString(OutTemplate, *TemplatePath))
+		{
+			return false;
+		}
+		OutShard = EmitEnhancedInputSourceFromTemplate(OutTemplate, TEXT("CS.AngelscriptAutoBind.Generated"));
+		const FString OutputPath = FPaths::Combine(FPaths::ProjectIntermediateDir(), TEXT("AngelscriptAutoBindTests/EnhancedInputBindings.inl"));
+		return !OutShard.IsEmpty()
+			&& IFileManager::Get().MakeDirectory(*FPaths::GetPath(OutputPath), true)
+			&& FFileHelper::SaveStringToFile(OutShard, *OutputPath);
+	}
+
+	int32 CountText(const FString& Text, const FString& Needle)
+	{
+		int32 Count = 0;
+		int32 SearchFrom = 0;
+		while (SearchFrom < Text.Len())
+		{
+			const int32 FoundAt = Text.Find(Needle, ESearchCase::CaseSensitive, ESearchDir::FromStart, SearchFrom);
+			if (FoundAt == INDEX_NONE)
+			{
+				break;
+			}
+			++Count;
+			SearchFrom = FoundAt + Needle.Len();
+		}
+		return Count;
+	}
+
+	FString MakeHeaderContractJson(const FString& Symbols)
+	{
+		return FString::Printf(TEXT(
+			"{\"contract\":{\"schemaVersion\":1,\"frontendVersion\":\"header-libclang-v1\",\"toolVersion\":\"clang-19.1.5\",\"toolSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"digestVerification\":\"launcher-verified-v1\",\"targetModule\":\"AssetRegistry\",\"declaringModule\":\"CoreUObject\",\"engineProfile\":\"ue-5.7.4-hazelight\",\"target\":\"Editor\",\"platform\":\"Win64\",\"config\":\"Development\",\"engineProvenance\":\"ue-commit\",\"ubtProvenance\":\"ubt-commit\",\"inputDigest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"compileCommand\":\"clang-command-1\",\"compileCommandDigest\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"compileCommandMatchCount\":1,\"compileArgumentCount\":3,\"includePathCount\":0,\"defineCount\":0,\"headerPath\":\"Engine/Source/Runtime/CoreUObject/Public/AssetRegistry/AssetData.h\",\"compileArguments\":[\"-x\",\"c++\",\"-fsyntax-only\"],\"compileArgumentSemantics\":[\"language\",\"syntax-only\"],\"includePaths\":[],\"defines\":[]},\"symbols\":[%s],\"inheritanceEdges\":[],\"typeFacets\":[]}"), *Symbols);
+	}
+
+	FString MakeHeaderContractJsonWithEdges(const FString& Symbols, const FString& Edges)
+	{
+		return MakeHeaderContractJson(Symbols).Replace(
+			TEXT("\"inheritanceEdges\":[]"),
+			*FString::Printf(TEXT("\"inheritanceEdges\":[%s]"), *Edges));
+	}
+
+	FString MakeInheritanceEdgeJson(const FString& Access = TEXT("public"), const FString& HeaderPath = TEXT("Engine/Source/Runtime/CoreUObject/Public/AssetRegistry/AssetData.h"))
+	{
+		return FString::Printf(TEXT("{\"targetModule\":\"AssetRegistry\",\"declaringModule\":\"CoreUObject\",\"derivedOwnerModule\":\"CoreUObject\",\"baseOwnerKnown\":false,\"baseOwnerModule\":\"\",\"derivedCanonicalName\":\"FDerived\",\"baseCanonicalName\":\"FBase\",\"derivedUsr\":\"c:@S@Derived\",\"baseUsr\":\"c:@S@Base\",\"headerPath\":\"%s\",\"line\":20,\"column\":3,\"access\":\"%s\",\"virtual\":true,\"virtualKnown\":true,\"templateDependent\":false,\"templateDependentKnown\":true,\"resolved\":true,\"resolvedKnown\":true}"), *HeaderPath, *Access);
+	}
+
+	FString MakeHeaderContractJsonWithTypeFacets(const FString& Symbols, const FString& Facets)
+	{
+		return MakeHeaderContractJson(Symbols).Replace(
+			TEXT("\"typeFacets\":[]"),
+			*FString::Printf(TEXT("\"typeFacets\":[%s]"), *Facets));
+	}
+
+	FString MakeTypeFacetJson(bool bComplete = true)
+	{
+		return FString::Printf(TEXT("{\"targetModule\":\"AssetRegistry\",\"declaringModule\":\"CoreUObject\",\"ownerModule\":\"CoreUObject\",\"canonicalName\":\"FDerived\",\"usr\":\"c:@S@Derived\",\"headerPath\":\"Engine/Source/Runtime/CoreUObject/Public/AssetRegistry/AssetData.h\",\"definition\":true,\"definitionKnown\":true,\"virtualScanComplete\":%s,\"virtualScanCompleteKnown\":true,\"directVirtualMethods\":false,\"directVirtualMethodsKnown\":%s,\"slicingRisk\":false,\"slicingRiskKnown\":%s}"),
+			bComplete ? TEXT("true") : TEXT("false"), bComplete ? TEXT("true") : TEXT("false"), bComplete ? TEXT("true") : TEXT("false"));
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FAngelscriptAutoBindAssetRegistryPlanTest,
+	"AngelscriptAutoBind.Generator.AssetRegistryPlan",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FAngelscriptAutoBindAssetRegistryPlanTest::RunTest(const FString& Parameters)
+{
+	const FString Tag = TEXT("CS.Project.AutoBind.Generated");
+	FString TemplateText;
+	FString IntermediateOutput;
+	TestTrue(TEXT("AssetRegistry template and Intermediate output are loadable"), LoadAssetRegistryTemplateAndShard(TemplateText, IntermediateOutput));
+	if (TemplateText.IsEmpty() || IntermediateOutput.IsEmpty())
+	{
+		return false;
+	}
+	TestEqual(TEXT("AssetRegistry template has one provenance placeholder per shard claim"), CountText(TemplateText, TEXT("__ASAB_GENERATED_COMMENT_TAG__")), 5);
+	const FString Emitted = EmitAssetRegistrySourceFromTemplate(TemplateText, Tag);
+	const FString DefaultEmitted = EmitAssetRegistrySourceFromTemplate(TemplateText, TEXT("CS.AngelscriptAutoBind.Generated"));
+	TestTrue(TEXT("default AssetRegistry emission equals Intermediate output byte-for-byte"), DefaultEmitted == IntermediateOutput);
+	TestFalse(TEXT("AssetRegistry emission leaves no unresolved placeholder"), Emitted.Contains(TEXT("__ASAB_GENERATED_COMMENT_TAG__")));
+	TestEqual(TEXT("all AssetRegistry provenance comments carry configured tag"), CountText(Emitted, Tag), 5);
+	TestTrue(TEXT("custom AssetRegistry emission changes only the configured tag"),
+		Emitted == IntermediateOutput.Replace(TEXT("CS.AngelscriptAutoBind.Generated"), *Tag));
+	TestTrue(TEXT("AssetRegistry source preserves target and declaring modules"), Emitted.Contains(TEXT("target-module=AssetRegistry")) && Emitted.Contains(TEXT("declaring-module=CoreUObject")));
+	TestTrue(TEXT("AssetRegistry invalid tag fails closed"), EmitAssetRegistrySourceFromTemplate(TemplateText, TEXT("CS//Invalid")).IsEmpty());
+
+	const TArray<FAutoBindPlanEntry> Entries = GetGeneratedAssetRegistryPlanEntries(Tag);
+	TestEqual(TEXT("AssetRegistry shard has two prerequisites and two direct methods"), Entries.Num(), 4);
+	if (Entries.Num() != 4)
+	{
+		return false;
+	}
+	int32 TypeCount = 0;
+	int32 MethodCount = 0;
+	for (const FAutoBindPlanEntry& Entry : Entries)
+	{
+		TestEqual(TEXT("AssetRegistry target module is preserved"), Entry.Module, FName(TEXT("AssetRegistry")));
+		TestEqual(TEXT("AssetRegistry plan carries configured tag"), Entry.GeneratedCommentTagReference, Tag);
+		TestTrue(TEXT("AssetRegistry plan has complete identity"), !Entry.BindingId.IsEmpty() && !Entry.RegistrationKey.IsEmpty() && !Entry.Fingerprint.IsEmpty());
+		if (Entry.Kind == EAutoBindBindingKind::TypeDeclaration)
+		{
+			++TypeCount;
+			TestEqual(TEXT("type prerequisite uses TypeEvidence"), Entry.AdapterKind, FString(TEXT("TypeEvidence")));
+			TestTrue(TEXT("type prerequisite is exact suppressed evidence"), Entry.Source == EAutoBindSource::Manual && !Entry.bExecutable);
+		}
+		else
+		{
+			++MethodCount;
+			TestEqual(TEXT("method uses AssetRegistry adapter"), Entry.AdapterKind, FString(TEXT("AssetRegistryMethod")));
+			TestTrue(TEXT("method is direct executable function"), Entry.Kind == EAutoBindBindingKind::Function && Entry.Source == EAutoBindSource::GeneratedDirect && Entry.bExecutable);
+			TestTrue(TEXT("method declares at least one type prerequisite"), Entry.Requires.Num() > 0);
+			TestTrue(TEXT("method retains CoreUObject declaring module provenance"), Entry.SourceDocumentation.Contains(TEXT("declaring-module=CoreUObject")));
+		}
+	}
+	TestEqual(TEXT("two type prerequisites are emitted"), TypeCount, 2);
+	TestEqual(TEXT("two direct methods are emitted"), MethodCount, 2);
+	const FAutoBindPlanEntry* AssetDataType = Entries.FindByPredicate([](const FAutoBindPlanEntry& Entry)
+	{
+		return Entry.ScriptQualifiedName == TEXT("FAssetData") && Entry.Kind == EAutoBindBindingKind::TypeDeclaration;
+	});
+	const FAutoBindPlanEntry* PrimaryAssetIdType = Entries.FindByPredicate([](const FAutoBindPlanEntry& Entry)
+	{
+		return Entry.ScriptQualifiedName == TEXT("FPrimaryAssetId") && Entry.Kind == EAutoBindBindingKind::TypeDeclaration;
+	});
+	const FAutoBindPlanEntry* PrimaryMethod = Entries.FindByPredicate([](const FAutoBindPlanEntry& Entry)
+	{
+		return Entry.ScriptQualifiedName == TEXT("FAssetData::GetPrimaryAssetId");
+	});
+	const FAutoBindPlanEntry* TopLevelMethod = Entries.FindByPredicate([](const FAutoBindPlanEntry& Entry)
+	{
+		return Entry.ScriptQualifiedName == TEXT("FAssetData::IsTopLevelAsset");
+	});
+	if (!TestNotNull(TEXT("FAssetData type prerequisite is present"), AssetDataType)
+		|| !TestNotNull(TEXT("FPrimaryAssetId type prerequisite is present"), PrimaryAssetIdType)
+		|| !TestNotNull(TEXT("GetPrimaryAssetId plan entry is present"), PrimaryMethod)
+		|| !TestNotNull(TEXT("IsTopLevelAsset plan entry is present"), TopLevelMethod))
+	{
+		return false;
+	}
+	TestEqual(TEXT("GetPrimaryAssetId has exactly two prerequisites"), PrimaryMethod->Requires.Num(), 2);
+	TestTrue(TEXT("GetPrimaryAssetId requires FAssetData"), PrimaryMethod->Requires.Contains(AssetDataType->BindingId));
+	TestTrue(TEXT("GetPrimaryAssetId requires FPrimaryAssetId"), PrimaryMethod->Requires.Contains(PrimaryAssetIdType->BindingId));
+	TestEqual(TEXT("IsTopLevelAsset has exactly one prerequisite"), TopLevelMethod->Requires.Num(), 1);
+	TestTrue(TEXT("IsTopLevelAsset requires FAssetData"), TopLevelMethod->Requires.Contains(AssetDataType->BindingId));
+
+	FAutoBindPlan FullPlan;
+	FullPlan.Entries = Entries;
+	FAutoBindScheduler Scheduler;
+	const FAutoBindPreflightResult Preflight = Scheduler.Preflight(FullPlan);
+	TestTrue(TEXT("complete AssetRegistry plan passes Core preflight"), Preflight.bSuccess);
+	TestEqual(TEXT("preflight retains both executable methods"), Preflight.OrderedPlan.Num(), 2);
+	if (Preflight.OrderedPlan.Num() == 2)
+	{
+		TestTrue(TEXT("preflight keeps executable entries in BindingId order"), Preflight.OrderedPlan[0].BindingId < Preflight.OrderedPlan[1].BindingId);
+		TestEqual(TEXT("preflight sorts IsTopLevelAsset first by BindingId"), Preflight.OrderedPlan[0].ScriptQualifiedName, FString(TEXT("FAssetData::IsTopLevelAsset")));
+		TestEqual(TEXT("preflight sorts GetPrimaryAssetId second by BindingId"), Preflight.OrderedPlan[1].ScriptQualifiedName, FString(TEXT("FAssetData::GetPrimaryAssetId")));
+	}
+
+	const TArray<FAutoBindPlanEntry> Repeat = GetGeneratedAssetRegistryPlanEntries(Tag);
+	TestEqual(TEXT("repeated generation has stable output"), Repeat.Num(), Entries.Num());
+	for (int32 Index = 0; Index < Entries.Num() && Index < Repeat.Num(); ++Index)
+	{
+		TestEqual(TEXT("stable BindingId"), Repeat[Index].BindingId, Entries[Index].BindingId);
+		TestEqual(TEXT("stable registration key"), Repeat[Index].RegistrationKey, Entries[Index].RegistrationKey);
+		TestEqual(TEXT("stable fingerprint"), Repeat[Index].Fingerprint, Entries[Index].Fingerprint);
+		TestEqual(TEXT("stable requirements"), Repeat[Index].Requires, Entries[Index].Requires);
+	}
+	TestTrue(TEXT("invalid tag rejects AssetRegistry shard"), GetGeneratedAssetRegistryPlanEntries(TEXT("CS//Invalid")).IsEmpty());
+
+	FSymbolDescription AssetMethod = MakeFunctionSymbol(TEXT("FAssetData::GetPrimaryAssetId"), TEXT("FPrimaryAssetId() const"));
+	AssetMethod.TargetModule = TEXT("AssetRegistry");
+	AssetMethod.ScriptModule = TEXT("AssetRegistry");
+	TestEqual(TEXT("module mapping selects AssetRegistry adapter without API-name matching"), ResolveAdapterKind(AssetMethod), FString(TEXT("AssetRegistryMethod")));
+	FSymbolDescription UnknownMethod = AssetMethod;
+	UnknownMethod.TargetModule = TEXT("UnknownModule");
+	UnknownMethod.AdapterKind.Reset();
+	TestTrue(TEXT("unknown module has no unsafe implicit adapter"), ResolveAdapterKind(UnknownMethod).IsEmpty());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FAngelscriptAutoBindEnhancedInputManifestTest,
+	"AngelscriptAutoBind.Generator.EnhancedInputManifest",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FAngelscriptAutoBindEnhancedInputManifestTest::RunTest(const FString& Parameters)
+{
+	const FEnhancedInputAuditInput Audit = MakeEnhancedInputAuditInput();
+	FString AuditReason;
+	TestTrue(TEXT("checked-in EnhancedInput audit facts validate"), ValidateEnhancedInputAudit(Audit, &AuditReason));
+	TestTrue(TEXT("audit has exact Haze header digest"), Audit.HeaderSha256 == TEXT("6e0fd6a449740a3b1599e35508aff6893c73bdc5c1b7bfec31da6edce1a52459"));
+	const FAutoBindEnhancedInputManifest Manifest = BuildEnhancedInputManifest(Audit);
+	TestTrue(TEXT("EnhancedInput manifest is valid"), Manifest.bValid && Manifest.bAuditAccepted);
+	TestEqual(TEXT("manifest has native and K2 claims"), Manifest.Entries.Num(), 2);
+	const FAutoBindEnhancedInputManifestEntry* Native = Manifest.Entries.FindByPredicate([](const FAutoBindEnhancedInputManifestEntry& Entry)
+	{
+		return Entry.CppQualifiedName.EndsWith(TEXT("::FindKeyMapping"));
+	});
+	const FAutoBindEnhancedInputManifestEntry* K2 = Manifest.Entries.FindByPredicate([](const FAutoBindEnhancedInputManifestEntry& Entry)
+	{
+		return Entry.CppQualifiedName.EndsWith(TEXT("::K2_FindKeyMapping"));
+	});
+	TestNotNull(TEXT("native claim exists"), Native);
+	TestNotNull(TEXT("K2 claim exists"), K2);
+	if (Native != nullptr && K2 != nullptr)
+	{
+		TestTrue(TEXT("native and K2 IDs are distinct"), Native->BindingId != K2->BindingId && Native->RegistrationKey != K2->RegistrationKey && Native->Fingerprint != K2->Fingerprint);
+		TestEqual(TEXT("native and K2 share final AS name"), Native->FinalName, K2->FinalName);
+		TestTrue(TEXT("native is overload coexistence and executable"), Native->Decision == EAutoBindNameArbitrationDecision::OverloadCoexistence && Native->bExecutable);
+		TestTrue(TEXT("native name fingerprint matches the audited public function"), Native->Fingerprint.Contains(TEXT("name-arbitration=69:ASAB.NameFingerprint.v1.sha1=096e5c7b10f462ef9fe190960b0a8cf2c723531f")));
+		TestTrue(TEXT("native keeps virtual fact but forbids AS override"), Native->bVirtual && !Native->bAsOverrideable && Native->bNativeDirectAudited && Native->Provenance.Contains(TEXT("no-as-override")));
+		TestTrue(TEXT("K2 is reflected fallback and suppressed"), K2->Decision == EAutoBindNameArbitrationDecision::ReflectedFallback && !K2->bExecutable);
+		TestTrue(TEXT("K2 name fingerprint matches the audited public function"), K2->Fingerprint.Contains(TEXT("name-arbitration=69:ASAB.NameFingerprint.v1.sha1=7808b9764e6f8a9221499b62e0e60b33a3f76695")));
+	}
+
+	FEnhancedInputAuditInput BadAudit = Audit;
+	BadAudit.HeaderSha256[0] = BadAudit.HeaderSha256[0] == TEXT('0') ? TEXT('1') : TEXT('0');
+	const FAutoBindEnhancedInputManifest Rejected = BuildEnhancedInputManifest(BadAudit);
+	const FAutoBindEnhancedInputManifestEntry* RejectedNative = Rejected.Entries.FindByPredicate([](const FAutoBindEnhancedInputManifestEntry& Entry)
+	{
+		return Entry.CppQualifiedName.EndsWith(TEXT("::FindKeyMapping"));
+	});
+	TestFalse(TEXT("header audit mismatch rejects the native direct exception"), RejectedNative != nullptr && RejectedNative->bExecutable);
+	TestTrue(TEXT("audit mismatch records a curated reason"), RejectedNative != nullptr && RejectedNative->Decision == EAutoBindNameArbitrationDecision::Curated && RejectedNative->Reason == TEXT("enhanced-input-header-digest-mismatch"));
+	TestTrue(TEXT("arbitration decision flip changes the plan fingerprint"), Native != nullptr && RejectedNative != nullptr && Native->Fingerprint != RejectedNative->Fingerprint);
+
+	const FString Tag = TEXT("CS.Project.AutoBind.Generated");
+	const TArray<FAutoBindPlanEntry> GeneratedPlan = MakeEnhancedInputPlanEntries(Tag);
+	const TArray<FAutoBindPlanEntry> ShardPlan = GetGeneratedEnhancedInputPlanEntries(Tag);
+	TestEqual(TEXT("generator emits three type prerequisites and two method claims"), GeneratedPlan.Num(), 5);
+	TestEqual(TEXT("Intermediate output has the same deterministic plan"), ShardPlan.Num(), GeneratedPlan.Num());
+	TestTrue(TEXT("EnhancedInput Off keeps the complete template plan"), ShardPlan.Num() == 5);
+	for (int32 Index = 0; Index < GeneratedPlan.Num() && Index < ShardPlan.Num(); ++Index)
+	{
+		TestEqual(TEXT("BindingId is manifest-derived"), ShardPlan[Index].BindingId, GeneratedPlan[Index].BindingId);
+		TestEqual(TEXT("RegistrationKey is manifest-derived"), ShardPlan[Index].RegistrationKey, GeneratedPlan[Index].RegistrationKey);
+		TestEqual(TEXT("Fingerprint is manifest-derived"), ShardPlan[Index].Fingerprint, GeneratedPlan[Index].Fingerprint);
+		TestEqual(TEXT("requirements are deterministic"), ShardPlan[Index].Requires, GeneratedPlan[Index].Requires);
+		TestEqual(TEXT("configured comment tag is carried"), ShardPlan[Index].GeneratedCommentTagReference, Tag);
+	}
+	const FAutoBindPlanEntry* NativePlan = GeneratedPlan.FindByPredicate([](const FAutoBindPlanEntry& Entry)
+	{
+		return Entry.BindingId.Contains(TEXT("FindKeyMapping|signature=50:"));
+	});
+	TestNotNull(TEXT("native plan entry is present"), NativePlan);
+	if (NativePlan != nullptr)
+	{
+		TestEqual(TEXT("native plan has three type prerequisites"), NativePlan->Requires.Num(), 3);
+		TestEqual(TEXT("native plan uses EnhancedInput adapter"), NativePlan->AdapterKind, FString(TEXT("EnhancedInputMethod")));
+		TestTrue(TEXT("native plan provenance is complete"), NativePlan->SourceDocumentation.Contains(TEXT("native-direct-audited")) && NativePlan->SourceDocumentation.Contains(TEXT("no-as-override")));
+	}
+	const FAutoBindPlanEntry* K2Plan = GeneratedPlan.FindByPredicate([](const FAutoBindPlanEntry& Entry)
+	{
+		return Entry.BindingId.Contains(TEXT("K2_FindKeyMapping"));
+	});
+	TestNotNull(TEXT("reflected K2 competitor remains represented in the plan"), K2Plan);
+	if (K2Plan != nullptr)
+	{
+		TestTrue(TEXT("missing reflected K2 method is non-executable and cannot fail native direct execution"), K2Plan->Source == EAutoBindSource::Reflected && K2Plan->Disposition == EAutoBindDisposition::Curated && !K2Plan->bExecutable);
+		TestTrue(TEXT("K2 competitor only depends on type evidence"), K2Plan->Requires.Num() == 3);
+	}
+
+	FString TemplateText;
+	FString IntermediateOutput;
+	TestTrue(TEXT("EnhancedInput template and Intermediate output are loadable"), LoadEnhancedInputTemplateAndShard(TemplateText, IntermediateOutput));
+	TestEqual(TEXT("default template emission matches Intermediate output"), EmitEnhancedInputSourceFromTemplate(TemplateText, TEXT("CS.AngelscriptAutoBind.Generated")), IntermediateOutput);
+	const FString CustomOutput = EmitEnhancedInputSourceFromTemplate(TemplateText, Tag);
+	TestTrue(TEXT("custom tag emission is deterministic"), CustomOutput == IntermediateOutput.Replace(TEXT("CS.AngelscriptAutoBind.Generated"), *Tag));
+	TestEqual(TEXT("every EnhancedInput provenance comment carries the custom tag"), CountText(CustomOutput, Tag), 5);
+	TestFalse(TEXT("custom EnhancedInput output has no default tag leak"), CustomOutput.Contains(TEXT("CS.AngelscriptAutoBind.Generated")));
+	TestFalse(TEXT("Intermediate output has no Generator dependency"), IntermediateOutput.Contains(TEXT("AngelscriptAutoBindGenerator.h")) || IntermediateOutput.Contains(TEXT("BuildEnhancedInputManifest")));
+	TestFalse(TEXT("invalid tag fails closed"), GetGeneratedEnhancedInputPlanEntries(TEXT("CS//Invalid")).Num() > 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FAngelscriptAutoBindGameplayTagsInventoryTest,
+	"AngelscriptAutoBind.Generator.GameplayTagsInventory",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FAngelscriptAutoBindGameplayTagsInventoryTest::RunTest(const FString& Parameters)
+{
+	const FReflectionInventory First = BuildGameplayTagsInventory();
+	const FReflectionInventory Second = BuildGameplayTagsInventory();
+	TestTrue(TEXT("GameplayTags reflection inventory is complete"), First.bComplete);
+	TestTrue(TEXT("inventory classification conservation holds"), First.ValidateConservation());
+	TestEqual(TEXT("every curated or unsupported symbol has an explicit reason"), First.GetUnexplainedSkipCount(), 0);
+	AddInfo(FString::Printf(
+		TEXT("generator-report module=%s symbols=%d unexplained-skips=%d"),
+		*First.TargetModule,
+		First.Entries.Num(),
+		First.GetUnexplainedSkipCount()));
+	TestEqual(TEXT("classification counts conserve total"),
+		First.GetClassificationCount(EInventoryClassification::ExistingAccessor)
+		+ First.GetClassificationCount(EInventoryClassification::GeneratedCandidate)
+		+ First.GetClassificationCount(EInventoryClassification::Reflected)
+		+ First.GetClassificationCount(EInventoryClassification::Curated)
+		+ First.GetClassificationCount(EInventoryClassification::Unsupported),
+		First.Entries.Num());
+	TestEqual(TEXT("inventory is deterministic"), First.Entries.Num(), Second.Entries.Num());
+	for (int32 Index = 0; Index < First.Entries.Num() && Index < Second.Entries.Num(); ++Index)
+	{
+		TestTrue(
+			TEXT("inventory preserves deterministic input order"),
+			First.Entries[Index].Symbol.QualifiedName == Second.Entries[Index].Symbol.QualifiedName
+			&& First.Entries[Index].Symbol.Signature == Second.Entries[Index].Symbol.Signature
+			&& First.Entries[Index].Classification == Second.Entries[Index].Classification);
+	}
+
+	const FInventoryEntry* TagName = First.Entries.FindByPredicate([](const FInventoryEntry& Entry)
+	{
+		return Entry.Symbol.QualifiedName == TEXT("FGameplayTag::TagName");
+	});
+	TestNotNull(TEXT("TagName is represented in inventory"), TagName);
+	if (TagName != nullptr)
+	{
+		TestTrue(TEXT("TagName remains an existing accessor claim"), TagName->Classification == EInventoryClassification::ExistingAccessor);
+		TestFalse(TEXT("TagName is not falsely marked C++ public"), TagName->Symbol.bPublic);
+		TestTrue(TEXT("TagName has source documentation"), !TagName->Symbol.SourceDocumentation.IsEmpty());
+	}
+
+	const FInventoryEntry* GameplayTags = First.Entries.FindByPredicate([](const FInventoryEntry& Entry)
+	{
+		return Entry.Symbol.QualifiedName == TEXT("FGameplayTagContainer::GameplayTags");
+	});
+	TestNotNull(TEXT("GameplayTags array is represented in inventory"), GameplayTags);
+	if (GameplayTags != nullptr)
+	{
+		TestTrue(TEXT("GameplayTags array uses reflected classification"), GameplayTags->Classification == EInventoryClassification::Reflected);
+		TestTrue(TEXT("GameplayTags array has Blueprint access evidence"), GameplayTags->Symbol.bBlueprintAccessible);
+		TestFalse(TEXT("GameplayTags array is not falsely marked C++ public"), GameplayTags->Symbol.bPublic);
+	}
+
+	const FInventoryEntry* ParentTags = First.Entries.FindByPredicate([](const FInventoryEntry& Entry)
+	{
+		return Entry.Symbol.QualifiedName == TEXT("FGameplayTagContainer::ParentTags");
+	});
+	TestNotNull(TEXT("ParentTags is represented in inventory"), ParentTags);
+	if (ParentTags != nullptr)
+	{
+		TestTrue(TEXT("ParentTags internal storage is unsupported"), ParentTags->Classification == EInventoryClassification::Unsupported);
+		TestTrue(TEXT("ParentTags reason is explicit"), ParentTags->Symbol.Reason.Contains(TEXT("internal")));
+		TestFalse(TEXT("ParentTags has no Blueprint access evidence"), ParentTags->Symbol.bBlueprintAccessible);
+	}
+
+	const FInventoryEntry* IsValidIndex = First.Entries.FindByPredicate([](const FInventoryEntry& Entry)
+	{
+		return Entry.Symbol.QualifiedName == TEXT("FGameplayTagContainer::IsValidIndex");
+	});
+	const FInventoryEntry* GetByIndex = First.Entries.FindByPredicate([](const FInventoryEntry& Entry)
+	{
+		return Entry.Symbol.QualifiedName == TEXT("FGameplayTagContainer::GetByIndex");
+	});
+	TestNotNull(TEXT("IsValidIndex candidate is declared"), IsValidIndex);
+	TestNotNull(TEXT("GetByIndex candidate is declared"), GetByIndex);
+	if (IsValidIndex != nullptr && GetByIndex != nullptr)
+	{
+		TestTrue(TEXT("IsValidIndex is a generated candidate"), IsValidIndex->Classification == EInventoryClassification::GeneratedCandidate);
+		TestTrue(TEXT("GetByIndex is a generated candidate"), GetByIndex->Classification == EInventoryClassification::GeneratedCandidate);
+		TestTrue(TEXT("candidate requires its reflected type"), IsValidIndex->Requires.Num() == 1 && GetByIndex->Requires.Num() == 2);
+		TestTrue(TEXT("candidate documentation is emitted"), !IsValidIndex->Symbol.SourceDocumentation.IsEmpty() && !GetByIndex->Symbol.SourceDocumentation.IsEmpty());
+	}
+
+	const FString CustomTag = TEXT("CS.Project.AutoBind.Generated");
+	const TArray<FAutoBindPlanEntry> Plan = MakeGameplayTagsPlanEntries(CustomTag);
+	TestEqual(TEXT("two type prerequisites and two candidates enter plan"), Plan.Num(), 4);
+	for (const FAutoBindPlanEntry& Entry : Plan)
+	{
+		TestEqual(TEXT("plan carries actual generated tag"), Entry.GeneratedCommentTagReference, CustomTag);
+		if (Entry.Kind == EAutoBindBindingKind::Function)
+		{
+			TestTrue(TEXT("plan candidate requires type declarations"), Entry.Requires.Num() >= 1 && !Entry.Requires[0].IsEmpty());
+			TestTrue(TEXT("plan candidate is executable only once"), Entry.bExecutable);
+		}
+		else
+		{
+			TestTrue(TEXT("type prerequisite is suppressed"), Entry.Source == EAutoBindSource::Manual && !Entry.bExecutable);
+		}
+	}
+	const TArray<FAutoBindPlanEntry> Emitted = GetGeneratedGameplayTagsPlanEntries(CustomTag);
+	TestEqual(TEXT("generated shard has the same four entries"), Emitted.Num(), Plan.Num());
+	for (int32 Index = 0; Index < Plan.Num() && Index < Emitted.Num(); ++Index)
+	{
+		TestEqual(TEXT("snapshot BindingId matches"), Emitted[Index].BindingId, Plan[Index].BindingId);
+		TestEqual(TEXT("snapshot RegistrationKey matches"), Emitted[Index].RegistrationKey, Plan[Index].RegistrationKey);
+		TestEqual(TEXT("snapshot Fingerprint matches"), Emitted[Index].Fingerprint, Plan[Index].Fingerprint);
+		TestEqual(TEXT("snapshot Requires matches"), Emitted[Index].Requires, Plan[Index].Requires);
+		TestEqual(TEXT("snapshot generated tag matches"), Emitted[Index].GeneratedCommentTagReference, CustomTag);
+	}
+	TestTrue(TEXT("invalid generated tag fails closed in source plan"), MakeGameplayTagsPlanEntries(TEXT("CS//Invalid")).IsEmpty());
+	TestTrue(TEXT("invalid generated tag fails closed in generated shard"), GetGeneratedGameplayTagsPlanEntries(TEXT("CS//Invalid")).IsEmpty());
+
+	FSymbolDescription VirtualMethod = MakeFunctionSymbol(TEXT("Owner::VirtualMethod"), TEXT("()"));
+	VirtualMethod.Kind = ESymbolKind::Method;
+	VirtualMethod.bScriptOverrideable = true;
+	const FAutoBindPlanEntry VirtualEntry = MakePlanEntry(
+		VirtualMethod,
+		EAutoBindStage::Function,
+		TArray<FString>(),
+		TEXT("CS.AngelscriptAutoBind.Generated"));
+	TestTrue(TEXT("script-overrideable method cannot use GeneratedDirect"), VirtualEntry.Source != EAutoBindSource::GeneratedDirect);
+	TestTrue(TEXT("script-overrideable method is curated but not executable"), !VirtualEntry.bExecutable && VirtualEntry.Disposition == EAutoBindDisposition::Curated);
+
+	FSymbolDescription BlueprintEvent = MakeFunctionSymbol(TEXT("Owner::BlueprintEvent"), TEXT("()"));
+	BlueprintEvent.Kind = ESymbolKind::Method;
+	BlueprintEvent.bScriptOverrideable = true;
+	const FAutoBindPlanEntry BlueprintEntry = MakePlanEntry(
+		BlueprintEvent,
+		EAutoBindStage::Function,
+		TArray<FString>(),
+		TEXT("CS.AngelscriptAutoBind.Generated"));
+	TestTrue(TEXT("BlueprintEvent method follows the direct-thunk prohibition"), BlueprintEntry.Source != EAutoBindSource::GeneratedDirect && !BlueprintEntry.bExecutable && BlueprintEntry.Disposition == EAutoBindDisposition::Curated);
+
+	if (IsValidIndex != nullptr && GetByIndex != nullptr)
+	{
+		TestTrue(TEXT("method candidates explicitly disable script override"), !IsValidIndex->Symbol.bScriptOverrideable && !GetByIndex->Symbol.bScriptOverrideable);
+	}
+
+	return true;
+}
+
+
+#endif

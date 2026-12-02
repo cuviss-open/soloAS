@@ -1,0 +1,172 @@
+#include "CoreMinimal.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+// Copyright Cuviss Studio. All Rights Reserved.
+#include "AngelscriptManualBindCoreAdapter.h"
+#include "AngelscriptInclude.h"
+#include "AngelscriptManager.h"
+#include "GameplayTagContainer.h"
+#include "Misc/AutomationTest.h"
+
+namespace AngelscriptAutoBind::TestSupport
+{
+	ANGELSCRIPTMANUALBINDCOREADAPTER_API asIScriptFunction* FindUniqueManagerProbe(asIScriptEngine* Engine, int32& OutCount);
+}
+
+namespace
+{
+	using namespace AngelscriptAutoBind;
+
+	asIScriptFunction* FindUniqueMethod(asITypeInfo* Type, asIScriptEngine* Engine, const TCHAR* Name, const TCHAR* ReturnType, bool& bMultiple)
+	{
+		bMultiple = false;
+		FTCHARToUTF8 ReturnTypeUtf8(ReturnType);
+		FTCHARToUTF8 ParamTypeUtf8(TEXT("int32"));
+		const int ExpectedReturnTypeId = Engine->GetTypeIdByDecl(ReturnTypeUtf8.Get());
+		const int ExpectedParamTypeId = Engine->GetTypeIdByDecl(ParamTypeUtf8.Get());
+		asIScriptFunction* Match = nullptr;
+		for (asUINT Index = 0; Index < Type->GetMethodCount(); ++Index)
+		{
+			asIScriptFunction* Candidate = Type->GetMethodByIndex(Index);
+			if (Candidate == nullptr || FString(ANSI_TO_TCHAR(Candidate->GetName())) != Name
+				|| Candidate->GetFuncType() != asFUNC_SYSTEM || Candidate->GetObjectType() != Type
+				|| !Candidate->IsReadOnly() || Candidate->GetParamCount() != 1)
+			{
+				continue;
+			}
+			asDWORD ReturnFlags = 0;
+			if (Candidate->GetReturnTypeId(&ReturnFlags) != ExpectedReturnTypeId || ReturnFlags != 0)
+			{
+				continue;
+			}
+			int ParamTypeId = 0;
+			asDWORD ParamFlags = 0;
+			if (Candidate->GetParam(0, &ParamTypeId, &ParamFlags) < 0)
+			{
+				return nullptr;
+			}
+			if (ParamTypeId != ExpectedParamTypeId || ParamFlags != 0)
+			{
+				continue;
+			}
+			if (Match != nullptr)
+			{
+				bMultiple = true;
+				return nullptr;
+			}
+			Match = Candidate;
+		}
+		return Match;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FAngelscriptAutoBindGameplayTagsRuntimeTest,
+	"AngelscriptAutoBind.Adapter.GameplayTags.RuntimePlan",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+
+bool FAngelscriptAutoBindGameplayTagsRuntimeTest::RunTest(const FString& Parameters)
+{
+	using namespace AngelscriptAutoBind;
+	asIScriptEngine* Engine = FAngelscriptManager::Get().GetScriptEngine();
+	TestNotNull(TEXT("public Angelscript engine is available"), Engine);
+	if (Engine == nullptr)
+	{
+		return false;
+	}
+
+	FTCHARToUTF8 TypeDecl(TEXT("FGameplayTagContainer"));
+	asITypeInfo* Type = Engine->GetTypeInfoByDecl(TypeDecl.Get());
+	TestNotNull(TEXT("FGameplayTagContainer is visible to the VM"), Type);
+	if (Type == nullptr)
+	{
+		return false;
+	}
+
+	bool bIsValidIndexMultiple = false;
+	bool bGetByIndexMultiple = false;
+	asIScriptFunction* IsValidIndex = FindUniqueMethod(Type, Engine, TEXT("IsValidIndex"), TEXT("bool"), bIsValidIndexMultiple);
+	asIScriptFunction* GetByIndex = FindUniqueMethod(Type, Engine, TEXT("GetByIndex"), TEXT("FGameplayTag"), bGetByIndexMultiple);
+	TestNotNull(TEXT("IsValidIndex exact declaration is visible"), IsValidIndex);
+	TestNotNull(TEXT("GetByIndex exact declaration is visible"), GetByIndex);
+	TestFalse(TEXT("IsValidIndex shape is unique"), bIsValidIndexMultiple);
+	TestFalse(TEXT("GetByIndex shape is unique"), bGetByIndexMultiple);
+	if (IsValidIndex != nullptr)
+	{
+		TestTrue(TEXT("IsValidIndex is a system function"), IsValidIndex->GetFuncType() == asFUNC_SYSTEM);
+		TestTrue(TEXT("IsValidIndex object type is FGameplayTagContainer"), IsValidIndex->GetObjectType() == Type);
+	}
+	if (GetByIndex != nullptr)
+	{
+		TestTrue(TEXT("GetByIndex is a system function"), GetByIndex->GetFuncType() == asFUNC_SYSTEM);
+		TestTrue(TEXT("GetByIndex object type is FGameplayTagContainer"), GetByIndex->GetObjectType() == Type);
+	}
+
+	int32 ProbeCount = 0;
+	asIScriptFunction* Probe = AngelscriptAutoBind::TestSupport::FindUniqueManagerProbe(Engine, ProbeCount);
+	bool bManagerProbeResult = true;
+	if (ProbeCount == 0)
+	{
+		AddInfo(TEXT("manager integration fixture is not installed; SoloASIntegration.AutoBind.ManagerPipeline owns the fail-closed behavior gate"));
+	}
+	else
+	{
+		TestEqual(TEXT("manager probe is unique across Public AS modules"), ProbeCount, 1);
+		if (ProbeCount != 1 || Probe == nullptr)
+		{
+			return false;
+		}
+		asIScriptContext* Context = Engine->CreateContext();
+		TestNotNull(TEXT("Public AS context is available"), Context);
+		if (Context == nullptr)
+		{
+			return false;
+		}
+		const int PrepareResult = Context->Prepare(Probe);
+		TestEqual(TEXT("manager probe prepares"), PrepareResult, 0);
+		const int ExecuteResult = PrepareResult == 0 ? Context->Execute() : asERROR;
+		TestEqual(TEXT("manager probe executes"), ExecuteResult, asEXECUTION_FINISHED);
+		bManagerProbeResult = PrepareResult == 0
+			&& ExecuteResult == asEXECUTION_FINISHED
+			&& Context->GetReturnByte() != 0;
+		TestTrue(TEXT("manager-compiled GameplayTags behavior probe returns true"), bManagerProbeResult);
+		Context->Release();
+	}
+
+	TestTrue(TEXT("single callback reached terminal success"),
+		GetAutoBindCallbackState() == EAdapterCallbackState::Succeeded);
+	TestEqual(TEXT("single callback executes once"), GetAutoBindCallbackExecutionCount(), 1);
+	const TMap<FString, FString>& Provenance = GetAutoBindProvenanceLedger();
+	// The emitted ledger excludes these non-exported symbols. ManualCore's
+	// existing public method bind owns the fallback; it is not a generated claim.
+	auto AssertManualCoreOwner = [this, &Provenance](const TCHAR* MethodName)
+	{
+		int32 OwnerCount = 0;
+		const FString* Owner = nullptr;
+		for (const TPair<FString, FString>& Item : Provenance)
+		{
+			if (Item.Key.Contains(MethodName))
+			{
+				++OwnerCount;
+				Owner = &Item.Value;
+			}
+		}
+		TestEqual(FString::Printf(TEXT("%s has exactly one provenance owner"), MethodName), OwnerCount, 1);
+		if (Owner != nullptr)
+		{
+			TestTrue(FString::Printf(TEXT("%s owner records a stable registration key"), MethodName),
+				Owner->Contains(TEXT("registration=ASAB.Registration.v1|")));
+			TArray<FString> Fields;
+			Owner->ParseIntoArray(Fields, TEXT("|"), false);
+			TestTrue(FString::Printf(TEXT("%s owner records the ManualCore public binder"), MethodName),
+				Fields.Contains(TEXT("origin=autobind")) && Owner->StartsWith(TEXT("epoch=")));
+			TestFalse(FString::Printf(TEXT("%s fallback is not credited to the generated producer"), MethodName),
+				Fields.Contains(TEXT("origin=autobind-generated-direct")));
+		}
+	};
+	AssertManualCoreOwner(TEXT("FGameplayTagContainer::IsValidIndex"));
+	AssertManualCoreOwner(TEXT("FGameplayTagContainer::GetByIndex"));
+	return bManagerProbeResult;
+}
+
+#endif // WITH_DEV_AUTOMATION_TESTS

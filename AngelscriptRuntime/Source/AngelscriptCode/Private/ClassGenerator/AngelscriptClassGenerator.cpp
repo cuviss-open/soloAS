@@ -3271,6 +3271,9 @@ int32 FAngelscriptClassGenerator::AddClassProperties(TSharedPtr<FAngelscriptClas
 			Params.Struct = InStruct;
 			Params.Outer = InStruct;
 			Params.PropertyName = FName(PropDesc->GetUnrealPropertyName());
+                                                                                                         
+			Params.bTransient = PropDesc->bTransient;
+                                                                                                       
 
 			FProperty* NewProperty = PropertyType.CreateProperty(Params);
 

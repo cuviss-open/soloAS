@@ -231,6 +231,7 @@ IMPLEMENT_MODULE(FSoloASCoreExtensionsModule, SoloASCoreExtensions)
 
 #else
 #include "Core/SoloASCoreExtensionsModule.h"
+#include "ScriptVirtuals.h"
 #include "BlueprintStructs/BlueprintStructsExtension.h"
 #include "AngelscriptCodeModule.h"
 namespace SoloASCoreExtensions { void StartPackagingProducer(); void StopPackagingProducer(); }
@@ -250,6 +251,7 @@ void FSoloASCoreExtensionsModule::StartupModule()
     SoloASCoreExtensions::StartRemovedScriptClassReclamation();
     SoloASCoreExtensions::BlueprintInheritance::StartQuickCalls();
     SoloASCoreExtensions::BlueprintInheritance::StartBlueprintImports();
+    SoloASCoreExtensions::ScriptVirtuals::Start();
     // Interface conversion rebuilds chunks before the native-super consumer rewrites them.
     SoloASCoreExtensions::ScriptInterfaces::Start();
     SoloASCoreExtensions::NativeEventSuper::Start();
@@ -281,6 +283,7 @@ void FSoloASCoreExtensionsModule::ShutdownModule()
     SoloASCoreExtensions::Algorithms::Stop();
     SoloASCoreExtensions::NativeEventSuper::Stop();
     SoloASCoreExtensions::ScriptInterfaces::Stop();
+    SoloASCoreExtensions::ScriptVirtuals::Stop();
     SoloASCoreExtensions::BlueprintInheritance::StopBlueprintImports();
     SoloASCoreExtensions::BlueprintInheritance::StopQuickCalls();
     SoloASCoreExtensions::StopRemovedScriptClassReclamation();

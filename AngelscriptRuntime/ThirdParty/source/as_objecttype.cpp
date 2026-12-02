@@ -45,6 +45,11 @@
 #include "as_objecttype.h"
 #include "as_configgroup.h"
 #include "as_scriptengine.h"
+                                                                                                     
+#if WITH_EDITOR
+#include "AngelscriptBinds.h"
+#endif
+                                                                                                   
 
 BEGIN_AS_NAMESPACE
 
@@ -95,6 +100,12 @@ asITypeInfo *asCObjectType::GetChildFuncdef(asUINT index) const
 void asCObjectType::DestroyInternal()
 {
 	if( engine == 0 ) return;
+                                                                                                     
+#if WITH_EDITOR
+    if (AngelscriptCoreExtensionPoints::RegistrationOriginCapture.load(std::memory_order_acquire))
+        AngelscriptCoreExtensionPoints::Private::ForgetRegistrationOriginObject(static_cast<asITypeInfo*>(this));
+#endif
+                                                                                                   
 
 	// Skip this for list patterns as they do not increase the references
 	if( flags & asOBJ_LIST_PATTERN )

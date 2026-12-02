@@ -1,0 +1,50 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "VersionName": "0.4.0",
+  "FriendlyName": "Angelscript Manual Bind Core",
+  "Description": "Core Unreal Engine manual bindings and shared binding infrastructure.",
+  "Category": "Scripting",
+  "CreatedBy": "Cuviss Studio",
+  "EnabledByDefault": true,
+  "CanContainContent": false,
+  "IsBetaVersion": true,
+  "Installed": false,
+  "Modules": [
+    {
+      "Name": "AngelscriptManualBindCoreFoundation",
+      "Type": "Runtime",
+      "LoadingPhase": "Default"
+    },
+    {
+      "Name": "AngelscriptManualBindCoreAdapter",
+      "Type": "Runtime",
+      "LoadingPhase": "Default"
+    },
+    {
+      "Name": "AngelscriptManualBindCoreRegistry",
+      "Type": "Runtime",
+      "LoadingPhase": "Default"
+    },
+    {
+      "Name": "AngelscriptManualBindCore",
+      "Type": "Runtime",
+      "LoadingPhase": "Default"
+    },
+    {
+      "Name": "AngelscriptManualBindCoreEditor",
+      "Type": "Editor",
+      "LoadingPhase": "PreDefault"
+    }
+  ],
+  "Plugins": [
+    {
+      "Name": "SoloASBridge",
+      "Enabled": true
+    },
+    {
+      "Name": "Angelscript",
+      "Enabled": true
+    }
+  ]
+}

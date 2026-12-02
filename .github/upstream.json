@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "0.1.2+ue5.8.4",
+  "version": "0.4.0",
   "epic": {
     "tag": "5.8.4-release",
     "commit": "f45729c0b6f097038e72b52d366a62baeca3275b",

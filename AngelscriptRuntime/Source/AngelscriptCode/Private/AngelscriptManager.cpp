@@ -3634,6 +3634,37 @@ if (!bHadCompileErrors)
                 }
             }
                                                                                                 
+                                                                                                         
+            if (!bHadCompileErrors)
+            {
+                FString Error;
+                if (!AngelscriptCoreExtensionPoints::Private::ValidateNativeStructPropertyDeclarations(CompiledModules, Error))
+                {
+                    bHadCompileErrors = true;
+                    for (const auto& Module : CompiledModules)
+                    {
+                        Module->bCompileError = true;
+                        ScriptCompileError(Module, 1, Error);
+                    }
+                }
+            }
+                                                                                                       
+                                                                                                         
+            if (!bHadCompileErrors && AngelscriptCoreExtensionPoints::Private::GHasScriptVirtualValidator)
+            {
+                FString Error;
+                if (!AngelscriptCoreExtensionPoints::Private::ValidateScriptVirtuals(CompiledModules, Error))
+                {
+                    bHadCompileErrors = true;
+                    if (Error.IsEmpty()) Error = TEXT("Script virtual admission rejected.");
+                    for (auto Module : CompiledModules)
+                    {
+                        Module->bCompileError = true;
+                        ScriptCompileError(Module, 1, Error);
+                    }
+                }
+            }
+                                                                                                       
                                                                                                         
             if (ActiveExplicitReload && !bErrorsBeforeExtensionAdmission && bHadCompileErrors)
                 ActiveExplicitReload->FailureStage = AngelscriptCoreExtensionPoints::EReloadFailureStage::Admission;
