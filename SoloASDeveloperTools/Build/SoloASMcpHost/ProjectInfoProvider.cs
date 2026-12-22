@@ -14,7 +14,7 @@ internal sealed class ProjectInfoProvider
     public ProjectInfoProvider(string projectFile, string engineRoot, string lane)
     {
         _projectFile = Path.GetFullPath(projectFile);
-        _engineRoot = Path.GetFullPath(engineRoot);
+        _engineRoot = EngineLocator.ResolveRoot(engineRoot);
         _lane = lane;
     }
 

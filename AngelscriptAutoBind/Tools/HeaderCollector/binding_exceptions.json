@@ -431,6 +431,161 @@
       "evidence": "Stock UE 5.8.3 Win64 Development: Engine/Source/Runtime/Engine/Classes/Animation/AnimSequence.h:803 declares protected ENGINE_API unconditionally; Engine/Source/Runtime/Engine/Private/Animation/AnimSequence.cpp:5399 is enclosed by WITH_EDITOR at line 4559. Same-seal Game job q20261024T060436_2603684716 failed LNK2001/LNK1120 for ?ClearAllCompressionData@UAnimSequence@@IEAAXXZ; Editor q20261024T054722_4ebc42cadb linked successfully."
     }
   },
+  "nativeSignatures": {
+    "Engine|AudioPluginUtilities::GetDefaultModulationPluginName|const FName &{c=0,r=1,p=0,o=unknown}()": {
+      "header": "Engine/Source/Runtime/Engine/Public/AudioPluginUtilities.h",
+      "engineVersions": ["5.8.4"],
+      "result": "stable-lvalue",
+      "referent": {"mode": "in", "type": "native-name", "header": "Engine/Source/Runtime/Core/Public/UObject/NameTypes.h"},
+      "evidence": "Stock 5.8.4 AudioPluginUtilities.cpp:174 returns a function-static FName; later calls may change its value, but not its address."
+    },
+    "Engine|FCameraExposureSettings::ExportToPostProcessSettings|void{c=0,r=0,p=0,o=value}(FPostProcessSettings *{c=0,r=0,p=1,o=unknown}) const": {
+      "header": "Engine/Source/Runtime/Engine/Classes/Engine/Scene.h",
+      "engineVersions": ["5.8.4"],
+      "pointee": {"name": "FPostProcessSettings", "header": "Engine/Source/Runtime/Engine/Classes/Engine/Scene.h"},
+      "borrowLifetime": "game-thread-synchronous-single-value",
+      "arguments": {"0": {"mode": "raw-borrow", "nullable": false}},
+      "evidence": "Stock 5.8.4 Scene.cpp:236 writes fields of one non-null output struct synchronously; neither it nor the nested settings exporters retain the pointer."
+    },
+    "Engine|FColorGradingSettings::ExportToPostProcessSettings|void{c=0,r=0,p=0,o=value}(FPostProcessSettings *{c=0,r=0,p=1,o=unknown}) const": {
+      "header": "Engine/Source/Runtime/Engine/Classes/Engine/Scene.h",
+      "engineVersions": ["5.8.4"],
+      "pointee": {"name": "FPostProcessSettings", "header": "Engine/Source/Runtime/Engine/Classes/Engine/Scene.h"},
+      "borrowLifetime": "game-thread-synchronous-single-value",
+      "arguments": {"0": {"mode": "raw-borrow", "nullable": false}},
+      "evidence": "Stock 5.8.4 Scene.cpp:16 writes fields of one non-null output struct synchronously; neither it nor the nested settings exporters retain the pointer."
+    },
+    "Engine|FConvolutionBloomSettings::ExportToPostProcessSettings|void{c=0,r=0,p=0,o=value}(FPostProcessSettings *{c=0,r=0,p=1,o=unknown}) const": {
+      "header": "Engine/Source/Runtime/Engine/Classes/Engine/Scene.h",
+      "engineVersions": ["5.8.4"],
+      "pointee": {"name": "FPostProcessSettings", "header": "Engine/Source/Runtime/Engine/Classes/Engine/Scene.h"},
+      "borrowLifetime": "game-thread-synchronous-single-value",
+      "arguments": {"0": {"mode": "raw-borrow", "nullable": false}},
+      "evidence": "Stock 5.8.4 Scene.cpp:125 writes fields of one non-null output struct synchronously; neither it nor the nested settings exporters retain the pointer."
+    },
+    "Engine|FFilmStockSettings::ExportToPostProcessSettings|void{c=0,r=0,p=0,o=value}(FPostProcessSettings *{c=0,r=0,p=1,o=unknown}) const": {
+      "header": "Engine/Source/Runtime/Engine/Classes/Engine/Scene.h",
+      "engineVersions": ["5.8.4"],
+      "pointee": {"name": "FPostProcessSettings", "header": "Engine/Source/Runtime/Engine/Classes/Engine/Scene.h"},
+      "borrowLifetime": "game-thread-synchronous-single-value",
+      "arguments": {"0": {"mode": "raw-borrow", "nullable": false}},
+      "evidence": "Stock 5.8.4 Scene.cpp:75 writes fields of one non-null output struct synchronously; neither it nor the nested settings exporters retain the pointer."
+    },
+    "Engine|FGaussianSumBloomSettings::ExportToPostProcessSettings|void{c=0,r=0,p=0,o=value}(FPostProcessSettings *{c=0,r=0,p=1,o=unknown}) const": {
+      "header": "Engine/Source/Runtime/Engine/Classes/Engine/Scene.h",
+      "engineVersions": ["5.8.4"],
+      "pointee": {"name": "FPostProcessSettings", "header": "Engine/Source/Runtime/Engine/Classes/Engine/Scene.h"},
+      "borrowLifetime": "game-thread-synchronous-single-value",
+      "arguments": {"0": {"mode": "raw-borrow", "nullable": false}},
+      "evidence": "Stock 5.8.4 Scene.cpp:90 writes fields of one non-null output struct synchronously; neither it nor the nested settings exporters retain the pointer."
+    },
+    "Engine|FLensBloomSettings::ExportToPostProcessSettings|void{c=0,r=0,p=0,o=value}(FPostProcessSettings *{c=0,r=0,p=1,o=unknown}) const": {
+      "header": "Engine/Source/Runtime/Engine/Classes/Engine/Scene.h",
+      "engineVersions": ["5.8.4"],
+      "pointee": {"name": "FPostProcessSettings", "header": "Engine/Source/Runtime/Engine/Classes/Engine/Scene.h"},
+      "borrowLifetime": "game-thread-synchronous-single-value",
+      "arguments": {"0": {"mode": "raw-borrow", "nullable": false}},
+      "evidence": "Stock 5.8.4 Scene.cpp:148 writes fields of one non-null output struct synchronously; neither it nor the nested settings exporters retain the pointer."
+    },
+    "Engine|FLensImperfectionSettings::ExportToPostProcessSettings|void{c=0,r=0,p=0,o=value}(FPostProcessSettings *{c=0,r=0,p=1,o=unknown}) const": {
+      "header": "Engine/Source/Runtime/Engine/Classes/Engine/Scene.h",
+      "engineVersions": ["5.8.4"],
+      "pointee": {"name": "FPostProcessSettings", "header": "Engine/Source/Runtime/Engine/Classes/Engine/Scene.h"},
+      "borrowLifetime": "game-thread-synchronous-single-value",
+      "arguments": {"0": {"mode": "raw-borrow", "nullable": false}},
+      "evidence": "Stock 5.8.4 Scene.cpp:179 writes fields of one non-null output struct synchronously; neither it nor the nested settings exporters retain the pointer."
+    },
+    "Engine|FLensSettings::ExportToPostProcessSettings|void{c=0,r=0,p=0,o=value}(FPostProcessSettings *{c=0,r=0,p=1,o=unknown}) const": {
+      "header": "Engine/Source/Runtime/Engine/Classes/Engine/Scene.h",
+      "engineVersions": ["5.8.4"],
+      "pointee": {"name": "FPostProcessSettings", "header": "Engine/Source/Runtime/Engine/Classes/Engine/Scene.h"},
+      "borrowLifetime": "game-thread-synchronous-single-value",
+      "arguments": {"0": {"mode": "raw-borrow", "nullable": false}},
+      "evidence": "Stock 5.8.4 Scene.cpp:190 writes fields of one non-null output struct synchronously; neither it nor the nested settings exporters retain the pointer."
+    },
+    "Engine|FPostProcessSettings::GetDefault|const FPostProcessSettings &{c=0,r=1,p=0,o=unknown}()": {
+      "header": "Engine/Source/Runtime/Engine/Classes/Engine/Scene.h",
+      "engineVersions": ["5.8.4"],
+      "result": "stable-lvalue",
+      "referent": {"mode": "in", "type": "ustruct", "name": "FPostProcessSettings", "header": "Engine/Source/Runtime/Engine/Classes/Engine/Scene.h"},
+      "evidence": "Stock 5.8.4 Scene.cpp:983 returns immutable function-static DefaultSettings."
+    },
+    "Engine|GetGlobalShaderMapDDCGuid|const FGuid &{c=0,r=1,p=0,o=unknown}()": {
+      "header": "Engine/Source/Runtime/Engine/Public/ShaderCompiler.h",
+      "engineVersions": ["5.8.4"],
+      "result": "stable-lvalue",
+      "referent": {"mode": "in", "type": "native-guid"},
+      "evidence": "Stock 5.8.4 ShaderCompiler.cpp:259 returns its own function-static FGuid, initialized once from the shader version registry."
+    },
+    "Engine|GetMaterialShaderMapDDCGuid|const FGuid &{c=0,r=1,p=0,o=unknown}()": {
+      "header": "Engine/Source/Runtime/Engine/Public/ShaderCompiler.h",
+      "engineVersions": ["5.8.4"],
+      "result": "stable-lvalue",
+      "referent": {"mode": "in", "type": "native-guid"},
+      "evidence": "Stock 5.8.4 ShaderCompiler.cpp:265 returns its own function-static FGuid, initialized once from the shader version registry."
+    },
+    "Engine|USkeletalMeshComponent::GetAnimationModePropertyNameChecked|const FName &{c=0,r=1,p=0,o=unknown}()": {
+      "header": "Engine/Source/Runtime/Engine/Classes/Components/SkeletalMeshComponent.h",
+      "engineVersions": ["5.8.4"],
+      "result": "stable-lvalue",
+      "referent": {"mode": "in", "type": "native-name", "header": "Engine/Source/Runtime/Core/Public/UObject/NameTypes.h"},
+      "evidence": "Stock 5.8.4 SkeletalMeshComponent.cpp:5682 returns a function-static property name, independent of any component."
+    },
+    "AssetRegistry|GetDevelopmentAssetRegistryFilename|const wchar_t *{c=0,r=0,p=1,o=unknown}()": {
+      "header": "Engine/Source/Runtime/AssetRegistry/Public/AssetRegistry/IAssetRegistry.h",
+      "engineVersions": ["5.8.4"],
+      "result": "tchar-copy-null-empty",
+      "evidence": "Stock 5.8.4 AssetRegistry.cpp:451 returns a NUL-terminated string literal with no caller cleanup."
+    },
+    "Engine|Scalability::GetScalabilitySectionString|FString{c=0,r=0,p=0,o=value}(const wchar_t *{c=0,r=0,p=1,o=unknown},int{c=0,r=0,p=0,o=value},int{c=0,r=0,p=0,o=value})": {
+      "header": "Engine/Source/Runtime/Engine/Public/Scalability.h",
+      "engineVersions": ["5.8.4"],
+      "arguments": {"0": {"mode": "in", "type": "tchar-nul"}},
+      "evidence": "Stock 5.8.4 Scalability.cpp:340 consumes the NUL-terminated group name immediately with FString::Printf and returns its own FString. Other parameters are quality level and level count, not string extents."
+    },
+    "Engine|FGlobalPSOCollectorManager::GetIndex|int{c=0,r=0,p=0,o=value}(const wchar_t *{c=0,r=0,p=1,o=unknown})": {
+      "header": "Engine/Source/Runtime/Engine/Public/PSOPrecache.h",
+      "engineVersions": ["5.8.4"],
+      "arguments": {"0": {"mode": "in", "type": "tchar-nul"}},
+      "evidence": "Stock 5.8.4 PSOPrecache.cpp:209 uses the name only in a synchronous FCString::Strcmp or returns INDEX_NONE."
+    },
+    "Engine|ULevel::GetExternalActorsFolderName|const wchar_t *{c=0,r=0,p=1,o=unknown}()": {
+      "header": "Engine/Source/Runtime/Engine/Classes/Engine/Level.h",
+      "engineVersions": ["5.8.4"],
+      "result": "tchar-copy-null-empty",
+      "evidence": "Stock 5.8.4 Level.cpp:4215 forwards FPackagePath::GetExternalActorsFolderName, which returns a NUL-terminated literal (PackagePath.cpp:195). The declaration in Level.h is Editor-only."
+    },
+    "Engine|USoundWave::GetDefaultLoadingBehaviorCVarName|const wchar_t *{c=0,r=0,p=1,o=unknown}()": {
+      "header": "Engine/Source/Runtime/Engine/Classes/Sound/SoundWave.h",
+      "engineVersions": ["5.8.4"],
+      "result": "tchar-copy-null-empty",
+      "evidence": "Stock 5.8.4 SoundWave.cpp:141 and :851 return the static NUL-terminated CVar name with no caller cleanup."
+    },
+    "Engine|UStaticMeshComponent::GetSocketByName|const UStaticMeshSocket *{c=0,r=0,p=1,o=unknown}(FName{c=0,r=0,p=0,o=value}) const": {
+      "header": "Engine/Source/Runtime/Engine/Classes/Components/StaticMeshComponent.h",
+      "engineVersions": ["5.7.4", "5.8.4"],
+      "result": "gc-object",
+      "evidence": "Stock StaticMeshComponent.cpp (5.7.4:1353, 5.8.4:1374): GetSocketByName returns null or forwards the mesh-owned FindSocket UObject; no caller release. Absent from the released generated registration ledger."
+    },
+    "Engine|AActor::SetReplicatedMovement|void{c=0,r=0,p=0,o=value}(const FRepMovement &{c=0,r=1,p=0,o=unknown})": {
+      "header": "Engine/Source/Runtime/Engine/Classes/GameFramework/Actor.h",
+      "engineVersions": ["5.7.4", "5.8.4"],
+      "arguments": {"0": {"mode": "in", "type": "ustruct", "header": "Engine/Source/Runtime/Engine/Classes/Engine/ReplicatedState.h"}},
+      "evidence": "Stock Actor.cpp (5.7.4:6895, 5.8.4:6969): only reads bRepPhysics and assigns the value into the actor-owned ReplicatedMovement; no argument address escapes."
+    },
+    "AssetRegistry|UAssetRegistryHelpers::FixupRedirectedAssetPath|void{c=0,r=0,p=0,o=value}(FSoftObjectPath &{c=0,r=1,p=0,o=unknown})": {
+      "header": "Engine/Source/Runtime/AssetRegistry/Public/AssetRegistry/AssetRegistryHelpers.h",
+      "engineVersions": ["5.7.4", "5.8.4"],
+      "arguments": {"0": {"mode": "inout", "type": "ustruct", "header": "Engine/Source/Runtime/CoreUObject/Public/UObject/SoftObjectPath.h"}},
+      "evidence": "Stock AssetRegistryHelpers.cpp (5.7.4:383, 5.8.4:379): synchronously updates the supplied path; registry receives a path value from GetWithoutSubPath, not the caller's storage."
+    },
+    "AssetRegistry|UAssetRegistryHelpers::FixupRedirectedAssetPath|void{c=0,r=0,p=0,o=value}(FName &{c=0,r=1,p=0,o=unknown})": {
+      "header": "Engine/Source/Runtime/AssetRegistry/Public/AssetRegistry/AssetRegistryHelpers.h",
+      "engineVersions": ["5.7.4", "5.8.4"],
+      "arguments": {"0": {"mode": "inout", "type": "native-name", "header": "Engine/Source/Runtime/Core/Public/UObject/NameTypes.h"}},
+      "evidence": "Stock AssetRegistryHelpers.cpp (5.7.4:407, 5.8.4:403): native itself uses a local path for lookup and assigns the result to the caller's FName; the binding passes the original FName slot."
+    }
+  },
   "manualDefaultBindings": {
     "GameplayAbilities|FScalableFloat::GetValueChecked|float{c=0,r=0,p=0,o=value}() const": {
       "declaration": "float32 GetValueChecked() const",

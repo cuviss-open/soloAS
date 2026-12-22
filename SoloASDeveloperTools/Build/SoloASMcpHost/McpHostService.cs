@@ -29,7 +29,7 @@ internal sealed class McpHostService : IAsyncDisposable
         _debug = new DebugServerClient(options.DebugHost, options.DebugPort, snapshotPath,
             Path.Combine(metadataRoot, "debug-database-v1.json"));
         _edit = new EditClient(projectRoot, options.DebugHost, options.DebugPort, _debug);
-        string engineRoot = ResolveEngineRoot(options.EnginePath);
+        string engineRoot = EngineLocator.ResolveRoot(options.EnginePath);
         string lane = options.Lane.Length > 0 ? options.Lane : engineRoot.Contains("haze", StringComparison.OrdinalIgnoreCase) ? "haze" : "stock";
         _projectInfo = new ProjectInfoProvider(options.ProjectPath, engineRoot, lane);
     }
@@ -358,16 +358,6 @@ internal sealed class McpHostService : IAsyncDisposable
         if (!arguments.TryGetProperty(name, out JsonElement value) || value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out int number) || number < minimum || number > maximum)
             throw new ArgumentException($"{name} must be an integer from {minimum} to {maximum}");
         return number;
-    }
-
-    private static string ResolveEngineRoot(string value)
-    {
-        string full = Path.GetFullPath(value);
-        if (Path.GetFileName(full).Equals("UnrealEditor-Cmd.exe", StringComparison.OrdinalIgnoreCase))
-        {
-            for (int i = 0; i < 4; ++i) full = Path.GetDirectoryName(full) ?? full;
-        }
-        return full;
     }
 
     public async ValueTask DisposeAsync()

@@ -287,6 +287,15 @@ ANGELSCRIPTCODE_API bool TestHasRegistrationOrigin(const void* Object, const FSt
 #endif
                                                                                                    
 
+                                                                                                             
+#if WITH_EDITOR
+namespace AngelscriptCoreExtensionPoints
+{
+ANGELSCRIPTCODE_API bool TryGetRegisteredGlobalPropertyId(asIScriptEngine* Engine, asUINT Index, int32& OutId);
+}
+#endif
+                                                                                                           
+
 struct ANGELSCRIPTCODE_API FAngelscriptBinds
 {
                                                                                                      

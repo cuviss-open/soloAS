@@ -145,6 +145,17 @@ Set `[SoloASCoreExtensions] bEnableExplicitCaptureLambda=false` in the project's
 
 Other capabilities register with the plugin without a separate feature switch. The editor Blueprint subclass relink CVar `soloas.EditorBlueprintSubclassRelink` defaults to `1` and can be set to `0`. Blueprint mappings and dependency lists still select the assets to expose; enabling a capability does not grant external/player FeatureMods permission to load or bypass ModKit allowlists or signature checks.
 
+## AngelScript debug server
+
+The feature `extensions.debug-server-switch` adds **Start AngelScript Debug Server** to Project Settings > Plugins > SoloAS Core Extensions > Debug. It is on by default and changes nothing while on. Turn it off and restart to stop the editor and games from listening on the AngelScript debug port. The setting is stored in the project `Config/DefaultEngine.ini`:
+
+```ini
+[/Script/SoloASCoreExtensions.CoreExtensionsSettings]
+bStartAngelscriptDebugServer=False
+```
+
+The `-NoASDebugServer` command line still works; if either one asks for the server to be off, it does not start. While the option is off, the module registers a deny policy with the runtime's debug start extension point during startup, before the Angelscript loader module makes the decision, so this plugin must load before it. The default plugin order does. ModKit registers its own policy beside it, and any denial prevents the start.
+
 ## Blueprint struct binding limitations
 
 The Blueprint struct candidate uses `BlueprintStructBindings` in the `[SoloASCoreExtensions]` section of the project `Config/DefaultEngine.ini`. Register every nested user-defined struct with its own logical alias as well. Asset paths stay in configuration; Runtime settings and `BlueprintStructDependencies` are not used. Bindings and native value operations remain registered for the VM lifetime. Configuration changes require a fresh process and matching regenerated script caches.

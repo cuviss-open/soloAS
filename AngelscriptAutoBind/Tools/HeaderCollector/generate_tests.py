@@ -504,11 +504,20 @@ bool FAutoBindGeneratedRegistration::RunTest(const FString&) {
                 && MatchType(Metadata.ReturnType, Expected->GetStringField(TEXT("returnType")));
             if (Expected->HasField(TEXT("returnFlags")))
                 Matches &= Metadata.ReturnType.Flags == uint32(Expected->GetIntegerField(TEXT("returnFlags")));
+            FString Handle;
+            if (Expected->TryGetStringField(TEXT("returnObjectHandle"), Handle)) {
+                const int32 Mask = asTYPEID_OBJHANDLE | asTYPEID_HANDLETOCONST;
+                Matches &= (Metadata.ReturnType.TypeId & Mask) == (asTYPEID_OBJHANDLE
+                    | (Handle == TEXT("const") ? asTYPEID_HANDLETOCONST : 0));
+            }
+            bool bExactNativeSignature = false;
+            Expected->TryGetBoolField(TEXT("exactNativeSignature"), bExactNativeSignature);
             for (int32 P = 0; Matches && P < Parameters.Num(); ++P) {
                 const auto Parameter = Parameters[P]->AsObject();
                 const uint32 ExpectedFlags = uint32(Parameter->GetIntegerField(TEXT("flags")));
                 const uint32 ActualFlags = Metadata.Parameters[P].Flags;
-                const bool bReferenceMatches = ExpectedFlags == uint32(asTM_OUTREF)
+                const bool bReferenceMatches = bExactNativeSignature ? ActualFlags == ExpectedFlags
+                    : ExpectedFlags == uint32(asTM_OUTREF)
                     ? ActualFlags == uint32(asTM_OUTREF) : ExpectedFlags == 0
                     ? ActualFlags == 0 || (ActualFlags & 4u) != 0
                     : (ActualFlags & 3u) != 0
@@ -624,7 +633,79 @@ def script_type(value, scope='', runtime_types=frozenset()):
     return ALIASES.get(name, name)
 
 
+def script_parameter_types(symbol, scope, runtime_types, *, identity=False):
+    plan = symbol.get('nativeSignature', {}).get('arguments', {})
+    for index, parameter in enumerate(symbol['parameters']):
+        argument = plan.get(str(index))
+        if argument is None:
+            yield script_type(parameter['type'], scope, runtime_types)
+        else:
+            name = script_type({'canonicalName': argument['native']}, scope, runtime_types)
+            if argument['storage'] == 'raw-borrow':
+                name = 'TRawPtr<' + name + '>'
+            if identity:
+                yield name
+            else:
+                yield (('const ' + name + '&in') if argument['abi'] == 'in'
+                       else name + ('&out' if argument['abi'] == 'out' else '&inout'))
+
+
+# Contextual AngelScript keywords and type names that cannot be a declared parameter name.
+AS_RESERVED_PARAMETER_NAMES = {
+    'abstract', 'and', 'auto', 'bool', 'cast', 'double', 'explicit', 'external', 'false', 'final', 'float',
+    'from', 'funcdef', 'function', 'get', 'import', 'in', 'inout', 'int', 'int8', 'int16', 'int32', 'int64',
+    'interface', 'is', 'mixin', 'not', 'null', 'or', 'out', 'override', 'property', 'set', 'shared', 'super',
+    'this', 'true', 'uint', 'uint8', 'uint16', 'uint32', 'uint64', 'void', 'xor',
+}
+
+
+def script_parameter_names(symbol):
+    """Declared parameter names. Rows of the extended signature routes never reuse a name that AngelScript
+    cannot declare or that repeats; the published routes keep the native spelling."""
+    names = [p.get('name') or 'Arg' + str(index) for index, p in enumerate(symbol.get('parameters', []))]
+    if symbol.get('reason') != mc.KNOWN_VALUE_REFERENCE_REASON and not symbol.get('nativeVirtualExtended'):
+        return names
+    seen = set()
+    for index, name in enumerate(names):
+        if (not re.fullmatch(r'[A-Za-z_]\w*', name) or name in AS_RESERVED_PARAMETER_NAMES
+                or name.casefold() in seen):
+            names[index] = name = 'Arg' + str(index)
+        seen.add(name.casefold())
+    return names
+
+
+def reference_storage_check(position, argument, identity_name, indent):
+    """Registration-time proof that the script storage of a by-address reference matches the native type."""
+    native = argument['native']
+    usage = 'AutoBindArgument' + position
+    identity_check = ''
+    if argument['storage'] == 'ustruct':
+        identity_check = usage + '.GetUnrealStruct() == TBaseStructure<' + native + '>::Get() && '
+    elif argument['storage'] == 'tchar-nul':
+        identity_check = usage + '.Type == FAngelscriptType::GetByAngelscriptTypeName(TEXT("FString")) && '
+    elif argument['storage'] in {'native-string', 'registered-value'}:
+        identity_check = usage + '.Type == FAngelscriptType::GetByAngelscriptTypeName(TEXT("' + identity_name + '")) && '
+    elif argument['storage'] == 'array':
+        identity_check = usage + '.SubTypes.Num() == 1 && '
+    return [indent + 'const auto ' + usage + ' = FAngelscriptTypeUsage::FromTypeId(Engine->GetTypeIdByDecl("'
+            + identity_name + '"));',
+            indent + 'checkf(' + usage + '.IsValid() && ' + identity_check
+            + usage + '.GetValueSize() == sizeof(' + native + ') && '
+            + usage + '.GetValueAlignment() == alignof(' + native
+            + '), TEXT("AutoBind reference argument storage mismatch"));']
+
+
 def script_return_type(symbol, scope='', runtime_types=frozenset()):
+    if result := symbol.get('nativeSignature', {}).get('result'):
+        if result['abi'] == 'tchar-copy-null-empty':
+            return 'FString'
+        if result['abi'] == 'native-shared-owner':
+            return 'TSharedPtr<' + result['native'] + '>'
+        if result['abi'] == 'raw-lease':
+            return 'TRawPtr<' + result['native'] + '>'
+        if result['abi'] == 'stable-lvalue':
+            return ('const ' if result['readonly'] else '') + script_type({'canonicalName': result['native']}, scope, runtime_types) + '&'
+        return ('const ' if result['readonly'] else '') + result['native']
     # These existing copy/handle recipes expose the detached AS value, rather
     # than the native wrapper spelling that the C++ thunk consumes.
     reason = symbol.get('reason')
@@ -662,6 +743,35 @@ def virtual_call_cpp_type(value, owner, type_names):
         return native_cpp_type(value, owner, type_names)
     name = mc.base_type(value)
     return native_cpp_type(dict(canonicalName=name, sourceSpelling=name), owner, type_names)
+
+
+# Extended virtual-call rows (nativeVirtualExtended) keep value-type references as references: the lambda
+# receives the caller's address instead of an owned copy.
+VIRTUAL_REFERENCE_FLAGS = {'': 0, 'in': 5, 'out': 2, 'inout': 3}
+
+
+def virtual_reference_arguments(symbol):
+    return (symbol.get('nativeVirtualExtended') or {}).get('arguments', {})
+
+
+def virtual_parameter_flags(symbol, index):
+    return VIRTUAL_REFERENCE_FLAGS[virtual_reference_arguments(symbol).get(str(index), {}).get('abi', '')]
+
+
+def extended_virtual_script_parameter(index, parameter, arguments, owner, runtime_types):
+    argument = arguments.get(str(index))
+    if argument is None:
+        return virtual_call_script_type(parameter['type'], owner, runtime_types)
+    name = script_type({'canonicalName': argument['native']}, owner, runtime_types)
+    return (('const ' + name + '&in') if argument['abi'] == 'in'
+            else name + ('&out' if argument['abi'] == 'out' else '&inout'))
+
+
+def extended_virtual_cpp_type(value, owner, type_names):
+    """By-value script templates keep their spelling (base_type would drop pointer element stars)."""
+    if not value.get('pointer') and '<' in (value.get('sourceSpelling') or value.get('canonicalName', '')):
+        return mc.strip_top_level_cv(native_cpp_type(value, owner, type_names))
+    return virtual_call_cpp_type(value, owner, type_names)
 
 
 def parameter_flags(value):
@@ -834,8 +944,11 @@ def generate(args):
                     'readOnly': symbol.get('constMethod', False)}
         if symbol.get('reason') == 'registered-value-constructor':
             expected.update(engineNativeConstructor=True, catalogKind='behaviour')
+        for position, argument in symbol.get('nativeSignature', {}).get('arguments', {}).items():
+            if argument.get('abi') == 'out' and callable_ and not adapter:
+                expected['parameters'][int(position)]['flags'] = 2
         if symbol.get('reason') == 'registered-object-native-virtual-call':
-            expected.update(returnFlags=0, parameters=[{'type': virtual_call_script_type(p['type'], scope, runtime_types), 'flags': 0} for p in symbol['parameters']])
+            expected.update(returnFlags=0, parameters=[{'type': virtual_call_script_type(p['type'], scope, runtime_types), 'flags': virtual_parameter_flags(symbol, index)} for index, p in enumerate(symbol['parameters'])])
         if symbol.get('reason') == 'registered-owned-value-const-bool-query':
             expected.update(returnFlags=0, parameters=[{'type': mc.owned_value_const_bool_input(symbol), 'flags': 0}])
         if symbol.get('reason') == 'audited-gas-owned-query-factory':
@@ -3041,7 +3154,7 @@ def project_emission_symbol(symbol, args):
             facts += editor_facts
             rejection = editor_rejection
         if rejection is None:
-            args.available_modules.update(f['module'] for f in facts)
+            args.available_modules.update(f['module'] for f in facts if f.get('requirement') != 'public-transitive')
         args.dependency_results[identity] = (facts, rejection)
     return args.dependency_results[identity][1] is None
 
@@ -3102,7 +3215,11 @@ def signature_complete_type_references(symbol):
         elif re.fullmatch(r'[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*', name):
             references.add(name)
 
-    add(symbol.get('returnType'))
+    if result := symbol.get('nativeSignature', {}).get('result'):
+        if 'native' in result:
+            references.add(result['native'])
+    else:
+        add(symbol.get('returnType'))
     for parameter in symbol.get('parameters', []):
         add(parameter.get('type'))
     return references
@@ -3123,7 +3240,7 @@ def complete_type_index(report):
 
 
 def complete_type_headers(source, report, available_modules=None, required_targets=None, required_types=(),
-                          type_index=None):
+                          type_index=None, required_storage_types=()):
     references = complete_type_references(source) | set(required_types)
     if not references:
         return set(), []
@@ -3139,9 +3256,14 @@ def complete_type_headers(source, report, available_modules=None, required_targe
             skipped.append({'type': name, 'reason': 'complete-type-definition-ambiguous'})
             continue
         if not candidates:
+            # Engine headers forward declare this CoreUObject type. Reference
+            # storage checks require the definition for sizeof and alignof.
+            if name == 'FDataValidationContext' and name in required_types:
+                headers.add('Misc/DataValidation.h')
+                continue
             # Runtime-owned types already have the native Runtime surface; only
             # forward-only types outside that surface need a collected definition.
-            if rows.get(name) and name not in runtime_types:
+            if rows.get(name) and (name not in runtime_types or name in required_storage_types):
                 skipped.append({'type': name, 'reason': 'complete-type-definition-not-collected'})
             continue
         definition = candidates[0]
@@ -3344,10 +3466,15 @@ def emit_values(args):
     virtual_reasons = {'registered-object-native-virtual-call', 'registered-object-native-virtual-bool-query'}
     def virtual_signature(symbol):
         owner = symbol['owner']
-        return (symbol['canonicalName'].rpartition('::')[2],
-                virtual_call_script_type(symbol['returnType'], owner, runtime_types),
-                tuple(virtual_call_script_type(p['type'], owner, runtime_types) for p in symbol.get('parameters', [])),
-                bool(symbol.get('constMethod')))
+        key = (symbol['canonicalName'].rpartition('::')[2],
+               virtual_call_script_type(symbol['returnType'], owner, runtime_types),
+               tuple(virtual_call_script_type(p['type'], owner, runtime_types) for p in symbol.get('parameters', [])),
+               bool(symbol.get('constMethod')))
+        if symbol.get('nativeVirtualExtended'):
+            # An override repeats the reference spelling, so the modes belong to the identity of the slot.
+            arguments = virtual_reference_arguments(symbol)
+            key += (tuple(arguments.get(str(i), {}).get('abi', '') for i in range(len(symbol.get('parameters', [])))),)
+        return key
     planned_virtuals = {}
     for symbol in virtual_candidates:
         if symbol.get('reason') in virtual_reasons:
@@ -3414,12 +3541,19 @@ def emit_values(args):
                            ({'registered-object-native-virtual-call'}, 20000),
                            ({'registered-value-constructor'}, 20000),
                            ({'registered-value-native-operator'}, 20000)):
-        family = [s for s in ordered if s.get('reason') in reasons and mc.identity(s) not in default_ids]
+        family = [s for s in ordered if s.get('reason') in reasons and mc.identity(s) not in default_ids
+                  and not s.get('nativeVirtualExtended')]
         batch_size = max(1, len(family)) if reasons == {dual_backend.RULE} else VALUE_QUERY_BATCH_SIZE
         batches += [(order, family[start:start + batch_size])
                     for start in range(0, len(family), batch_size)]
     if default_symbols:
         batches.append((150, sorted(default_symbols, key=mc.identity)))
+    # Extended virtual calls form their own shard family after every published batch, so the published
+    # shards keep their bytes; their batches continue the global batch numbering.
+    extended_family = [s for s in ordered if s.get('reason') == 'registered-object-native-virtual-call'
+                       and s.get('nativeVirtualExtended') and mc.identity(s) not in default_ids]
+    extended_batches = [(20001, extended_family[start:start + VALUE_QUERY_BATCH_SIZE])
+                        for start in range(0, len(extended_family), VALUE_QUERY_BATCH_SIZE)]
     def render(selected_batches, shard_index=0, collect_skips=False):
         helper = 'AutoBindHasMethod' + ('_Shard%03d' % shard_index if shard_index else '')
         symbols = [s for _, (_, batch) in selected_batches for s in batch]
@@ -3431,6 +3565,7 @@ def emit_values(args):
         lines = ['// Generated by HeaderCollector generate_tests.py emit-values; do not edit.',
                  '#include "AngelscriptManualBindCoreAdapter.h"',
                  '#include "AngelscriptManualBindCoreRegistry.h"', '#include "AngelscriptBinds.h"',
+                  '#include "AngelscriptAutoBindRuntime.h"',
                  '#include "AngelscriptManager.h"', '#include "AngelscriptInclude.h"']
         if any(mc.protected_member(s) for s in symbols):
             lines += ['#include "AngelscriptType.h"', '#include "UObject/Package.h"', '#include <initializer_list>']
@@ -3665,7 +3800,8 @@ def emit_values(args):
                                              getattr(args, 'project_family', 'Standalone'))
                 by_id = {mc.identity(s): s for s in batch}
                 for entry in dual_backend.plan(batch)['entries']:
-                    registration_ledger[entry['id']] = expectations.declaration(by_id[entry['id']], entry['declaration'])
+                    registration_ledger[entry['id']] = dict(
+                        expectations.declaration(by_id[entry['id']], entry['declaration']), cppFunctionId=entry['id'])
                 continue
             if batch[0].get('reason') == 'audited-gas-endtime-duration-output-query':
                 lines += ['#include <initializer_list>', '#include "AbilitySystemComponent.h"']
@@ -3801,6 +3937,10 @@ def emit_values(args):
                         lines.append('#endif')
                 for line in REGISTRATION_METHOD_SOURCE:
                     line = line.replace('AutoBindHasMethod', virtual_helper)
+                    if batch[0].get('nativeVirtualExtended'):
+                        # Reference modifiers never make an already registered same-typed call distinct.
+                        lines.append(line)
+                        continue
                     line = line.replace('if (!Function ||', 'asDWORD ReturnFlags = 0;\n            if (!Function ||')
                     line = line.replace('Function->GetReturnTypeId() != ExpectedReturnTypeId',
                                         '(Function->GetReturnTypeId(&ReturnFlags) != ExpectedReturnTypeId || ReturnFlags != 0)')
@@ -3817,6 +3957,7 @@ def emit_values(args):
                           '        auto* SuperType = Engine->GetTypeInfoByDecl(TCHAR_TO_UTF8(*NativeName));',
                           '        if (SuperType && ' + virtual_helper + '(Engine, SuperType, Name, Result, Parameters, bReadOnly)) return true;',
                           '    }', '    return false;', '}']
+            peer_tables = {}
             if batch[0].get('reason') in virtual_reasons:
                 planned_helper = helper + '_PlannedAncestor' + str(chunk_index)
                 lines += ['#include "AngelscriptType.h"',
@@ -3826,6 +3967,38 @@ def emit_values(args):
                           '    for (const UStruct* Super = NativeOwner->GetSuperStruct(); Super; Super = Super->GetSuperStruct()) {',
                           '        if (NativeCandidate && Super == NativeCandidate) return true;',
                           '    }', '    return false;', '}']
+                if batch[0].get('nativeVirtualExtended'):
+                    # The published rows spell every other planned owner of their slot inside each row's guard, which grows
+                    # with the square of the owner count and nests one bracket per owner. The extended rows test the same
+                    # owners from one table per slot: the same OR over the same checks, in the same order.
+                    slot_rows = {}
+                    for row in batch:
+                        slot_rows.setdefault(virtual_signature(row), []).append(row)
+                    for position, (slot, rows) in enumerate(sorted(slot_rows.items(), key=lambda item: mc.identity(item[1][0]))):
+                        peers = sorted(planned_virtuals[slot], key=mc.identity)
+                        if len({peer['owner'] for peer in peers}) < 2:
+                            continue
+                        peer_tables[slot] = table_helper = helper + '_PlannedPeers' + str(chunk_index) + '_' + str(position)
+                        row_guards = {target_guard(row) for row in rows}
+                        table_guard = row_guards.pop() if len(row_guards) == 1 else None
+                        if table_guard:
+                            lines.append('#if ' + table_guard)
+                        lines += ['static bool ' + table_helper + '(const AngelscriptAutoBind::FAutoBindRegistry& Registry, asIScriptEngine* Engine, const UStruct* NativeOwner) {',
+                                  '    static const struct { const TCHAR* Module; const char* Owner; } Peers[] = {']
+                        for peer in peers:
+                            peer_guard = target_guard(peer)
+                            if peer_guard:
+                                lines.append('#if ' + peer_guard)
+                            lines.append('        { TEXT("' + peer['declaringModule'] + '"), "' + peer['owner'] + '" },')
+                            if peer_guard:
+                                lines.append('#endif')
+                        lines += ['    };',
+                                  '    for (const auto& Peer : Peers) {',
+                                  '        if (Registry.GetModuleMode(FName(Peer.Module)) == AngelscriptAutoBind::EAutoBindModuleMode::Direct',
+                                  '            && ' + planned_helper + '(Engine, NativeOwner, Peer.Owner)) return true;',
+                                  '    }', '    return false;', '}']
+                        if table_guard:
+                            lines.append('#endif')
             if batch[0].get('reason') == 'registered-const-object-handle-query':
                 lines += ['static bool ' + helper + '_ConstObjectGetter(asITypeInfo* Type, const char* Name) {',
                           '    for (auto* Current = Type; Current; Current = Current->GetBaseType()) {',
@@ -3974,6 +4147,8 @@ def emit_values(args):
                     entry = expectations.capture(s, lines[binding_start:])
                     if entry:
                         registration_ledger[entry['id']] = entry
+                        if shape['member']:
+                            lines[binding_start:] = expectations.annotate_cpp_function(entry, s, lines[binding_start:])
                     continue
                 if s.get('reason') == 'registered-value-constructor':
                     owner = s['owner']
@@ -4062,9 +4237,16 @@ def emit_values(args):
                 if s.get('reason') == 'registered-object-native-virtual-bool-query':
                     method_guard = '(' + method_guard + ' || ' + helper + '_NativeVirtualInherited(Engine, ' + owner + '::StaticClass(), "' + name + '"))'
                 if s.get('reason') == 'registered-object-native-virtual-call':
-                    # Lambda arguments own copies, including native const-ref inputs.
-                    script_parameters = ', '.join(virtual_call_script_type(p['type'], owner, runtime_types) + ' Arg' + str(i)
-                                                  for i, p in enumerate(parameters))
+                    if s.get('nativeVirtualExtended'):
+                        # Value-type references stay references; real parameter names document in/out intent.
+                        reference_arguments = virtual_reference_arguments(s)
+                        script_parameters = ', '.join(
+                            extended_virtual_script_parameter(i, p, reference_arguments, owner, runtime_types) + ' ' + parameter_name
+                            for i, (p, parameter_name) in enumerate(zip(parameters, script_parameter_names(s))))
+                    else:
+                        # Lambda arguments own copies, including native const-ref inputs.
+                        script_parameters = ', '.join(virtual_call_script_type(p['type'], owner, runtime_types) + ' Arg' + str(i)
+                                                      for i, p in enumerate(parameters))
                     signature = result + ' ' + name + '(' + script_parameters + ')' + qualifier
                     parameter_types = ', '.join('"' + virtual_call_script_type(p['type'], owner, runtime_types) + '"' for p in parameters)
                     arguments = '"' + name + '", "' + result + '", {' + parameter_types + '}, ' + ('true' if s.get('constMethod') else 'false')
@@ -4072,6 +4254,11 @@ def emit_values(args):
                 if s.get('reason') in virtual_reasons:
                     method_guard = '(' + reserved[(owner, name)] + ' || ' + method_guard + ')'
                     peers = sorted(planned_virtuals[virtual_signature(s)], key=mc.identity)
+                    if virtual_signature(s) in peer_tables:
+                        # Self is in the table; an owner is never its own ancestor, so it never matches.
+                        peers = []
+                        method_guard = ('(' + method_guard + ' || ' + peer_tables[virtual_signature(s)]
+                                        + '(Registry, Engine, ' + owner + '::StaticClass()))')
                     for peer in peers:
                         if peer['owner'] == owner:
                             continue
@@ -4206,17 +4393,29 @@ def emit_values(args):
                                  + '", [](const ' + owner + '* Value) -> ' + native_result + ' { return Value->' + name + '(); });')
                 elif s.get('reason') == 'registered-object-native-virtual-call':
                     lines.append('            checkf(FAngelscriptTypeUsage::FromTypeId(Type->GetTypeId()).GetClass() == ' + owner + '::StaticClass(), TEXT("AutoBind virtual receiver must match native class"));')
-                    for value in [s['returnType']] + [p['type'] for p in parameters]:
+                    extended_virtual = s.get('nativeVirtualExtended')
+                    reference_arguments = virtual_reference_arguments(s)
+                    for position, value in enumerate([s['returnType']] + [p['type'] for p in parameters]):
+                        if position and str(position - 1) in reference_arguments:
+                            continue
                         if mc.base_type(value) in mc.SCALARS or value.get('pointer'):
                             continue
-                        native_value = native_cpp_type(dict(canonicalName=mc.base_type(value), sourceSpelling=mc.base_type(value)), owner, cpp_type_names)
+                        native_value = (extended_virtual_cpp_type(value, owner, cpp_type_names) if extended_virtual else
+                                        native_cpp_type(dict(canonicalName=mc.base_type(value), sourceSpelling=mc.base_type(value)), owner, cpp_type_names))
                         script_value = script_type(value, owner, runtime_types)
                         lines += ['            static_assert(!std::is_enum<' + native_value + '>::value || sizeof(' + native_value + ') == 1, "Native enum must match Runtime byte ABI");',
                                   '            static_assert(std::is_copy_constructible<' + native_value + '>::value && std::is_destructible<' + native_value + '>::value, "Native virtual value must own its copy");',
                                   '            checkf(FAngelscriptTypeUsage::FromTypeId(Engine->GetTypeIdByDecl("' + script_value + '")).CanCopy() && FAngelscriptTypeUsage::FromTypeId(Engine->GetTypeIdByDecl("' + script_value + '")).CanDestruct(), TEXT("AutoBind virtual value requires Runtime copy/destruct support"));']
-                    native_result = virtual_call_cpp_type(s['returnType'], owner, cpp_type_names)
+                    for position, argument in sorted(reference_arguments.items(), key=lambda item: int(item[0])):
+                        lines += reference_storage_check(position, argument,
+                            script_type({'canonicalName': argument['native']}, owner, runtime_types), '            ')
+                    native_result = (extended_virtual_cpp_type(s['returnType'], owner, cpp_type_names) if extended_virtual
+                                     else virtual_call_cpp_type(s['returnType'], owner, cpp_type_names))
                     receiver = ('const ' if s.get('constMethod') else '') + owner + '* Value'
-                    inputs = [virtual_call_cpp_type(p['type'], owner, cpp_type_names) + ' Arg' + str(i) for i, p in enumerate(parameters)]
+                    inputs = [(native_cpp_type(p['type'], owner, cpp_type_names) if str(i) in reference_arguments
+                               else extended_virtual_cpp_type(p['type'], owner, cpp_type_names) if extended_virtual
+                               else virtual_call_cpp_type(p['type'], owner, cpp_type_names)) + ' Arg' + str(i)
+                              for i, p in enumerate(parameters)]
                     call_arguments = ', '.join('Arg' + str(i) for i in range(len(parameters)))
                     lines.append('            FAngelscriptBinds::ExistingClass("' + owner + '").Method("' + signature
                                  + '", [](' + ', '.join([receiver] + inputs) + ') -> ' + native_result + ' { return Value->' + name + '(' + call_arguments + '); });')
@@ -4293,12 +4492,18 @@ def emit_values(args):
                 if guard:
                     lines.append('#endif')
                 lines[binding_start:] = protect_registration(s, lines[binding_start:], runtime_types)
+                extended_plan = s.get('nativeVirtualExtended') or {}
+                required_storage_types = {
+                    argument['native'] for argument in extended_plan.get('arguments', {}).values()
+                    if argument.get('storage') == 'registered-value' and argument.get('native')
+                }
                 headers, unavailable = complete_type_headers(
                     '\n'.join(lines[binding_start:]), report,
                     None if hasattr(args, 'dependency_owners') else getattr(args, 'available_modules', None),
                     (['Editor', 'Game'] if getattr(args, 'project_family', None) == 'Runtime'
                      else ['Editor'] if hasattr(args, 'project_family') else None),
-                    required_types=signature_complete_type_references(s), type_index=type_index)
+                    required_types=signature_complete_type_references(s), type_index=type_index,
+                    required_storage_types=required_storage_types)
                 if not unavailable:
                     unavailable = project_support_dependencies(s, args, headers)
                 if unavailable:
@@ -4309,6 +4514,8 @@ def emit_values(args):
                     entry = expectations.capture(s, lines[binding_start:])
                     if entry:
                         registration_ledger[entry['id']] = entry
+                        if s['reason'] != 'audited-center-extents-alias-out-adapter':
+                            lines[binding_start:] = expectations.annotate_cpp_function(entry, s, lines[binding_start:])
             lines += ['});']
         existing_headers = set(re.findall(r'^#include "([^"]+)"$', '\n'.join(lines), re.MULTILINE))
         additional_headers = {header for headers in required_type_headers.values() for header in headers}
@@ -4331,24 +4538,33 @@ def emit_values(args):
     # Spill whole existing registration batches, preserving their global names
     # and priorities. The accepted first file remains byte-identical when a new
     # family is the first batch that no longer fits.
-    chunks = []
-    current = []
-    for indexed_batch in enumerate(batches):
-        candidate = current + [indexed_batch]
-        line_count = len(render(candidate))
-        if current and line_count > 5000:
-            chunks.append(current)
-            current = [indexed_batch]
-            line_count = len(render(current))
-        else:
-            current = candidate
-        if line_count > 5000:
-            raise ValueError('value binding batch exceeds the source file line limit')
+    def pack(indexed_batches, shard_index=0):
+        packed, current = [], []
+        for indexed_batch in indexed_batches:
+            candidate = current + [indexed_batch]
+            line_count = len(render(candidate, shard_index))
+            if current and line_count > 5000:
+                packed.append(current)
+                current = [indexed_batch]
+                line_count = len(render(current, shard_index))
+            else:
+                current = candidate
+            if line_count > 5000:
+                raise ValueError('value binding batch exceeds the source file line limit')
+        return packed, current
+
+    chunks, current = pack(enumerate(batches))
     chunks.append(current)
+    # The extended family is packed after, and never into, the published shards.
+    extended_chunks, current = pack(enumerate(extended_batches, start=len(batches)), len(chunks))
+    if current:
+        extended_chunks.append(current)
     output = pathlib.Path(args.output)
     outputs = [output] + [output.with_name(output.stem + '-shard-%03d' % i + output.suffix)
                           for i in range(1, len(chunks))]
-    render_results = [render(chunk, index, collect_skips=True) for index, chunk in enumerate(chunks)]
+    outputs += [output.with_name(output.stem + '-extended-%03d' % i + output.suffix)
+                for i in range(len(extended_chunks))]
+    render_results = [render(chunk, index, collect_skips=True) for index, chunk in enumerate(chunks + extended_chunks)]
     rendered = [result[0] for result in render_results]
     args.project_registration_expectations = {key: entry for result in render_results for key, entry in result[2].items()}
     skipped_bindings = list(collision_skips) + declaration_skips + enum_width_skips + [entry for result in render_results for entry in result[1]]
@@ -4361,9 +4577,10 @@ def emit_values(args):
         header_output.write_text(dual_backend.header(owned, public_header_include, target_guard))
         mc.write(output.with_name("AngelscriptAutoBindOwnedPlan.json"), dual_backend.plan(owned, report.get("runtimeTypeDirectory", {}).get("fileSha256")))
     expected_paths = {path.resolve() for path in outputs}
-    for stale in output.parent.glob(output.stem + '-shard-*' + output.suffix):
-        if stale.resolve() not in expected_paths:
-            stale.unlink()
+    for family in ('-shard-*', '-extended-*'):
+        for stale in output.parent.glob(output.stem + family + output.suffix):
+            if stale.resolve() not in expected_paths:
+                stale.unlink()
     for path, lines in zip(outputs, rendered):
         path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
     print('Emitted %d configured value query wrappers across %d source files'
@@ -4386,6 +4603,11 @@ def registration_failure_guards(lines):
         if line.startswith('    if (Registry.GetModuleMode(') or line == '    {':
             block = len(result)
         match = re.fullmatch(r'(\s*)checkf\((.*), TEXT\("([^"]*)"\)\);', line)
+        if block is not None and 'native-shared-' in line and 'RecordGeneratedBindingSkip(' in line:
+            # Shared subtype/provider misses are conditional and must not stop
+            # registration of the remaining methods in this callback.
+            if '[&]' not in result[block]:
+                result[block] = '    [&] { ' + result[block].strip()
         if match and block is not None:
             indent, condition, message = match.groups()
             opening = result[block]
@@ -4415,17 +4637,144 @@ def registration_failure_guards(lines):
     while index < len(result) and result[index].startswith('#include '):
         index += 1
     result[index:index] = helpers
-    # Tally belongs to the FBind callback, including callbacks without an Engine
-    # local. Nested default-binding lambdas share that callback's tally.
-    in_binding = False
-    for index in range(len(result) - 1, -1, -1):
-        if result[index] == '});':
-            in_binding = True
-            result.insert(index, '    AutoBindReportBindingSkips(SkippedBindings);')
-        elif in_binding and result[index].endswith(', [] {'):
-            result.insert(index + 1, '    TMap<FName, int32> SkippedBindings;')
-            in_binding = False
+
+    def brace_delta(line):
+        code = re.sub(r'"(?:\\.|[^"\\])*"', '""', line)
+        return code.count('{') - code.count('}')
+
+    def lambda_finish(start):
+        depth = 0
+        for index in range(start, len(result)):
+            depth += brace_delta(result[index])
+            if depth == 0:
+                return index
+        raise ValueError('unterminated generated binding callback')
+
+    tally_declaration = '    TMap<FName, int32> SkippedBindings;'
+    tally_report = '    AutoBindReportBindingSkips(SkippedBindings);'
+
+    # Post-Foundation callbacks are captureless lambdas. Their local skip map
+    # and summary must stay inside that lambda, separate from its enclosing FBind.
+    index = 0
+    while index < len(result):
+        if 'RegisterPostFoundationPassCallback(+[] {' not in result[index]:
+            index += 1
+            continue
+        finish = lambda_finish(index)
+        body = result[index + 1:finish]
+        if any('AutoBindReportBindingFailure(SkippedBindings' in line for line in body):
+            body = [line for line in body if line not in (tally_declaration, tally_report)]
+            body.insert(0, tally_declaration)
+            body.append(tally_report)
+            result[index + 1:finish] = body
+            finish += 2
+        index = finish + 1
+
+    # Ordinary FBind callbacks retain their own tally, but do not get an unused
+    # declaration when all failure reporting belongs to a nested post callback.
+    index = 0
+    while index < len(result):
+        if not result[index].endswith(', [] {'):
+            index += 1
+            continue
+        finish = lambda_finish(index)
+        nested_ranges = []
+        for nested in range(index + 1, finish):
+            if 'RegisterPostFoundationPassCallback(+[] {' in result[nested]:
+                nested_finish = lambda_finish(nested)
+                nested_ranges.append((nested, nested_finish))
+        uses_tally = any(
+            not any(start <= line_index <= end for start, end in nested_ranges)
+            and 'AutoBindReportBindingFailure(SkippedBindings' in result[line_index]
+            for line_index in range(index + 1, finish))
+        if not nested_ranges or uses_tally:
+            body = [line for line in result[index + 1:finish]
+                    if line not in (tally_declaration, tally_report)]
+            result[index + 1:finish] = body
+            result.insert(index + 1, tally_declaration)
+            result.insert(finish + 1, tally_report)
+            finish += 2
+        index = finish + 1
     return result
+
+
+def shared_result_plan(symbol):
+    result = symbol.get('nativeSignature', {}).get('result', {})
+    return result if result.get('abi') == 'native-shared-owner' else None
+
+
+def text_adapter_plan(symbol):
+    plan = symbol.get('nativeSignature', {})
+    return (plan.get('result', {}).get('abi') == 'tchar-copy-null-empty'
+            or any(arg['storage'] == 'tchar-nul' for arg in plan.get('arguments', {}).values()))
+
+
+def raw_adapter_plan(symbol):
+    plan = symbol.get('nativeSignature', {})
+    return (plan.get('result', {}).get('abi') == 'raw-lease'
+            or any(arg['storage'] == 'raw-borrow' for arg in plan.get('arguments', {}).values()))
+
+
+def borrowed_subtype_check(name, token):
+    return ('Foundation::ResolveTrustedNativeSharedSubtype(TEXT("' + name + '")'
+            + ', TBaseStructure<' + name + '>::Get(), sizeof(' + name + '), alignof(' + name + '), ' + token + ')')
+
+
+def adapted_direct_caller(symbol, scope, cpp_type_names):
+    plan = symbol.get('nativeSignature', {})
+    result_abi = plan.get('result', {}).get('abi')
+    arguments = plan.get('arguments', {})
+    if not (text_adapter_plan(symbol) or shared_result_plan(symbol) or raw_adapter_plan(symbol)):
+        return None
+    params, native, forwarded, preflight = [], [], [], []
+    for index, parameter in enumerate(symbol['parameters']):
+        position = str(index)
+        arg_name = 'Arg' + position
+        arg = arguments.get(position, {})
+        is_text = arg.get('storage') == 'tchar-nul'
+        native_type = 'const TCHAR*' if is_text else native_cpp_type(parameter['type'], scope, cpp_type_names)
+        native.append(native_type)
+        if arg.get('storage') == 'raw-borrow':
+            params.append('const Foundation::FScriptBorrowedPointer& ' + arg_name)
+            token, address = 'Token' + position, 'Address' + position
+            error_return = 'return;' if symbol['returnType']['canonicalName'] == 'void' else 'return {};'
+            preflight.append('Foundation::FTypeToken ' + token + '; void* ' + address + ' = nullptr; '
+                + 'if (!' + borrowed_subtype_check(arg['native'], token) + ' || !' + arg_name
+                + '.TryGetNativeArgument(' + token + ', ' + str(arg['nullable']).lower() + ', ' + address
+                + ')) { Foundation::ThrowNativeBorrowError(); ' + error_return + ' } ')
+            forwarded.append('static_cast<' + native_type + '>(' + address + ')')
+        else:
+            params.append(('const FString&' if is_text else native_type) + ' ' + arg_name)
+            forwarded.append(('*' if is_text else '') + arg_name)
+    native_result = ('const TCHAR*' if result_abi == 'tchar-copy-null-empty'
+                     else native_cpp_type(symbol['returnType'], scope, cpp_type_names))
+    owner = symbol.get('owner', '')
+    const = 'const ' if symbol.get('constMethod') else ''
+    member = symbol['kind'] == 'method' and not symbol.get('static')
+    pointer = native_result + (' (' + owner + '::*)' if member else ' (*)') + '(' + ', '.join(native) + ')'
+    if member:
+        params.insert(0, const + owner + '* Self')
+        pointer += ' const' if const else ''
+    call = 'static_cast<' + pointer + '>(&' + symbol['canonicalName'] + ')'
+    call = ('(Self->*' + call + ')' if member else call) + '(' + ', '.join(forwarded) + ')'
+    if result_abi == 'tchar-copy-null-empty':
+        result, body = 'FString', 'const TCHAR* Text = ' + call + '; return Text ? FString(Text) : FString();'
+    elif result_abi == 'native-shared-owner':
+        pointee = plan['result']['native']
+        result = 'Foundation::FScriptSharedPointer'
+        body = ('if (!IsInGameThread()) { Foundation::ThrowNativeSharedReturnError(); return {}; } '
+                'return Foundation::WrapTrustedNativeSharedReturn(' + call + ', TEXT("' + pointee
+                + '"), TBaseStructure<' + pointee + '>::Get());')
+    elif result_abi == 'raw-lease':
+        pointee = plan['result']['native']
+        result = 'Foundation::FScriptBorrowedPointer'
+        body = ('Foundation::FTypeToken Token; if (!' + borrowed_subtype_check(pointee, 'Token')
+                + ') { Foundation::ThrowNativeBorrowError(); return {}; } '
+                + pointee + '* Address = ' + call + '; return Foundation::WrapTrustedNativeBorrowedReturn(Address, Token, Address ? &'
+                + plan['result']['leaseProvider'] + '(Address) : nullptr);')
+    else:
+        result, body = native_result, 'return ' + call + ';'
+    return '[](' + ', '.join(params) + ') -> ' + result + ' { ' + ''.join(preflight) + body + ' }'
 
 
 def emit_direct(args):
@@ -4479,11 +4828,31 @@ def emit_direct(args):
         required_types = signature_complete_type_references(symbol)
         if required_types and type_index is None:
             type_index = complete_type_index(report)
+        plan = symbol.get('nativeSignature', {})
+        required_storage_types = ({
+            argument['native'] for argument in plan.get('arguments', {}).values()
+            if argument.get('storage') == 'registered-value' and argument.get('native')
+        } if symbol.get('reason') == mc.KNOWN_VALUE_REFERENCE_REASON else set())
         headers, unavailable = complete_type_headers(
             '', report, None if hasattr(args, 'dependency_owners') else available_modules,
             required_targets=(['Editor', 'Game'] if getattr(args, 'project_family', None) == 'Runtime'
                               else ['Editor'] if hasattr(args, 'project_family') else None),
-            required_types=required_types, type_index=type_index)
+            required_types=required_types, type_index=type_index,
+            required_storage_types=required_storage_types)
+        headers.update(public_header_include(row['header']) for row in symbol.get('plainDependencies', {}).values())
+        if owner_header := symbol.get('plainDependencyReflectedOwner'):
+            headers.add(public_header_include(owner_header))
+        if result_header := plan.get('result', {}).get('header'):
+            headers.add(public_header_include(result_header))
+        elif symbol.get('returnHeaderPath') and hasattr(args, 'dependency_results'):
+            facts, _ = args.dependency_results.get(mc.identity(symbol), ([], None))
+            if (any(fact.get('requirement') == 'public-transitive' for fact in facts)
+                    and symbol['returnType'].get('pointer')):
+                # These newly admitted TUs must see the complete return type.
+                headers.add(public_header_include(symbol['returnHeaderPath']))
+        headers.update(public_header_include(arg['header']) for arg in plan.get('arguments', {}).values() if 'header' in arg)
+        if receiver := plan.get('rawReceiver'):
+            headers.add(public_header_include(receiver['header']))
         if headers & unsafe_headers:
             skipped_bindings.append(dict(symbol=mc.identity(symbol), type='header',
                 reason='exported-header-template-external-consumer'))
@@ -4517,8 +4886,9 @@ def emit_direct(args):
             continue
         try:
             script_return_type(symbol, symbol_scope(symbol), runtime_types)
-            for parameter in symbol['parameters']:
-                script_type(parameter['type'], symbol_scope(symbol), runtime_types)
+            # Explicit adapter positions are validated by the same projection
+            # used to render the declaration, not the legacy raw spelling.
+            list(script_parameter_types(symbol, symbol_scope(symbol), runtime_types))
         except UnsupportedScriptType as error:
             skipped_bindings.append({'symbol': mc.identity(symbol), 'type': error.spelling, 'reason': error.reason})
         else:
@@ -4530,18 +4900,51 @@ def emit_direct(args):
                       if symbol.get('kind') == 'type' and symbol.get('definition')}
     output = pathlib.Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
+    shared = [s for s in symbols if shared_result_plan(s)]
+    text = [s for s in symbols if text_adapter_plan(s) and not shared_result_plan(s)]
+    borrowed = [s for s in symbols if raw_adapter_plan(s)]
+    lvalues = [s for s in symbols if s.get('nativeSignature', {}).get('result', {}).get('abi') == 'stable-lvalue']
+    new_adapters = {mc.identity(s) for s in borrowed + lvalues}
+    # Synthesized value-reference routes (bBindExtendedNativeSignatures) are a shard family of their own,
+    # appended after every published family, so audited exact shards keep their bytes.
+    extended = [s for s in symbols if s.get('reason') == mc.KNOWN_VALUE_REFERENCE_REASON and s.get('nativeSignature')
+                and mc.identity(s) not in new_adapters and not (shared_result_plan(s) or text_adapter_plan(s))]
+    extended_ids = {mc.identity(s) for s in extended}
+    exact = [s for s in symbols if s.get('nativeSignature') and mc.identity(s) not in new_adapters
+             and mc.identity(s) not in extended_ids
+             and not (shared_result_plan(s) or text_adapter_plan(s))]
     factories = [s for s in symbols if s.get('reason') == 'audited-gas-owned-query-factory']
-    ordinary = [s for s in symbols if s.get('reason') != 'audited-gas-owned-query-factory']
+    dependent = [s for s in symbols if s.get('plainDependencies')]
+    ordinary = [s for s in symbols if not s.get('nativeSignature') and not s.get('plainDependencies')
+                and s.get('reason') != 'audited-gas-owned-query-factory']
     symbol_chunks = [ordinary[start:start + DIRECT_BINDING_FILE_SIZE]
                      for start in range(0, len(ordinary), DIRECT_BINDING_FILE_SIZE)]
     symbol_chunks += [factories] if factories else []
-    symbol_chunks = symbol_chunks or [[]]
-    outputs = ([output] if len(symbol_chunks) == 1 else [output.with_name(
-        output.stem + '-shard-%03d' % index + output.suffix) for index in range(len(symbol_chunks))])
+    legacy_count = len(symbol_chunks)
+    symbol_chunks += [exact[start:start + DIRECT_BINDING_FILE_SIZE]
+                      for start in range(0, len(exact), DIRECT_BINDING_FILE_SIZE)]
+    if not symbol_chunks and (dependent or not (shared or text or borrowed or lvalues or extended)):
+        symbol_chunks = [[]]
+    # Preserve the path and IDs of the published primary shard when it was the
+    # only one; new exact-native output does not rename existing source files.
+    outputs = ([output] if len(symbol_chunks) == 1 else [
+        output if index == 0 and legacy_count == 1 else output.with_name(
+            output.stem + ('-exact-%03d' if exact and index >= legacy_count else '-shard-%03d') % index + output.suffix)
+        for index in range(len(symbol_chunks))])
+    for index, start in enumerate(range(0, len(dependent), DIRECT_BINDING_FILE_SIZE)):
+        symbol_chunks.append(dependent[start:start + DIRECT_BINDING_FILE_SIZE])
+        outputs.append(output.with_name(output.stem + '-dependency-%03d' % index + output.suffix))
+    for family, rows in (('text', text), ('shared', shared), ('lvalue', lvalues), ('borrowed', borrowed),
+                         ('extended', extended)):
+        for index, start in enumerate(range(0, len(rows), DIRECT_BINDING_FILE_SIZE)):
+            symbol_chunks.append(rows[start:start + DIRECT_BINDING_FILE_SIZE])
+            outputs.append(output.with_name(output.stem + f'-{family}-{index:03d}' + output.suffix))
     expected_paths = {path.resolve() for path in outputs}
-    for stale in output.parent.glob(output.stem + '-shard-*' + output.suffix):
-        if stale.resolve() not in expected_paths:
-            stale.unlink()
+    for family in ('-shard-*', '-exact-*', '-dependency-*', '-text-*', '-shared-*', '-lvalue-*', '-borrowed-*',
+                   '-extended-*'):
+        for stale in output.parent.glob(output.stem + family + output.suffix):
+            if stale.resolve() not in expected_paths:
+                stale.unlink()
     if output.resolve() not in expected_paths and output.exists():
         output.unlink()
 
@@ -4556,6 +4959,7 @@ def emit_direct(args):
         lines = ['// Generated by HeaderCollector generate_tests.py emit-direct; do not edit.',
              '#include "AngelscriptManualBindCoreAdapter.h"',
                  '#include "AngelscriptManualBindCoreRegistry.h"', '#include "AngelscriptBinds.h"',
+                  '#include "AngelscriptAutoBindRuntime.h"',
              '#include "AngelscriptManager.h"', '#include "AngelscriptInclude.h"',
                  '#include "AngelscriptType.h"', '#include "UObject/UnrealType.h"',
                  '#include "UObject/Package.h"', '#include <initializer_list>',
@@ -4571,7 +4975,6 @@ def emit_direct(args):
                  '}',
              ] + HAS_METHOD_SOURCE + product_alias_owner_source(getattr(args, 'product_alias_modules', None)) + METHOD_OWNER_IDENTITY_SOURCE + NATIVE_DESCENDANT_METHOD_SOURCE + method_policy_source('NATIVE_INHERITED_METHOD_SOURCE')
         if any(symbol.get('plainScriptChecks') for symbol in shard):
-            import plain_values
             lines.append(plain_values.SCRIPT_TYPE_CHECKS)
         if any(symbol.get('reason') == 'registered-static-scalar-field' for symbol in shard):
             lines += ['static bool AutoBindHasGlobalName(asIScriptEngine* Engine, const char* Namespace, const char* Name) {',
@@ -4583,15 +4986,70 @@ def emit_direct(args):
                       '    }',
                       '    return false;',
                       '}']
+        if any(symbol.get('plainDependencies') for symbol in shard):
+            lines.append(plain_values.DEPENDENCY_CHECKS)
+        if any(symbol.get('nativeSignature') or symbol.get('plainDependencies') for symbol in shard):
+            # Leave the released policy bytes unchanged in old-only shards.
+            # The new route uses a conservative call-identity guard: defaults and
+            # reference modifiers cannot make an occupied lvalue call safe.
+            lines += ['#include "UObject/Class.h"']
+            for source in (METHOD_OWNER_IDENTITY_SOURCE, NATIVE_DESCENDANT_METHOD_SOURCE,
+                           method_policy_source('NATIVE_INHERITED_METHOD_SOURCE')):
+                text = '\n'.join(source)
+                for name in ('HasMethodIdentity', 'HasNativeInheritedMethod', 'HasNativeDescendantMethod'):
+                    text = text.replace('AutoBind' + name, 'AutoBindExact' + name)
+                text = text.replace('GetParamCount() != Parameters.size()', 'GetParamCount() < Parameters.size()')
+                text = text.replace('            if (bMatches) return true;',
+                    '            for (; bMatches && ParameterIndex < Function->GetParamCount(); ++ParameterIndex) {\n'
+                    '                const char* Default = nullptr;\n'
+                    '                bMatches &= Function->GetParam(ParameterIndex, nullptr, nullptr, nullptr, &Default) >= 0 && Default;\n'
+                    '            }\n            if (bMatches) return true;')
+                lines.extend(text.splitlines())
+            lines += ['static bool AutoBindHasGlobalIdentity(asIScriptEngine* Engine, const char* Namespace,',
+                      '        const char* Name, std::initializer_list<const char*> Parameters) {',
+                      '    for (asUINT Index = 0; Index < Engine->GetGlobalFunctionCount(); ++Index) {',
+                      '        auto* Function = Engine->GetGlobalFunctionByIndex(Index);',
+                      '        if (!Function || !Function->GetNamespace() || Function->GetParamCount() < Parameters.size()',
+                      '            || FCStringAnsi::Strcmp(Function->GetNamespace(), Namespace) != 0',
+                      '            || FCStringAnsi::Strcmp(Function->GetName(), Name) != 0) continue;',
+                      '        asUINT P = 0; bool bMatch = true;',
+                      '        for (const char* Parameter : Parameters) {',
+                      '            const int Expected = Engine->GetTypeIdByDecl(Parameter); int Actual = -1;',
+                      '            bMatch &= Expected >= 0 && Function->GetParam(P++, &Actual) >= 0 && Actual == Expected;',
+                      '        }',
+                      '        for (; bMatch && P < Function->GetParamCount(); ++P) {',
+                      '            const char* Default = nullptr;',
+                      '            bMatch &= Function->GetParam(P, nullptr, nullptr, nullptr, &Default) >= 0 && Default;',
+                      '        }',
+                      '        if (bMatch) return true;',
+                      '    }',
+                      '    return false;',
+                      '}']
+        if any(shared_result_plan(s) or raw_adapter_plan(s) for s in shard):
+            lines.insert(2, '#include "AngelscriptManualBindCoreFoundationPointers.h"')
         if has_gameplay_tags_generated_owner:
             lines.insert(2, '#include "AngelscriptManualBindCoreAdapter.h"')
         lines += registration_header_lines(shard, includes, signature_headers)
         lines += protected_access_declarations(shard, cpp_type_names)
         for start in range(0, len(shard), DIRECT_BINDING_BATCH_SIZE):
             batch = shard[start:start + DIRECT_BINDING_BATCH_SIZE]
-            lines += ['AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_AutoBindDirectCandidates_' + str(binding_index) + '(',
-                      '    (int32)FAngelscriptBinds::EOrder::Late + 20000, [] {',
-                      '    using namespace AngelscriptAutoBind;',
+            # Let all previously published direct routes arbitrate first, independent
+            # of linker/TU initialization order (including different native modules).
+            order = ('20006' if mc.identity(batch[0]) in extended_ids else
+                     '20005' if raw_adapter_plan(batch[0]) else '20004' if mc.identity(batch[0]) in new_adapters
+                     else '20003' if text_adapter_plan(batch[0]) else '20002' if batch[0].get('plainDependencies')
+                     else '20001' if batch[0].get('nativeSignature') else '20000')
+            shared_batch = bool(shared_result_plan(batch[0]) or raw_adapter_plan(batch[0]))
+            bind = 'Bind_AutoBindDirectCandidates_' + str(binding_index)
+            lines += ['AS_FORCE_LINK const FAngelscriptBinds::FBind ' + bind + '(',
+                      '    (int32)FAngelscriptBinds::EOrder::Late + ' + order + ', [] {']
+            if shared_batch:
+                # Foundation's templates do not exist during the ordinary FBind pass.
+                # The adapter owns the post-Foundation pass and can rebroadcast on reload.
+                lines += ['    const bool Installed = AngelscriptAutoBind::RegisterPostFoundationPassCallback(+[] {',
+                          '    static bool bRegistered = false;',
+                          '    if (bRegistered) return;', '    bRegistered = true;']
+            lines += ['    using namespace AngelscriptAutoBind;',
                       '    const auto& Registry = FAutoBindRegistry::Get();',
                       '    if (!Registry.IsEnabled()) return;',
                       '    auto* Engine = FAngelscriptManager::Get().GetScriptEngine();']
@@ -4607,12 +5065,17 @@ def emit_direct(args):
                              if symbol['kind'] == 'function' else owner if symbol.get('static') else '')
                 scope = symbol_scope(symbol)
                 return_type = script_return_type(symbol, scope, runtime_types)
+                exact_plan = symbol.get('nativeSignature', {})
+                dependency_plan = symbol.get('plainDependencies')
+                strict = exact_plan or dependency_plan
+                registration_guard = None
+                adapter = adapted_direct_caller(symbol, scope, cpp_type_names)
                 parameters = [parameter['type'] for parameter in symbol['parameters']]
+                parameter_names = script_parameter_names(symbol)
                 script_parameters = ', '.join(
-                    script_type(parameter['type'], scope, runtime_types) + ' '
-                    + (parameter.get('name') or 'Arg' + str(index))
-                    for index, parameter in enumerate(symbol['parameters']))
-                script_parameter_types = ', '.join(script_type(value, scope, runtime_types) for value in parameters)
+                    spelling + ' ' + parameter_names[index]
+                    for index, spelling in enumerate(script_parameter_types(symbol, scope, runtime_types)))
+                identity_parameters = list(script_parameter_types(symbol, scope, runtime_types, identity=True))
                 native_parameters = ', '.join(native_cpp_type(value, scope, cpp_type_names) for value in parameters)
                 name = symbol['canonicalName'].rsplit('::', 1)[-1]
                 signature = return_type + ' ' + name + '(' + script_parameters + ')'
@@ -4640,8 +5103,7 @@ def emit_direct(args):
                     native_method_address = 'static_cast<FAutoBindMethodPointer>(&' + owner + '::' + name + ')'
                     caller = ('FASBindFunctionPointers::GetRaw(' + native_method_address + ')' if mc.protected_member(symbol) else
                               'FASBindFunctionPointers::GetThunk<FAutoBindMethodPointer, ' + native_method_address + '>(' + native_method_address + ')')
-                    method_parameter_types = ', '.join('"' + script_type(parameter['type'], scope, runtime_types) + '"'
-                                                       for parameter in symbol['parameters'])
+                    method_parameter_types = ', '.join('"' + value + '"' for value in identity_parameters)
                     method_const = 'true' if symbol.get('constMethod') else 'false'
                     method_guard = 'AutoBindHasMethodIdentity(Engine, Type, "' + name + '", "' + return_type \
                         + '", {' + method_parameter_types + '}, ' + method_const + ')'
@@ -4650,10 +5112,13 @@ def emit_direct(args):
                             + name + '", "' + return_type + '", {' + method_parameter_types + '}, ' + method_const + ')'
                         method_guard += ' && !AutoBindHasNativeDescendantMethod(Engine, ' + owner + '::StaticClass(), Type, "' \
                             + name + '", "' + return_type + '", {' + method_parameter_types + '}, ' + method_const \
-                            + (', true)' if mc.protected_member(symbol) else ')')
+                            + (', true)' if mc.protected_member(symbol) or strict else ')')
                     elif symbol.get('ownerReflectionKind') == 'USTRUCT':
                         method_guard += ' && !AutoBindHasNativeInheritedMethod(Engine, ' + owner + '::StaticStruct(), "' \
                             + name + '", "' + return_type + '", {' + method_parameter_types + '}, ' + method_const + ')'
+                    if strict:
+                        method_guard = method_guard.replace('AutoBindHas', 'AutoBindExactHas')
+                    registration_guard = method_guard
                     lines += ['    if (Registry.GetModuleMode(FName(TEXT("' + module
                               + '"))) == EAutoBindModuleMode::Direct) {',
                               '        auto* Type = Engine->GetTypeInfoByDecl("' + owner + '");',
@@ -4661,9 +5126,11 @@ def emit_direct(args):
                                if symbol.get('reason') == 'generated-plain-native-method' else
                                '        checkf(Type, TEXT("AutoBind direct owner must already be registered"));'),
                               '        if (!' + method_guard + ') {',
-                              '            auto Binds = FAngelscriptBinds::ExistingClass("' + owner + '");',
-                              '            using FAutoBindMethodPointer = ' + native_method_pointer + ';',
-                              '            const int32 FunctionId = Binds.Method("' + signature + '", ' + caller + ');']
+                              '            auto Binds = FAngelscriptBinds::ExistingClass("' + owner + '");']
+                    if not adapter:
+                        lines.append('            using FAutoBindMethodPointer = ' + native_method_pointer + ';')
+                    lines.append('            const int32 FunctionId = Binds.Method("' + signature + '", '
+                                 + (adapter or caller) + ');')
                     if symbol.get('id') in GAMEPLAY_TAGS_GENERATED_DIRECT_OWNER_IDS:
                         lines += ['            checkf(FunctionId >= 0, TEXT("AutoBind GameplayTags generated direct method was already registered: '
                                   + symbol['canonicalName'] + ': ' + signature + '"));',
@@ -4671,7 +5138,8 @@ def emit_direct(args):
                                   + symbol['canonicalName'] + '"), FunctionId), TEXT("AutoBind GameplayTags generated direct provenance failed: '
                                   + symbol['canonicalName'] + '"));']
                     else:
-                        lines.append('            checkf(FunctionId >= 0 || FunctionId == asALREADY_REGISTERED, TEXT("AutoBind direct method registration failed: '
+                        check = 'FunctionId >= 0' if strict else 'FunctionId >= 0 || FunctionId == asALREADY_REGISTERED'
+                        lines.append('            checkf(' + check + ', TEXT("AutoBind direct method registration failed: '
                                      + symbol['canonicalName'] + '"));')
                     lines += ['        } else {',
                               '            ' + conditional_skip_statement(symbol, 'shadowed-by-script-visible-method' if mc.protected_member(symbol) else 'native-owner-or-inheritance-method-identity'),
@@ -4679,36 +5147,112 @@ def emit_direct(args):
                 else:
                     scope = namespace or ''
                     canonical_name = symbol['canonicalName']
-                    function_pointer = ('static_cast<' + native_cpp_type(symbol['returnType'], scope, cpp_type_names) + ' (*)('
-                                        + native_parameters + ')>(&' + canonical_name + ')')
+                    pointer_type = native_cpp_type(symbol['returnType'], scope, cpp_type_names) + ' (*)(' + native_parameters + ')'
+                    function_pointer = 'static_cast<' + pointer_type + '>(&' + canonical_name + ')'
+                    if strict:
+                        function_pointer = ('FASBindFunctionPointers::GetThunk<' + pointer_type + ', '
+                                            + function_pointer + '>(' + function_pointer + ')')
                     if symbol.get('reason') == 'audited-gas-owned-query-factory':
                         signature = return_type + ' ' + name + '(FGameplayTagContainer InTags)'
                         function_pointer = ('+[](FGameplayTagContainer InTags) -> FGameplayEffectQuery { return '
                                             + canonical_name + '(InTags); }')
                     escaped_signature = signature.replace('\\', '\\\\').replace('"', '\\"')
-                    lookup_signature = return_type + ' ' + name + '(' + script_parameter_types + ')'
+                    lookup_signature = return_type + ' ' + name + '(' + ', '.join(identity_parameters) + ')'
                     escaped_lookup_signature = lookup_signature.replace('\\', '\\\\').replace('"', '\\"')
                     escaped_name = name.replace('\\', '\\\\').replace('"', '\\"')
+                    global_guard = ('AutoBindHasGlobalIdentity(Engine, "' + scope + '", "' + escaped_name + '", {'
+                                    + ', '.join(json.dumps(value) for value in identity_parameters) + '})'
+                                    if strict else 'AutoBindHasGlobalFunction(Engine, "' + scope + '", "' + escaped_lookup_signature + '")')
+                    registration_guard = global_guard
                     lines += ['    if (Registry.GetModuleMode(FName(TEXT("' + module
                               + '"))) == EAutoBindModuleMode::Direct) {',
-                              '        if (!AutoBindHasGlobalFunction(Engine, "' + scope + '", "' + escaped_lookup_signature + '")) {',
+                              '        if (!' + global_guard + ') {',
                               '            FAngelscriptBinds::FNamespace Scope("' + scope + '");',
                               '            const int32 FunctionId = FAngelscriptBinds::BindGlobalFunction("'
-                              + escaped_signature + '", ' + function_pointer + ');',
+                              + escaped_signature + '", ' + (adapter or function_pointer) + ');',
                               '            checkf(FunctionId >= 0, TEXT("AutoBind direct global registration failed: '
                               + escaped_name + ': ' + escaped_signature + '"));', '        } else {',
                               '            ' + conditional_skip_statement(symbol, 'existing-native-global-signature'),
                               '        }', '    }']
+                if strict:
+                    checks = [plain_values.dependency_check_source(symbol)] if dependency_plan else []
+                    deferred_reference_checks = []
+                    result = exact_plan.get('result', {})
+                    if adapter and return_type == 'FString':
+                        checks += ['        const auto AutoBindString = FAngelscriptTypeUsage::FromTypeId(Engine->GetTypeIdByDecl("FString"));',
+                                   '        checkf(AutoBindString.IsValid() && AutoBindString.Type == FAngelscriptType::GetByAngelscriptTypeName(TEXT("FString")) && AutoBindString.GetValueSize() == sizeof(FString) && AutoBindString.GetValueAlignment() == alignof(FString), TEXT("AutoBind FString result storage mismatch"));']
+                    if result.get('abi') == 'native-shared-owner':
+                        native = result['native']
+                        checks += ['        Foundation::FTypeToken AutoBindPointee;',
+                                   '        if (!Foundation::ResolveTrustedNativeSharedSubtype(TEXT("' + native
+                                   + '"), TBaseStructure<' + native + '>::Get(), sizeof(' + native + '), alignof('
+                                   + native + '), AutoBindPointee)) { '
+                                   + conditional_skip_statement(symbol, 'native-shared-subtype-unavailable') + ' return; }',
+                                   '        auto* AutoBindSharedType = Engine->GetTypeInfoByDecl("' + return_type + '");',
+                                   '        if (!AutoBindSharedType || AutoBindSharedType->GetSubTypeId() != AutoBindPointee.TypeId) { '
+                                   + conditional_skip_statement(symbol, 'native-shared-wrapper-unavailable') + ' return; }']
+                    if result.get('abi') == 'stable-lvalue':
+                        native = result['native']
+                        as_type = script_type({'canonicalName': native}, scope, runtime_types)
+                        identity_check = ('AutoBindLvalue.GetUnrealStruct() == TBaseStructure<' + native + '>::Get() && '
+                            if result['storage'] == 'ustruct' else
+                            'AutoBindLvalue.Type == FAngelscriptType::GetByAngelscriptTypeName(TEXT("' + native + '")) && '
+                            if result['storage'] == 'native-name' else '')
+                        checks += ['        const auto AutoBindLvalue = FAngelscriptTypeUsage::FromTypeId(Engine->GetTypeIdByDecl("' + as_type + '"));',
+                            '        if (!(AutoBindLvalue.IsValid() && ' + identity_check
+                            + 'AutoBindLvalue.GetValueSize() == sizeof(' + native + ') && AutoBindLvalue.GetValueAlignment() == alignof(' + native + '))) { '
+                            + conditional_skip_statement(symbol, 'native-lvalue-result-storage-mismatch') + ' return; }']
+                    if receiver := exact_plan.get('rawReceiver'):
+                        native = receiver['native']
+                        checks += ['        const auto AutoBindReceiver = FAngelscriptTypeUsage::FromTypeId(Engine->GetTypeIdByDecl("' + native + '"));',
+                            '        if (!(AutoBindReceiver.IsValid() && AutoBindReceiver.GetUnrealStruct() == TBaseStructure<' + native
+                            + '>::Get() && AutoBindReceiver.GetValueSize() == sizeof(' + native + ') && AutoBindReceiver.GetValueAlignment() == alignof(' + native + '))) { '
+                            + conditional_skip_statement(symbol, 'native-borrow-receiver-unavailable') + ' return; }']
+                    if raw_adapter_plan(symbol):
+                        pointees = {a['native'] for a in exact_plan.get('arguments', {}).values() if a['storage'] == 'raw-borrow'}
+                        if result.get('abi') == 'raw-lease':
+                            pointees.add(result['native'])
+                        for native in sorted(pointees):
+                            checks += ['        { Foundation::FTypeToken Token;',
+                                '          auto* Wrapper = Engine->GetTypeInfoByDecl("TRawPtr<' + native + '>");',
+                                '          if (!' + borrowed_subtype_check(native, 'Token')
+                                + ' || !Wrapper || Wrapper->GetSubTypeId() != Token.TypeId) { '
+                                + conditional_skip_statement(symbol, 'native-borrow-subtype-unavailable') + ' return; } }']
+                    if result.get('abi') == 'gc-object':
+                        native = result['native']
+                        mask = 'asTYPEID_OBJHANDLE' + (' | asTYPEID_HANDLETOCONST' if result['readonly'] else '')
+                        checks += ['        const int AutoBindResultType = Engine->GetTypeIdByDecl("' + return_type + '");',
+                                   '        checkf(AutoBindResultType >= 0 && (AutoBindResultType & (asTYPEID_OBJHANDLE | asTYPEID_HANDLETOCONST)) == ('
+                                   + mask + ') && FAngelscriptTypeUsage::FromTypeId(AutoBindResultType).GetClass() == '
+                                   + native + '::StaticClass(), TEXT("AutoBind UObject result identity mismatch"));']
+                    for position, arg in exact_plan.get('arguments', {}).items():
+                        if arg['storage'] == 'raw-borrow':
+                            continue  # The template and its native subtype were both checked above.
+                        destination = (deferred_reference_checks
+                                       if symbol.get('reason') == mc.KNOWN_VALUE_REFERENCE_REASON else checks)
+                        indentation = '            ' if destination is deferred_reference_checks else '        '
+                        destination += reference_storage_check(
+                            position, arg, identity_parameters[int(position)], indentation)
+                    insertion = next(i for i in range(binding_start, len(lines)) if lines[i].startswith('    if (Registry.GetModuleMode(')) + 1
+                    lines[insertion:insertion] = checks
+                    if deferred_reference_checks:
+                        if registration_guard is None:
+                            raise ValueError('extended reference binding has no registration guard: ' + mc.identity(symbol))
+                        guard_line = '        if (!' + registration_guard + ') {'
+                        guard_index = next(i for i in range(binding_start, len(lines)) if lines[i] == guard_line)
+                        lines[guard_index + 1:guard_index + 1] = deferred_reference_checks
                 if guard:
                     lines.append('#endif')
                 if symbol.get('plainScriptChecks'):
-                    import plain_values
                     lines[binding_start:] = plain_values.checked_member(lines[binding_start:],
                         symbol['plainScriptChecks'], symbol)
                 lines[binding_start:] = protect_registration(symbol, lines[binding_start:], runtime_types)
                 entry = expectations.capture(symbol, lines[binding_start:])
                 if entry:
                     registration_ledger[entry['id']] = entry
+                    lines[binding_start:] = expectations.annotate_cpp_function(entry, symbol, lines[binding_start:])
+            if shared_batch:
+                lines += ['    });', '    checkf(Installed, TEXT("AutoBind post-Foundation callback installation failed"));']
             lines += ['});']
         path.write_text('\n'.join(registration_failure_guards(lines)) + '\n', encoding='utf-8')
     print('Emitted %d configured direct callable bindings across %d modules and %d public headers in %d source file(s)'
@@ -5042,6 +5586,14 @@ def _process_peak_rss():
     return int(peak if sys.platform == 'darwin' else peak * 1024)
 
 
+def generated_source_order(path):
+    """Source-ID order of a group's translation units: published families first, appended families after.
+
+    The extended-signature family is last, so adding it never renumbers an already published source."""
+    return ('-extended-' in path.stem, '-shared-' in path.stem, '-text-' in path.stem,
+            '-dependency-' in path.stem, '-exact-' in path.stem, path.name)
+
+
 def _emit_project_group(task):
     args, reports, enums, available_modules, dependency_headers, link_rejections, noncopyable, unsafe_headers, alias_modules, owners = _project_emission
     module, family, kind = task
@@ -5081,7 +5633,9 @@ def _emit_project_group(task):
             'destination': 'Public/' + unique_header,
             'impliedDependencies': dependency_facts,
             'targetAvailability': ['Editor'] if family == 'Editor' else ['Editor', 'Game']})
-    for index, path in enumerate(sorted(directory.glob('*.cpp'))):
+    # Appended exact-native shards must not shift the existing source IDs.
+    cpp_paths = sorted(directory.glob('*.cpp'), key=generated_source_order)
+    for index, path in enumerate(cpp_paths):
         text = path.read_text()
         if 'FAngelscriptBinds::FBind ' not in text:
             path.unlink()
@@ -5141,6 +5695,51 @@ def normalized_sources(sources):
     return {'schemaVersion': 2, 'dependencyFacts': table, 'sources': normalized}
 
 
+def exclude_script_virtual_slots(report, slots):
+    """Keep native call bindings off slots that script virtual overrides own.
+
+    A script override is skipped at runtime when its slot is already a native
+    script method, so these declarations get no call binding: they are reported as
+    excluded, which also keeps them out of the Game static and dynamic payloads.
+    """
+    import plugin_coverage
+    excluded = plugin_coverage.script_virtual_slot_exclusions(
+        report['symbols'], report.get('inheritanceEdges', []), slots)
+    count = 0
+    for symbol in report['symbols']:
+        if symbol.get('disposition') == 'direct' and mc.identity(symbol) in excluded:
+            symbol['disposition'], symbol['reason'] = 'excluded', plugin_coverage.SCRIPT_VIRTUAL_SLOT_REASON
+            count += 1
+    print('Script virtual override slots: %d call bindings excluded' % count, flush=True)
+    return count
+
+
+SCRIPT_VIRTUAL_SHADOW_LIST_LIMIT = 20
+
+
+def report_shadowed_script_virtual_slots(report, slots):
+    """Name batch override slots that a kept call binding will shadow at runtime.
+
+    Batch scopes never remove call bindings (one scope can touch thousands), so the
+    runtime skips these slots' overrides and falls back to the native implementation.
+    That must not be silent: count them and list the first few in the log and the report.
+    """
+    import plugin_coverage
+    bound = [s for s in report['symbols'] if s.get('disposition') == 'direct' and s.get('targetAvailability')]
+    matches = plugin_coverage.script_virtual_slot_matches(bound, report.get('inheritanceEdges', []), slots)
+    shadowed = sorted({plugin_coverage.script_virtual_slot_text(slots[index])
+                       for indexes in matches.values() for index in indexes})
+    if shadowed:
+        listed = shadowed[:SCRIPT_VIRTUAL_SHADOW_LIST_LIMIT]
+        report['scriptVirtualShadowedSlots'] = {'reason': plugin_coverage.SCRIPT_VIRTUAL_SHADOW_REASON,
+                                                'count': len(shadowed), 'listed': listed}
+        print('Script virtual batch slots shadowed by call bindings (%s): %d; first %d:'
+              % (plugin_coverage.SCRIPT_VIRTUAL_SHADOW_REASON, len(shadowed), len(listed)), flush=True)
+        for text in listed:
+            print('  ' + text, flush=True)
+    return len(shadowed)
+
+
 def emit_project(args):
     """Use the existing emitters with one selected native owner/target per TU."""
     started = time.perf_counter()
@@ -5166,6 +5765,8 @@ def emit_project(args):
                           for target in ('Editor', 'Game')}
     dependency_rejections = []
     planned_candidates = {mc.identity(s) for s in mc.binding_candidates(reports['normal'])}
+    if getattr(args, 'script_virtual_slots', None):
+        exclude_script_virtual_slots(reports['normal'], args.script_virtual_slots)
     for symbol in reports['normal']['symbols']:
         if symbol.get('disposition') not in {'direct', 'curated'} or not symbol.get('targetAvailability'):
             continue
@@ -5181,6 +5782,8 @@ def emit_project(args):
         if not accepted:
             symbol['disposition'] = 'unsupported'
             symbol['reason'] = 'project-binding-dependency-unavailable'
+    if getattr(args, 'script_virtual_batch_slots', None):
+        report_shadowed_script_virtual_slots(reports['normal'], args.script_virtual_batch_slots)
     dependency_at = time.perf_counter()
     print('Project emission validation and dependencies: %.2fs' % (dependency_at - validation_started), flush=True)
     plugin_types = reports['enum'].get('pluginSelection', {}).get('moduleTypes', {})
@@ -5192,7 +5795,16 @@ def emit_project(args):
     registration_ledger = []
     mc.restrict_game_native_links(reports['normal'])
     link_rejections = mc.external_native_link_rejections(reports['normal'], args.engine_root, args.project_root)
+
+    def check_dependency(symbol, target):
+        _, rejection = project_selection.binding_dependencies(symbol, dependency_headers[target], owners, target)
+        if rejection is not None:
+            dependency_rejections.append(rejection)
+        return rejection is None
+
+    dependent = list(plain_values.dependency_calls(reports['normal']))
     plain_values.prepare(reports['normal'])
+    skipped_bindings.extend(plain_values.prepare_dependency_calls(reports['normal'], dependent, check_dependency))
     noncopyable = noncopyable_native_types(reports['normal'])
     unsafe_headers = exported_template_headers(reports['normal'], args)
     print('Project emission remaining preparation: %.2fs' % (time.perf_counter() - dependency_at), flush=True)
@@ -5258,7 +5870,8 @@ def emit_project(args):
     reasons = {identity: entry['reason'] for identity, entry in skips_by_id.items()}
     unregistered_types = {'dependency-type-registration-required', 'owner-type-registration-required',
                           'script-template-argument-not-registered'}
-    ledger = {'schemaVersion': 1, 'target': 'Editor', 'registrations': registration_ledger,
+    ledger = {'schemaVersion': 1, 'cppFunctionIdentityVersion': 1, 'target': 'Editor',
+        'registrations': registration_ledger,
         'notEmitted': [{'id': mc.identity(s), 'reason': reasons.get(mc.identity(s),
             s['reason'] if s.get('reason') in unregistered_types else
             'not-registered-in-editor-build' if 'Editor' not in (s.get('targetAvailability') or []) else
@@ -5274,7 +5887,7 @@ def emit_project(args):
     print('Project emission after ledger process lifetime peak RSS: %d bytes' % _process_peak_rss(), flush=True)
     reports['normal']['projectDependencyClosure'] = {
         target: sorted({fact['module'] for source in sources for fact in source.get('impliedDependencies', [])
-                        if fact['target'] == target and fact.get('requirement') != 'include-only'
+                        if fact['target'] == target and project_selection.link_dependency(fact)
                         and (target != 'Game' or fact.get('plugin') is not None
                              or not fact['rule'].startswith('Engine/Source/Developer/'))})
         for target in ('Editor', 'Game')}
@@ -5287,9 +5900,9 @@ def emit_project(args):
     print('Project emission after binding report process lifetime peak RSS: %d bytes' % _process_peak_rss(), flush=True)
     mc.write(output / 'dependency-closure.json', {
         'Editor': sorted({f['module'] for s in sources for f in s.get('impliedDependencies', [])
-                          if f.get('requirement') != 'include-only'}),
+                          if project_selection.link_dependency(f)}),
         'Game': sorted({f['module'] for s in sources if 'Game' in s['targetAvailability']
-                        for f in s.get('impliedDependencies', []) if f.get('requirement') != 'include-only'
+                        for f in s.get('impliedDependencies', []) if project_selection.link_dependency(f)
                         and f['target'] == 'Game' and (f.get('plugin') is not None
                         or not f['rule'].startswith('Engine/Source/Developer/'))}),
         'definitionSupportRequests': sorted({entry['type'] for entry in skipped_bindings

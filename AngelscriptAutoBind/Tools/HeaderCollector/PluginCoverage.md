@@ -18,6 +18,10 @@ python Tools/HeaderCollector/plugin_coverage.py \
   --output <results>/plugin-coverage.json
 ```
 
+Pass the project's `Config/DefaultAngelscriptAutoBind.ini` as `--config` when it sets
+`[AngelscriptAutoBind] bBindExtendedNativeSignatures=False`: the status columns then use the 0.4.0
+classifier table, as the generator did. Without `--config` the switch is on (its default), so
+public virtual calls and non-virtual calls with value-type references are `handleable`.
 Repeat `--plugin`, `--ir`, and `--source-root` for multiple plugins, collection
 parts and binding repositories. `--source-root` points to a repository containing
 `Source/`, or directly to a source tree. Tests under `Tests/` and comments are

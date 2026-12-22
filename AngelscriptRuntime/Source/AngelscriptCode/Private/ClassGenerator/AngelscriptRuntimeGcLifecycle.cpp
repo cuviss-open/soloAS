@@ -2289,6 +2289,35 @@ FCriticalSection RemovedRuntimeClassesMutex;
 TSet<FObjectKey> RemovedRuntimeClasses;
 TSet<FObjectKey> RemovedClassConstructions;
 
+#if !SOLOAS_LEGACY_TERMINAL_LIFECYCLE
+// A class replaced by a full reload is no longer rooted, so it can become unreachable in the same collection as
+// the old Blueprint objects derived from it. BlueprintGeneratedClass::DestroyPersistentUberGraphFrame forwards
+// only to a valid parent class, and from UE 5.8 IsValid() is false for unreachable objects, so those objects
+// would finish without reaching the script class: their script members stay undestroyed and their mirrors stay
+// tracked. The UE-AS fork destroys them. The replaced class stays referenced while Blueprint classes derive from
+// it, and is collected with the next collection after they are gone.
+class FReplacedClassRoutes final : public FGCObject
+{
+public:
+    TArray<TObjectPtr<UASClass>> Classes;
+    virtual FString GetReferencerName() const override { return TEXT("AngelscriptReplacedClassRoutes"); }
+    virtual void AddReferencedObjects(FReferenceCollector& Collector) override { Collector.AddReferencedObjects(Classes); }
+};
+TUniquePtr<FReplacedClassRoutes> ReplacedClassRoutes;
+FDelegateHandle SkippedBlueprintDestroyHandle;
+
+void ReleaseReplacedClassRoutes()
+{
+    if (!ReplacedClassRoutes) return;
+    ReplacedClassRoutes->Classes.RemoveAll([](const TObjectPtr<UASClass>& Class)
+    {
+        TArray<UClass*> Derived;
+        if (Class) GetDerivedClasses(Class, Derived, false);
+        return !Derived.ContainsByPredicate([](const UClass* Child) { return !Cast<UASClass>(Child); });
+    });
+}
+#endif
+
 // UE keeps script class fields out of its own destructor chains, because the script destructor owns them.
 struct FRemovedClassFieldAccess : FProperty
 {
@@ -2476,6 +2505,9 @@ static void ReleaseUnusedRemovedRuntimeClassTypes()
     check(IsInGameThread());
     if (!FAngelscriptManager::IsInitialized() || FAngelscriptManager::Get().bIsCompilingModules
         || IsAngelscriptExecutionShutdownStarted() || IsGarbageCollecting()) return;
+#if !SOLOAS_LEGACY_TERMINAL_LIFECYCLE
+    ReleaseReplacedClassRoutes();
+#endif
     TArray<UASClass*> Candidates;
     {
         FScopeLock Lock(&RemovedRuntimeClassesMutex);
@@ -2523,6 +2555,16 @@ void RetireRemovedRuntimeClass(UClass* Class)
     AngelscriptRuntimeGcMirror::DestroyRuntimeTrackedObjectsForClass(Class, true);
     FScopeLock Lock(&RemovedRuntimeClassesMutex);
     RemovedRuntimeClasses.Add(FObjectKey(Class));
+}
+
+void AngelscriptRuntimeGcMirror::RetainReplacedRuntimeClassRoute(UASClass* Class)
+{
+#if !SOLOAS_LEGACY_TERMINAL_LIFECYCLE
+    check(IsInGameThread());
+    if (!Class) return;
+    if (!ReplacedClassRoutes) ReplacedClassRoutes = MakeUnique<FReplacedClassRoutes>();
+    ReplacedClassRoutes->Classes.AddUnique(Class);
+#endif
 }
 
 void RecordRemovedRuntimeReceiver(UObject* Object, asITypeInfo* Type, asIScriptModule* Module, uint64 Sequence)
@@ -3907,6 +3949,10 @@ void UASClass::RegisterRuntimeGcLifecycleAdapter()
 		TEXT("PRE_EXIT_ALREADY_REGISTERED"));
 	AngelscriptRuntimeGcMirror::VerifyRuntimeGcLifecycleStartup();
 	AngelscriptRetiredModules::Startup();
+#if !SOLOAS_LEGACY_TERMINAL_LIFECYCLE
+    SkippedBlueprintDestroyHandle = FCoreUObjectDelegates::PostGarbageCollectConditionalBeginDestroy.AddStatic(
+        &AngelscriptRuntimeGcMirror::FinishSkippedBlueprintDestructors);
+#endif
     RuntimeLifecyclePostGcHandle = FCoreUObjectDelegates::GetPostGarbageCollect().AddStatic(
         &AngelscriptRuntimeGcMirror::CollectReleasedScriptDestructorClaims);
     RemovedClassTypePostGcHandle = FCoreUObjectDelegates::GetPostGarbageCollect().AddStatic(
@@ -3945,6 +3991,11 @@ void UASClass::ShutdownGcLifecycleAdapter()
     RuntimeLifecyclePostGcHandle.Reset();
     FCoreUObjectDelegates::GetPostGarbageCollect().Remove(RemovedClassTypePostGcHandle);
     RemovedClassTypePostGcHandle.Reset();
+#if !SOLOAS_LEGACY_TERMINAL_LIFECYCLE
+    FCoreUObjectDelegates::PostGarbageCollectConditionalBeginDestroy.Remove(SkippedBlueprintDestroyHandle);
+    SkippedBlueprintDestroyHandle.Reset();
+    ReplacedClassRoutes.Reset();
+#endif
 	BeginAngelscriptExecutionShutdown();
 	AngelscriptRuntimeGcMirror::BeginRuntimeLifecycleShutdown();
 	FAngelscriptExecutionWriteScope TypeLifetimeScope;

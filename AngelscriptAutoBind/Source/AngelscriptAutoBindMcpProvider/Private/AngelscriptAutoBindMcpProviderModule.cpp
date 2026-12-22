@@ -95,6 +95,7 @@ namespace
 		Writer->WriteObjectStart();
 		Writer->WriteValue(TEXT("schema"), TEXT("angelscript-auto-bind-provider-metadata-v1"));
 		Writer->WriteValue(TEXT("snapshot_id"), View.Current.SnapshotId);
+		Writer->WriteValue(TEXT("cpp_function_identity_version"), 1);
 		Writer->WriteValue(TEXT("registry_scope"), bNativeBootstrap ? TEXT("native-precompile") : TEXT("final"));
 		Writer->WriteValue(TEXT("api_tiers_enabled"), View.Current.bApiTiersEnabled);
 		Writer->WriteArrayStart(TEXT("symbols"));
@@ -126,6 +127,11 @@ namespace
 				for (const FString& Tag : Symbol.Tags) Writer->WriteValue(Tag);
 				Writer->WriteArrayEnd();
 				Writer->WriteValue(TEXT("source_module"), Symbol.SourceModule);
+			}
+			if (!Symbol.CppFunctionId.IsEmpty())
+			{
+				Writer->WriteValue(TEXT("cppFunctionId"), Symbol.CppFunctionId);
+				Writer->WriteValue(TEXT("cppRegistration"), Symbol.CppRegistration);
 			}
 			if (!Symbol.NativeReflectionPath.IsEmpty())
 			{

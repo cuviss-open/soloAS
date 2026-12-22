@@ -2,6 +2,7 @@
 // Copyright Cuviss Studio.
 #include "AngelscriptManualBindCoreFoundationPointers.h"
 #include "AngelscriptManualBindCoreFoundationOperationsPrivate.h"
+#include "AngelscriptManager.h"
 
 #include "Misc/ScopeLock.h"
 #include "UObject/Class.h"
@@ -302,6 +303,21 @@ namespace AngelscriptAutoBind::Foundation
 		return IsValid() ? Lease->GetAddress() : nullptr;
 	}
 
+	bool FScriptBorrowedPointer::TryGetNativeArgument(const FTypeToken& Token, bool bAllowNull, void*& OutAddress) const
+	{
+		OutAddress = nullptr;
+		if (!IsInGameThread() || !Token.IsValid() || Token.Epoch != GetRuntimeEpochLow() || GetTypeToken() != Token)
+		{
+			return false;
+		}
+		if (!Lease.IsValid())
+		{
+			return bAllowNull && ObservedGeneration == 0;
+		}
+		OutAddress = GetAddress();
+		return OutAddress != nullptr;
+	}
+
 	bool FScriptBorrowedPointer::AttachValidatedPointerTag(const FPointerTagWire& Wire)
 	{
 		if (!IsValid() || !Lease->AttachValidatedPointerTag(Wire))
@@ -475,6 +491,32 @@ namespace AngelscriptAutoBind::Foundation
 		// have inherited so an import always starts from an untagged owner.
 		ClearPointerTagAtAddress(Destination.Owner.Get());
 		return true;
+	}
+
+	bool ResolveTrustedNativeSharedSubtype(const TCHAR* ScriptName, const UScriptStruct* Struct,
+		SIZE_T Size, SIZE_T Alignment, FTypeToken& OutToken)
+	{
+		OutToken = {};
+		FTypeSnapshot Type;
+		UStruct* Native = nullptr;
+		FTypeOperationHandle Handle;
+		FTypeOperationsSnapshot Operations;
+		if (!IsInGameThread() || !Struct || !ScriptName
+			|| !ResolveTypeByDeclaration(ScriptName, Type)
+			|| !TryGetUStruct(Type.Token, Native) || Native != Struct
+			|| !AcquireTypeOperations(Type.Token, Handle, Operations)
+			|| !Operations.IsLifecycleComplete() || Operations.Token != Type.Token
+			|| SIZE_T(Operations.ValueSize) != Size || SIZE_T(Operations.ValueAlignment) != Alignment)
+		{
+			return false;
+		}
+		OutToken = Type.Token;
+		return true;
+	}
+
+	void ThrowNativeSharedReturnError()
+	{
+		FAngelscriptManager::Throw("Native shared return could not import its current Foundation subtype or control block.");
 	}
 
 	bool FScriptSharedPointer::IsValid() const
@@ -896,6 +938,35 @@ namespace AngelscriptAutoBind::Foundation
 		}
 		Pointer.SetScriptType(Snapshot.Token);
 		return true;
+	}
+
+	void ThrowNativeBorrowError()
+	{
+		FAngelscriptManager::Throw("Native borrowed pointer call requires a current, correctly typed lease or an explicitly permitted null.");
+	}
+
+	FScriptBorrowedPointer WrapTrustedNativeBorrowedReturn(
+		void* NativeAddress, const FTypeToken& Token, const FPointerLeaseOwner* Owner)
+	{
+		if (!NativeAddress && !Owner)
+		{
+			FScriptBorrowedPointer Result;
+			if (InitializeBorrowedPointer(Result, Token))
+			{
+				return Result;
+			}
+		}
+		else if (NativeAddress && Owner && IsInGameThread())
+		{
+			FScriptBorrowedPointer Result = Owner->Borrow();
+			void* LeasedAddress = nullptr;
+			if (Result.TryGetNativeArgument(Token, false, LeasedAddress) && LeasedAddress == NativeAddress)
+			{
+				return Result;
+			}
+		}
+		ThrowNativeBorrowError();
+		return {};
 	}
 
 	bool InitializeSharedPointer(FScriptSharedPointer& Pointer, const FTypeToken& InToken)

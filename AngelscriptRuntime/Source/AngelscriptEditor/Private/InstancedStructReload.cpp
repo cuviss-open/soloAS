@@ -3620,24 +3620,38 @@ private:
         FString CopyError;
         if (!CopyOwnerMatches(CopyError)) AngelscriptReloadSafety::StopCommittedReload(TEXT("copy-map-union"), *CopyError);
         TMap<UObject*, UObject*> Map = ActualMap;
+        // A null target on one side is a missing replacement, not a disagreement. Stock Blueprint
+        // reinstancing announces a replaced nested widget template through the copy notification, but
+        // its default flush does not forward OldToNewTemplates, so the reinstanced map records the
+        // already-garbage old template as nullptr. The UE-AS fork merges the two the same way: a live
+        // target is kept over a null one, and only two different live targets are a real conflict.
+        int32 NullTargetMerges = 0;
         for (const auto& Entry : Copies)
         {
             const auto& Pair = Entry.Value;
             if (!CopyAllocated(Pair))
                 AngelscriptReloadSafety::StopCommittedReload(
                     TEXT("copy-map-union"), TEXT("Captured copy identity expired before consumption"));
-            if (UObject* const* Existing = Map.Find(Pair.Old))
+            if (UObject** Existing = Map.Find(Pair.Old))
             {
                 if (*Existing != Pair.New)
-                    AngelscriptReloadSafety::StopCommittedReload(
-                        TEXT("copy-map-union"), *FString::Printf(
-                            TEXT("Copy and reinstanced maps conflict, including null targets. Old=%s (%p) Captured=%s (%p) Actual=%s (%p)"),
-                            *GetPathNameSafe(Pair.Old), Pair.Old,
-                            Pair.New ? *Pair.New->GetPathName() : TEXT("<nullptr>"), Pair.New,
-                            *Existing ? *(*Existing)->GetPathName() : TEXT("<nullptr>"), *Existing));
+                {
+                    if (*Existing && Pair.New)
+                        AngelscriptReloadSafety::StopCommittedReload(
+                            TEXT("copy-map-union"), *FString::Printf(
+                                TEXT("Copy and reinstanced maps conflict. Old=%s (%p) Captured=%s (%p) Actual=%s (%p)"),
+                                *GetPathNameSafe(Pair.Old), Pair.Old,
+                                *Pair.New->GetPathName(), Pair.New,
+                                *(*Existing)->GetPathName(), *Existing));
+                    // Exactly one side is null. A null reinstanced target takes the captured target while it is still live.
+                    if (!*Existing && IsValid(Pair.New)) *Existing = Pair.New;
+                    ++NullTargetMerges;
+                }
             }
             else Map.Add(Pair.Old, Pair.New);
         }
+        if (NullTargetMerges > 0)
+            UE_LOG(Angelscript, Log, TEXT("SCRIPT_PAYLOAD_COPY_MAP_NULL_TARGET_MERGED count=%d"), NullTargetMerges);
         if (!bAttached) { bEarlyMap = true; return; }
         if (bMapCallbackInProgress)
             AngelscriptReloadSafety::StopCommittedReload(TEXT("payload-map"), TEXT("Reentrant payload replacement map"));

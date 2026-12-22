@@ -7,6 +7,7 @@
 #include "AngelscriptSettings.h"
 #include "Containers/Ticker.h"
 #include "Dom/JsonObject.h"
+#include "Editor.h"
 #include "Framework/Notifications/NotificationManager.h"
 #include "HAL/PlatformTime.h"
 #include "HAL/PlatformProcess.h"
@@ -24,6 +25,7 @@
 #include "Widgets/Notifications/SNotificationList.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "Misc/Optional.h"
 #include "Misc/ScopeExit.h"
 #endif
 
@@ -51,8 +53,11 @@ class FMcpEditServer
     friend class FSoloASMcpCompilationStateTest;
     friend class FSoloASMcpExplicitCompileTest;
     friend class FSoloASMcpRecoveryTest;
+    friend class FSoloASMcpThrottleOptOutTest;
 #endif
 public:
+    ~FMcpEditServer() { RemoveThrottleOptOut(); }
+
     bool Start()
     {
         ISocketSubsystem* Sockets = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM);
@@ -88,6 +93,7 @@ public:
 
     void Stop()
     {
+        RemoveThrottleOptOut();
         if (Ticker.IsValid()) { FTSTicker::GetCoreTicker().RemoveTicker(Ticker); Ticker.Reset(); }
         if (TSharedPtr<SNotificationItem> Item = Notice.Pin()) Item->ExpireAndFadeout();
         if (Observer.IsValid()) { UnregisterAutomaticReloadObserver(Observer); Observer.Reset(); }
@@ -112,6 +118,35 @@ public:
     }
 
 private:
+    // The editor drops an unfocused main loop to about 3 Hz when "Use less CPU when in background" is on, which starves
+    // this ticker and the DebugServer and makes the Host's fixed request budgets expire. The engine's own opt-out
+    // delegate lets us keep full rate while a Host is connected; the user's setting is left untouched.
+    bool ShouldDisableCPUThrottling() const
+    {
+        for (const FClient& Client : Clients)
+            if (Client.bAuthenticated) return true;
+        return false;
+    }
+
+    // GEditor does not exist when the module loads, so registration is retried from Tick until it succeeds.
+    void EnsureThrottleOptOut()
+    {
+        if (!GEditor || ThrottleOptOut.IsValid()) return;
+        GEditor->ShouldDisableCPUThrottlingDelegates.Add(
+            UEditorEngine::FShouldDisableCPUThrottling::CreateRaw(this, &FMcpEditServer::ShouldDisableCPUThrottling));
+        ThrottleOptOut = GEditor->ShouldDisableCPUThrottlingDelegates.Last().GetHandle();
+    }
+
+    void RemoveThrottleOptOut()
+    {
+        if (!ThrottleOptOut.IsValid()) return;
+        const FDelegateHandle Handle = ThrottleOptOut;
+        ThrottleOptOut.Reset();
+        if (GEditor)
+            GEditor->ShouldDisableCPUThrottlingDelegates.RemoveAll([Handle](const UEditorEngine::FShouldDisableCPUThrottling& Delegate)
+            { return Delegate.GetHandle() == Handle; });
+    }
+
     bool RotateToken()
     {
         Token = FGuid::NewGuid().ToString(EGuidFormats::Digits) + FGuid::NewGuid().ToString(EGuidFormats::Digits);
@@ -350,6 +385,7 @@ private:
 
     bool Tick(float)
     {
+        EnsureThrottleOptOut();
         // Slow-task dialogs can pump the ticker inside a reload. Keep new requests
         // queued until its completion so they cannot receive the previous result.
         if (bExecutingCompile || State == TEXT("compiling")) return true;
@@ -410,7 +446,7 @@ private:
     FSocket* Listener = nullptr;
     TArray<FClient> Clients;
     FMcpEditLeases Leases;
-    FDelegateHandle Observer, ReloadClient;
+    FDelegateHandle Observer, ReloadClient, ThrottleOptOut;
     FTSTicker::FDelegateHandle Ticker;
     TWeakPtr<SNotificationItem> Notice;
     TMap<FGuid, FString> PendingIds;
@@ -513,6 +549,49 @@ bool FSoloASMcpRecoveryTest::RunTest(const FString&)
     Subject.ExpireLeases(202);
     TestFalse(TEXT("Expired lease releases the pause"), Subject.Leases.IsPaused());
     TestTrue(TEXT("Expired last lease queues compilation"), Subject.bCompileQueued);
+    return !HasAnyErrors();
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSoloASMcpThrottleOptOutTest, "SoloAS.DeveloperTools.Mcp.ThrottleOptOut",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FSoloASMcpThrottleOptOutTest::RunTest(const FString&)
+{
+    if (!TestNotNull(TEXT("Editor is available"), GEditor)) return false;
+    const int32 Baseline = GEditor->ShouldDisableCPUThrottlingDelegates.Num();
+    {
+        FMcpEditServer Subject;
+        Subject.Tick(0);
+        Subject.Tick(0);
+        TestEqual(TEXT("Repeated ticks register the opt-out once"), GEditor->ShouldDisableCPUThrottlingDelegates.Num(), Baseline + 1);
+        // Run the delegate the editor actually holds, not the member it forwards to.
+        auto Registered = [&Subject]() -> TOptional<bool>
+        {
+            for (const UEditorEngine::FShouldDisableCPUThrottling& Delegate : GEditor->ShouldDisableCPUThrottlingDelegates)
+                if (Delegate.GetHandle() == Subject.ThrottleOptOut) return TOptional<bool>(Delegate.Execute());
+            return TOptional<bool>();
+        };
+        TOptional<bool> Result = Registered();
+        if (TestTrue(TEXT("Opt-out is registered with the editor"), Result.IsSet()))
+            TestFalse(TEXT("Without a client the editor keeps throttling"), Result.GetValue());
+        FClient& Client = Subject.Clients.AddDefaulted_GetRef();
+        Result = Registered();
+        if (TestTrue(TEXT("Opt-out stays registered with a pending client"), Result.IsSet()))
+            TestFalse(TEXT("An unauthenticated client does not disable throttling"), Result.GetValue());
+        Client.bAuthenticated = true;
+        Result = Registered();
+        if (TestTrue(TEXT("Opt-out stays registered with an authenticated client"), Result.IsSet()))
+            TestTrue(TEXT("An authenticated Host disables throttling"), Result.GetValue());
+        Subject.Clients.Empty();
+        Subject.Stop();
+        TestEqual(TEXT("Stop removes the opt-out"), GEditor->ShouldDisableCPUThrottlingDelegates.Num(), Baseline);
+        TestFalse(TEXT("Stop releases the handle"), Subject.ThrottleOptOut.IsValid());
+    }
+    {
+        FMcpEditServer Scoped;
+        Scoped.Tick(0);
+        TestEqual(TEXT("A second server registers its own opt-out"), GEditor->ShouldDisableCPUThrottlingDelegates.Num(), Baseline + 1);
+    }
+    TestEqual(TEXT("Destruction removes the opt-out"), GEditor->ShouldDisableCPUThrottlingDelegates.Num(), Baseline);
     return !HasAnyErrors();
 }
 #endif

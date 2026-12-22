@@ -181,7 +181,7 @@ if (options.TryGetValue("SourceRoot", out var projectSourceRoot))
 
 var knownKeys = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase)
 {
-    ["AngelscriptAutoBind"] = NewKeys("bEnableAutoBind", "bApiTiers", "GeneratedCommentTag"),
+    ["AngelscriptAutoBind"] = NewKeys("bEnableAutoBind", "bApiTiers", "bBindExtendedNativeSignatures", "GeneratedCommentTag"),
     ["AngelscriptAutoBind.ApiTags"] = NewKeys("Rule", "ModuleTier")
 };
 // The shipped per-module configuration declares the supported module sections.

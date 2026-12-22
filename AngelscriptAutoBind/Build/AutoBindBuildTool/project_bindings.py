@@ -423,9 +423,13 @@ def generated_include_dependencies(project, engine, plan, sources, platform, con
         indexed.update((name, set(paths)) for name, paths in pool.map(find_native, names))
     for source, names in zip(sources, names_by_source):
         existing = source.get('impliedDependencies', [])
-        existing_paths = {(item.get('root'), item.get('header')) for item in existing}
-        existing_pairs = {(item.get('root'), item.get('header'), item.get('target')) for item in existing}
+        existing_paths = {(item.get('root'), item.get('header')) for item in existing
+                          if item.get('requirement') != 'public-transitive'}
+        existing_pairs = {(item.get('root'), item.get('header'), item.get('target')) for item in existing
+                          if item.get('requirement') != 'public-transitive'}
         for name in names:
+            if {'internal', 'private'}.intersection(part.casefold() for part in PurePosixPath(name).parts):
+                raise ValueError('generated include has no public native owner: ' + name)
             candidates = sorted(indexed.get(name, ()))
             if not candidates:
                 continue
@@ -472,8 +476,15 @@ def implied_closure(project, engine, sources, platform='Win64', configuration='D
             # referencing binding.
             index = dependency_fact_ids.get(key) if dependency_fact_ids is not None else None
             family = 'Editor' if source['editor'] or item['target'] == 'Editor' else 'Runtime'
-            if item.get('requirement') == 'include-only':
-                if owner.get('linkable') is not False or owner['visibility'] != 'public':
+            if not selection.link_dependency(item):
+                if item.get('requirement') == 'public-transitive':
+                    public = owners.owner(item['publicIncludeRoot'], target=item['target'], platform=platform)
+                    if (item.get('symbol') or owner['visibility'] != 'private' or public is None
+                            or selection.dependency_unavailable(public, item['target'], platform, configuration)
+                            or selection.dependency_unavailable(dict(owner, visibility='public'),
+                                                              item['target'], platform, configuration)):
+                        raise ValueError('invalid public-transitive dependency: ' + item['header'])
+                elif owner.get('linkable') is not False or owner['visibility'] != 'public':
                     raise ValueError('invalid include-only dependency: ' + item['header'])
                 identity = ('dependency-fact', index) if index is not None else encoded(item)
                 if identity not in seen:
@@ -542,7 +553,12 @@ def dynamic_inputs(args, project, engine, contract, plan, descriptors, module, c
                 accessors, _ = emitter.runtime_field_accessor_methods(symbol, accessors, field_type)
             for accessor in accessors:
                 try:
-                    script = dynamic_script_projection(symbol, runtime_types, accessor)
+                    if symbol.get('plainDependencies'):
+                        script = dict(error='needs static build: generated plain type dependency')
+                    else:
+                        script = (dict(error='needs static build: exact native signature')
+                                  if (symbol.get('nativeSignature') or {}).get('backend') == 'static'
+                                  else dynamic_script_projection(symbol, runtime_types, accessor))
                 except ValueError as error:
                     script = dict(error=str(error))
                 # Keep original collector/classifier facts; do not synthesize ABI facts.
@@ -1002,6 +1018,57 @@ def generation_lock(path):
                 fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
 
 
+def batch_virtual_candidates(project, engine, descriptors, descriptor_data, editor_ir, game_ir, game_targets, virtual_config):
+    """Fail-closed batch adapters from sealed Editor/Game ancestor IR; shared by refresh and generate."""
+    import script_virtual_overrides as virtuals
+    version = read_descriptor(under(engine, 'Engine/Build/Build.version'))
+    profile = 'ue-' + '.'.join(str(version[key]) for key in ('MajorVersion', 'MinorVersion', 'PatchVersion')) + '-stock'
+    if editor_ir.get('engineProfile') != profile or game_ir.get('engineProfile') != profile:
+        raise ValueError('script-virtual-batch: collector profile differs from engine')
+    module_plugins = {}
+    for plugin_name, descriptor in descriptor_data.items():
+        for module_entry in descriptor.get('Modules', []):
+            name = module_entry['Name']
+            if name in module_plugins and module_plugins[name] != plugin_name:
+                raise ValueError('script-virtual-batch: ambiguous module plugin: '+name)
+            module_plugins[name] = plugin_name
+    descriptor_paths = [under(project if fact['root'] == 'project' else engine, fact['path']) for fact in descriptors]
+    scopes = virtuals.batch_scopes(project, editor_ir, descriptor_paths)
+    selected_modules = {name for scope in scopes for name in scope['modules']}
+    runtime_types = editor_ir.get('moduleSelection', {}).get('effectiveModuleTypes', {})
+    game_modules = {name for name in selected_modules if runtime_types.get(name) in ('Runtime', 'RuntimeNoCommandlet', 'RuntimeAndProgram')}
+    if set(editor_ir['batchContextModules']) != selected_modules or set(game_ir['batchContextModules']) != game_modules:
+        raise ValueError('script-virtual-batch: scope changed since collection')
+    game_link = virtuals.game_link_type(project, engine, next(iter(game_targets))) if len(game_targets) == 1 else None
+    adapters, report = virtuals.batch_candidates(project, engine, editor_ir, game_ir,
+                                                 scopes, module_plugins, virtual_config, game_link)
+    return adapters, report, scopes
+
+
+def script_virtual_slots(project, engine, descriptors, descriptor_data, lanes, game_target):
+    """(explicit slots, batch slots) of the adapters generate() will render, or None without a configuration.
+
+    Explicit `Virtuals` slots lose their native call bindings, which cannot be filtered
+    after emission: refresh derives them before emitting and seals them in the plan,
+    and generate() derives them again and must agree (script-virtual-slots-stale).
+    Batch slots keep their call bindings; emission only reports the ones that shadow them.
+    """
+    path = under(project, 'Config/AngelscriptAutoBind/ScriptVirtualOverrides.ini')
+    text = path.read_text(encoding='utf-8-sig') if path.is_file() else ''
+    if not text:
+        return None
+    import script_virtual_overrides as virtuals
+    ini = selection.project_ini(text)
+    is_batch = bool(ini and ini.has_section(virtuals.SECTION) and ini[virtuals.SECTION].get('SchemaVersion') == '2')
+    adapters = virtuals.read_config(project, allow_batch=is_batch)
+    virtuals.contract(project, engine, adapters)
+    if is_batch:
+        batch_adapters, _, _ = batch_virtual_candidates(project, engine, descriptors, descriptor_data,
+            read_descriptor(lanes['EditorBatch']), read_descriptor(lanes['GameBatch']), {game_target}, text)
+        adapters += batch_adapters
+    return virtuals.override_slots(adapters), virtuals.override_slots(adapters, batch=True)
+
+
 def generate(args, lock_held=False):
     project, engine = Path(args.project_root).resolve(), Path(args.engine_root).resolve()
     project_name = identifier(args.project_name)
@@ -1131,7 +1198,7 @@ def generate_locked(args, project, engine, plugin, plugin_relative, intermediate
             conditions[native_module] = 'Target.bBuildEditor' + (' && (' + conditions[native_module] + ')' if conditions.get(native_module) else '')
     runtime_editor_dependencies = {item['module'] for source in sources + templates if not source['editor']
         for item in source.get('impliedDependencies', []) if item['target'] == 'Editor'
-        and item.get('requirement') != 'include-only' and item['module'] not in implied['Runtime']}
+        and selection.link_dependency(item) and item['module'] not in implied['Runtime']}
     for native_module in runtime_editor_dependencies:
         conditions[native_module] = 'Target.bBuildEditor' + (' && (' + conditions[native_module] + ')' if conditions.get(native_module) else '')
     files = {}
@@ -1211,28 +1278,9 @@ def generate_locked(args, project, engine, plugin, plugin_relative, intermediate
                         raise ValueError('script-virtual-batch: ancestor lacks an authenticated include witness')
                 return combined
             editor_ir, game_ir = collected_lane('Editor'), collected_lane('Game')
-            version = read_descriptor(under(engine, 'Engine/Build/Build.version'))
-            profile = 'ue-' + '.'.join(str(version[key]) for key in ('MajorVersion', 'MinorVersion', 'PatchVersion')) + '-stock'
-            if editor_ir.get('engineProfile') != profile or game_ir.get('engineProfile') != profile:
-                raise ValueError('script-virtual-batch: collector profile differs from engine')
-            module_plugins = {}
-            for plugin_name, descriptor in descriptor_data.items():
-                for module_entry in descriptor.get('Modules', []):
-                    name = module_entry['Name']
-                    if name in module_plugins and module_plugins[name] != plugin_name:
-                        raise ValueError('script-virtual-batch: ambiguous module plugin: '+name)
-                    module_plugins[name] = plugin_name
-            descriptor_paths = [under(project if fact['root'] == 'project' else engine, fact['path']) for fact in descriptors]
-            scopes = virtuals.batch_scopes(project, editor_ir, descriptor_paths)
-            selected_modules = {name for scope in scopes for name in scope['modules']}
-            runtime_types = editor_ir.get('moduleSelection', {}).get('effectiveModuleTypes', {})
-            game_modules = {name for name in selected_modules if runtime_types.get(name) in ('Runtime', 'RuntimeNoCommandlet', 'RuntimeAndProgram')}
-            if set(editor_ir['batchContextModules']) != selected_modules or set(game_ir['batchContextModules']) != game_modules:
-                raise ValueError('script-virtual-batch: scope changed since collection')
             game_targets = {c['target'] for c in plan['contexts'] if c.get('targetType') == 'Game'}
-            game_link = virtuals.game_link_type(project, engine, next(iter(game_targets))) if len(game_targets) == 1 else None
-            batch_adapters, batch_report = virtuals.batch_candidates(project, engine, editor_ir, game_ir,
-                                                                      scopes, module_plugins, virtual_config, game_link)
+            batch_adapters, batch_report, scopes = batch_virtual_candidates(
+                project, engine, descriptors, descriptor_data, editor_ir, game_ir, game_targets, virtual_config)
             if not batch_adapters:
                 raise ValueError('script-virtual-batch: no supported adapters; inspect the inventory before configure')
             identities = {(a['NativeClass'], tuple(a['interfaces'])) for a in virtual_adapters}
@@ -1242,6 +1290,12 @@ def generate_locked(args, project, engine, plugin, plugin_relative, intermediate
         virtual_section = bool(virtual_adapters) or is_batch
         virtual_files, virtual_manifest = virtuals.render_files(project, engine, virtual_adapters, batch_report,
                                                                scopes if is_batch else None)
+        # Call bindings were emitted without the explicit slots (refresh); a different
+        # adapter set would leave an override shadowed or a binding lost.
+        recorded_slots = plan.get('scriptVirtualSlots')
+        if recorded_slots is not None and recorded_slots != virtuals.override_slots(virtual_adapters):
+            raise ValueError('script-virtual-slots-stale: the script virtual override slots differ from the ones '
+                             'excluded from the emitted call bindings; refresh/configure again')
         virtual_plugin = 'Plugins/' + virtuals.MODULE
         old_virtual_path = under(project, virtual_plugin + '/ScriptVirtualOverrides.manifest.json')
         old_virtual = json.loads(old_virtual_path.read_bytes()) if old_virtual_path.is_file() else {}
@@ -1312,7 +1366,8 @@ def generate_locked(args, project, engine, plugin, plugin_relative, intermediate
              'targetPolicy': contract['targetPolicy'], 'sources': [{k: s[k] for k in ('id', 'module', 'editor', 'targetAvailability', 'destination') if k in s} for s in sources],
              'dependencyClosure': plan.get('dependencyClosure', {}),
              'dependencyProvenance': provenance,
-             'impliedEngineModules': {target: sorted({p['module'] for p in provenance if p['target'] == target and not p['plugin']})
+             'impliedEngineModules': {target: sorted({p['module'] for p in provenance if p['target'] == target
+                  and not p['plugin'] and p.get('requirement') != 'public-transitive'})
                                       for target in ('Editor', 'Game')},
              'engineModules': engine_facts,
              'templates': [{k: v for k, v in t.items() if k != 'data'} for t in templates], 'products': products}
@@ -1393,7 +1448,7 @@ def generate_locked(args, project, engine, plugin, plugin_relative, intermediate
                 (external if root == project else engine_externals).append(full.relative_to(root).as_posix())
         public_dependencies = list(dict.fromkeys(
             [f['module'] for s in sources + templates if s['editor'] == editor and s.get('destination', '').startswith('Public/')
-             for f in s.get('impliedDependencies', []) if f.get('requirement') != 'include-only'
+             for f in s.get('impliedDependencies', []) if selection.link_dependency(f)
              and (editor or f['target'] == 'Game')
              and (editor or f.get('plugin') is not None or not f['rule'].startswith('Engine/Source/Developer/'))]))
         files[f'Source/{name}/{name}.Build.cs'] = build_rules(name, dependencies, external, engine_externals,
@@ -1723,6 +1778,58 @@ def refresh_collection_context(lane, inventory, family):
     return dict(compileDatabaseSha256=collector.launcher.digest_file(database), commands=contexts)
 
 
+def refresh_consumer_root(project, engine):
+    key = digest(encoded(dict(schema=1, project=str(project), engine=str(engine))))
+    root = under(project, 'Intermediate/ABR/v' + key[:12])
+    owner = under(project, (root / 'consumer-owner.json').relative_to(project).as_posix())
+    if root.exists() and (not owner.is_file() or read_descriptor(owner).get('sha256') != key):
+        raise ValueError('refresh short-path digest collision or unowned consumer: ' + str(root))
+    write_changed(owner, encoded(dict(sha256=key)))
+    return root
+
+
+def freeze_consumer_file(project, consumer, path, expected):
+    # Published plans must survive another refresh rebuilding the same UBT
+    # workspace (including a failed or target-only refresh).
+    if not path.is_relative_to(consumer):
+        return path
+    data = path.read_bytes()
+    if digest(data) != expected:
+        raise ValueError('collector input changed while sealing: ' + str(path))
+    key = digest(encoded(dict(path=path.relative_to(project).as_posix(), sha256=expected)))
+    frozen = under(project, 'Intermediate/ABR/i/' + key + path.suffix)
+    if len(str(frozen)) + len('.asab-new') >= 260:
+        raise ValueError('sealed collector input path too long; move the project to a shorter path: ' + str(frozen))
+    write_changed(frozen, data)
+    return frozen
+
+
+def freeze_consumer_headers(project, consumer, ir):
+    changed, frozen = False, {}
+    prefix = consumer.relative_to(project).as_posix() + '/'
+    for header in ir['headers']:
+        hashes = header.get('includedHeadersSha256', {})
+        aliases = {}
+        for name in list(hashes):
+            if not name.startswith(prefix):
+                continue
+            sha = hashes.pop(name)
+            key = (name, sha)
+            if key not in frozen:
+                path = freeze_consumer_file(project, consumer, under(project, name), sha)
+                frozen[key] = path.relative_to(project).as_posix()
+            aliases[name] = frozen[key]
+            hashes[frozen[key]] = sha
+        if aliases:
+            if 'includedHeaders' in header:
+                header['includedHeaders'] = [aliases.get(name, name) for name in header['includedHeaders']]
+            if 'publicIncludeChains' in header:
+                header['publicIncludeChains'] = {aliases.get(name, name): [aliases.get(p, p) for p in chain]
+                    for name, chain in header['publicIncludeChains'].items()}
+        changed |= bool(aliases)
+    return changed
+
+
 def collect_refresh(args, project, engine, work, inventory, contract):
     import module_collect as collector
     import generate_tests as emitter
@@ -1733,6 +1840,9 @@ def collect_refresh(args, project, engine, work, inventory, contract):
     inventory = dict(inventory, refreshInputsSha256=key)
     write_changed(inventory_path, encoded(inventory))
     lanes, pending = {}, {}
+    # Only the physical UBT workspace is stable. Each refresh still seals its
+    # own inventory, commands, IR and plan under the full refresh digest.
+    consumer_root = refresh_consumer_root(project, engine) if inventory['modules'] else None
     # Separate consumers let prepare reuse its normal --modules path without
     # giving a Game wrapper an Editor-only native dependency.
     for family, target in [('Editor', 'AutoBindCoverageEditor'), ('Game', 'AutoBindCoverage')]:
@@ -1740,21 +1850,19 @@ def collect_refresh(args, project, engine, work, inventory, contract):
             continue
         names = list(inventory['modules'])
         lane = work / family
-        # UBT response filenames repeat the module name and must fit MAX_PATH.
-        # Keep the full identity in the existing inventory, not in the path.
-        consumer = under(project, 'Intermediate/ABR/' + key[:12] + '/' + family[0])
-        consumer_inventory = consumer / 'inventory.json'
-        if consumer_inventory.exists() and read_descriptor(consumer_inventory).get('refreshInputsSha256') != key:
-            raise ValueError('refresh short-path digest collision; retain the existing consumer: ' + str(consumer))
-        for name in names:
-            if len(str(refresh_response_file(consumer, name, family))) >= 260:
-                raise ValueError('collector response path too long; move the project to a shorter path: '
-                                 + str(refresh_response_file(consumer, name, family)))
-        options = SimpleNamespace(engine_root=engine, project_root=consumer, inventory=inventory_path,
-            selection_project=project,
-            output=consumer_inventory, modules=names, plugin=None)
         if names:
-            collector.prepare(options)
+            consumer = under(project, (consumer_root / family[0]).relative_to(project).as_posix())
+            for name in names:
+                if len(str(refresh_response_file(consumer, name, family))) >= 260:
+                    raise ValueError('collector response path too long; move the project to a shorter path: '
+                                     + str(refresh_response_file(consumer, name, family)))
+            # Do not let UBT discover stale source/rules, response files or a
+            # previous selection's plugin junction. refresh() holds the project lock.
+            if consumer.exists():
+                shutil.rmtree(consumer)
+            collector.prepare(SimpleNamespace(engine_root=engine, project_root=consumer,
+                inventory=inventory_path, selection_project=project,
+                output=consumer / 'inventory.json', modules=names, plugin=None))
             collector.database(SimpleNamespace(engine_root=engine, project_root=consumer,
                 output_dir=lane / 'Database', target=target))
             context = refresh_collection_context(lane, inventory, family)
@@ -1774,7 +1882,7 @@ def collect_refresh(args, project, engine, work, inventory, contract):
                     tool_version=args.tool_version, jobs=args.jobs, header_timeout=120, candidate_report=None,
                     counterpart_ir=lanes.get('Editor') if family == 'Game' else None,
                     export_cache=project / 'Intermediate/AngelscriptAutoBind/ExportCache'),
-                    context, receipt_path, ir_path)
+                    context, receipt_path, ir_path, consumer)
         else:
             write_changed(lane / 'IR/module-ir.json', encoded(dict(schemaVersion=1, complete=True, target=target,
                 engineProfile=args.engine_profile,
@@ -1782,17 +1890,21 @@ def collect_refresh(args, project, engine, work, inventory, contract):
         lanes[family] = lane / 'IR/module-ir.json'
 
     def collect_lane(family, editor=None):
-        options, context, receipt_path, ir_path = pending[family]
+        options, context, receipt_path, ir_path, consumer = pending[family]
         status = collector.collect(options)
         if editor is not None:
             editor.result()
         ir = read_descriptor(ir_path)
         if status or ir.get('complete') is not True:
             raise ValueError(f'{family} collection failed; see {ir_path}')
+        included = {path: sha for header in ir['headers']
+                    for path, sha in header.get('includedHeadersSha256', {}).items()}
+        if freeze_consumer_headers(project, consumer, ir):
+            collector.write(ir_path, ir)
+            included.update({path: sha for header in ir['headers']
+                             for path, sha in header.get('includedHeadersSha256', {}).items()})
         write_changed(receipt_path, encoded(dict(refreshInputsSha256=key, context=context,
-            irSha256=collector.launcher.digest_file(ir_path), includedHeadersSha256={
-                path: sha for header in ir['headers']
-                for path, sha in header.get('includedHeadersSha256', {}).items()})))
+            irSha256=collector.launcher.digest_file(ir_path), includedHeadersSha256=included)))
         return ir_path
 
     jobs = min(os.cpu_count() or 1, args.jobs or (os.cpu_count() or 1))
@@ -1843,7 +1955,10 @@ def collect_refresh(args, project, engine, work, inventory, contract):
         seen_types.update(collector.referenced_type_names(read_descriptor(lanes[family])))
         # UCLASS return helpers add a complete-class include. Authenticate that
         # include in both targets rather than borrowing a Game include graph.
-        seen_types.difference_update(s['canonicalName'] for s in read_descriptor(path)['symbols']
+        types = read_descriptor(path)
+        if consumer_root is not None and freeze_consumer_headers(project, consumer_root / family[0], types):
+            collector.write(path, types)
+        seen_types.difference_update(s['canonicalName'] for s in types['symbols']
                                      if s.get('reflectionKind') == 'UCLASS')
         evidence.append(path)
     lanes.update({family + 'TypeEvidence': path for family, path in zip(('Game', 'Editor'), evidence)})
@@ -1948,6 +2063,7 @@ def refresh(args):
                     types = editor_ir.get('moduleSelection', {}).get('effectiveModuleTypes', {})
                     runtime_modules = [name for name in selected_modules if types.get(name) in ('Runtime', 'RuntimeNoCommandlet', 'RuntimeAndProgram')]
                     jobs = collector.launcher.collection_jobs(args.jobs)
+                    consumer_root = refresh_consumer_root(project, engine) if selected_modules else None
                     def collect_batch(family, names, workers):
                         base = lanes[family]
                         ir = read_descriptor(base)
@@ -1957,6 +2073,9 @@ def refresh(args):
                                 helper, output/'headers', args.tool_version, names, workers)
                         else:
                             ir['batchSelectedTypes'] = []
+                        consumer = consumer_root / family[0] if names else None
+                        if consumer is not None:
+                            freeze_consumer_headers(project, consumer, ir)
                         evidence_path = lanes.get(family+'TypeEvidence')
                         if evidence_path:
                             evidence = read_descriptor(evidence_path)
@@ -1978,9 +2097,12 @@ def refresh(args):
                                 if forced.is_relative_to(project): root_name, root = 'project', project
                                 elif forced.is_relative_to(engine): root_name, root = 'engine', engine
                                 else: raise ValueError('script-virtual-batch: forced header is outside authenticated roots')
+                                sha = digest(forced.read_bytes())
+                                if root_name == 'project':
+                                    forced = freeze_consumer_file(project, consumer, forced, sha)
                                 relative_path = forced.relative_to(root).as_posix()
                                 forced_inputs[(root_name, relative_path)] = dict(root=root_name, path=relative_path,
-                                    sha256=digest(forced.read_bytes()))
+                                    sha256=sha)
                         ir['batchForcedInputs'] = [forced_inputs[key] for key in sorted(forced_inputs)]
                         ir['batchContextModules'] = sorted(names)
                         ir['batchBaseSha256'] = digest(base.read_bytes())
@@ -2001,6 +2123,10 @@ def refresh(args):
                         for item in read_descriptor(path)['batchForcedInputs']:
                             if (item['root'], item['path']) not in existing:
                                 inputs.append(item); existing.add((item['root'], item['path']))
+            # Explicitly listed override slots get no native call binding; batch slots are only reported.
+            explicit_slots, batch_slots = script_virtual_slots(project, engine, descriptors,
+                {name: value for name, value in data.items() if name in contract['plugins']},
+                lanes, args.game_target or args.project_name) or (None, None)
             emitted = collected / 'Emitted'
             enums = read_descriptor(lanes['Editor'])
             classified = read_descriptor(available)
@@ -2012,7 +2138,8 @@ def refresh(args):
             # documents before it loads and distributes its own copies.
             del enums, classified
             emitter.emit_project(SimpleNamespace(report=available, enum_report=enum_path,
-                project_root=project, engine_root=engine, output_dir=emitted, jobs=args.jobs))
+                project_root=project, engine_root=engine, output_dir=emitted, jobs=args.jobs,
+                script_virtual_slots=explicit_slots, script_virtual_batch_slots=batch_slots))
             sources_document = read_descriptor(emitted / 'sources.json')
             if (not isinstance(sources_document, dict) or sources_document.get('schemaVersion') != 2
                     or not isinstance(sources_document.get('dependencyFacts'), list)
@@ -2065,6 +2192,8 @@ def refresh(args):
                 sdkProfile='foundation-profile-' + str(profiles.index(actual)), sdkFilesSha256=sdk_hashes,
                 inputs=inputs, contexts=contexts, dependencyFacts=dependency_facts, sources=sources,
                 dependencyClosure=dict(Runtime=closure['Game'], Editor=closure['Editor']))
+            if explicit_slots is not None:
+                plan['scriptVirtualSlots'] = explicit_slots
             write_changed(plan_path, encoded(plan))
         args.input_list = plan_path.relative_to(project).as_posix()
         args.prebuild = args.build_static = False

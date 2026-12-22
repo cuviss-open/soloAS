@@ -6,9 +6,11 @@
 #include "AngelscriptManualBindCoreFoundationOperations.h"
 #include "AngelscriptManualBindCoreFoundationPointerTags.h"
 #include "HAL/CriticalSection.h"
+#include "Templates/SharedPointer.h"
 #include "Templates/UniquePtr.h"
 
 #include <atomic>
+#include <type_traits>
 
 namespace AngelscriptAutoBind::Foundation
 {
@@ -102,6 +104,11 @@ namespace AngelscriptAutoBind::Foundation
 		void Reset();
 		bool Equals(const FScriptBorrowedPointer& Other) const;
 		void* GetAddress() const;
+		/** Current address or explicitly permitted typed null; stale views are rejected.
+		 * The audited owner must keep the pointee alive for the whole synchronous game-thread call.
+		 * This check does not pin storage or synchronize competing native destruction.
+		 */
+		bool TryGetNativeArgument(const FTypeToken& Token, bool bAllowNull, void*& OutAddress) const;
 		bool AttachValidatedPointerTag(const FPointerTagWire& Wire);
 		bool GetPointerTag(FPointerTagSnapshot& OutSnapshot) const;
 		FTypeToken GetTypeToken() const
@@ -241,6 +248,47 @@ namespace AngelscriptAutoBind::Foundation
 		friend ANGELSCRIPTMANUALBINDCOREFOUNDATION_API bool InitializeUniquePointer(FScriptUniquePointer&, const FTypeToken&);
 	};
 
+	ANGELSCRIPTMANUALBINDCOREFOUNDATION_API bool InitializeSharedPointer(FScriptSharedPointer& Pointer, const FTypeToken& Token);
+
+	/** Validate an audited reflected pointee against its current script value type. */
+	ANGELSCRIPTMANUALBINDCOREFOUNDATION_API bool ResolveTrustedNativeSharedSubtype(
+		const TCHAR* ScriptName, const UScriptStruct* Struct, SIZE_T Size, SIZE_T Alignment, FTypeToken& OutToken);
+	ANGELSCRIPTMANUALBINDCOREFOUNDATION_API void ThrowNativeSharedReturnError();
+
+	template<typename T>
+	FScriptSharedPointer WrapTrustedNativeSharedReturn(TSharedPtr<T, ESPMode::ThreadSafe> Owner,
+		const TCHAR* ScriptName, const UScriptStruct* Struct)
+	{
+		static_assert(!TIsDerivedFrom<T, UObject>::Value && !std::is_const_v<T> && !std::is_volatile_v<T>,
+			"Shared return requires a mutable native value subtype");
+		FScriptSharedPointer Result;
+		FTypeToken Token;
+		if (ResolveTrustedNativeSharedSubtype(ScriptName, Struct, sizeof(T), alignof(T), Token))
+		{
+			if (Owner.IsValid())
+			{
+				if (ImportTrustedNativeSharedOwner(Result, Token, StaticCastSharedPtr<void>(MoveTemp(Owner))))
+				{
+					return Result;
+				}
+			}
+			else if (Owner.GetSharedReferenceCount() == 0 && InitializeSharedPointer(Result, Token))
+			{
+				return Result;
+			}
+		}
+		// A null alias may still own an object; it is not a typed empty pointer.
+		ThrowNativeSharedReturnError();
+		return Result;
+	}
+
+	template<typename T>
+	FScriptSharedPointer WrapTrustedNativeSharedReturn(const TSharedRef<T, ESPMode::ThreadSafe>& Owner,
+		const TCHAR* ScriptName, const UScriptStruct* Struct)
+	{
+		return WrapTrustedNativeSharedReturn(TSharedPtr<T, ESPMode::ThreadSafe>(Owner), ScriptName, Struct);
+	}
+
 	/** Non-owning weak view of a Foundation shared pointer control block. */
 	class ANGELSCRIPTMANUALBINDCOREFOUNDATION_API FScriptWeakPointer
 	{
@@ -297,7 +345,12 @@ namespace AngelscriptAutoBind::Foundation
 
 	/** Initializes a script wrapper's captured subtype metadata. */
 	ANGELSCRIPTMANUALBINDCOREFOUNDATION_API bool InitializeBorrowedPointer(FScriptBorrowedPointer& Pointer, const FTypeToken& Token);
-	ANGELSCRIPTMANUALBINDCOREFOUNDATION_API bool InitializeSharedPointer(FScriptSharedPointer& Pointer, const FTypeToken& Token);
+
+	ANGELSCRIPTMANUALBINDCOREFOUNDATION_API void ThrowNativeBorrowError();
+
+	/** For non-null results the native domain must supply its existing lease, never a new lease for an arbitrary address. */
+	ANGELSCRIPTMANUALBINDCOREFOUNDATION_API FScriptBorrowedPointer WrapTrustedNativeBorrowedReturn(
+		void* NativeAddress, const FTypeToken& Token, const FPointerLeaseOwner* Owner);
 	ANGELSCRIPTMANUALBINDCOREFOUNDATION_API bool InitializeWeakPointer(FScriptWeakPointer& Pointer, const FTypeToken& Token);
 	ANGELSCRIPTMANUALBINDCOREFOUNDATION_API bool InitializeUniquePointer(FScriptUniquePointer& Pointer, const FTypeToken& Token);
 }

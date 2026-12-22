@@ -6,9 +6,10 @@ param(
 )
 $ErrorActionPreference='Stop'
 $VsWhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
-$VS = & $VsWhere -latest -products '*' -property installationPath | Select-Object -First 1
-if ($LASTEXITCODE -ne 0 -or !$VS) { throw 'Visual Studio installation not found' }
-$VS = $VS.Trim()
+$VSPaths = @(& $VsWhere -latest -products '*' -property installationPath)
+if ($LASTEXITCODE -ne 0 -or !$VSPaths.Count) { throw 'Visual Studio installation not found' }
+$VS = $VSPaths[0].Trim()
+if (!$VS) { throw 'Visual Studio installation not found' }
 $LLVM=Join-Path $VS 'VC/Tools/Llvm/x64'
 $Dll=Join-Path $LLVM 'bin/libclang.dll'
 if ((Get-Item -LiteralPath $Dll).VersionInfo.ProductVersion -notmatch '^19\.1\.5\b') { throw 'libclang 19.1.5 is required' }

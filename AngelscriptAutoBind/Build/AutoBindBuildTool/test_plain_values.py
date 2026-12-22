@@ -705,6 +705,73 @@ struct FActorSpawnParameters {
         project = pathlib.Path(__file__).parent / 'AutoBindBuildTool.csproj'
         self.assertIn('Fixtures/**', project.read_text())
 
+    def test_dependency_call_reuses_selected_provider_and_emits_after_legacy(self):
+        provider = record('FPayload', declaringModule='Payloads',
+            headerPath='Source/Payloads/Public/Payload.h')
+        owner = record('FOwner')
+        value = {'canonicalName': 'FPayload', 'sourceSpelling': 'FPayload'}
+        common = dict(inline=False, exported=True, disposition='curated',
+                      reason='dependency-type-registration-required')
+        query = member('FOwner', 'ReadPayload', returnType=value, **common)
+        consume = member('Library', 'Read', kind='function', declaration_kind='FunctionDecl',
+                         parameters=[{'type': value}], **common)
+        document = report(provider, owner, query, consume)
+        document['enabledBindingModules'] = ['Payloads', 'PlainFixture']
+        for symbol in (provider, owner):
+            symbol['disposition'] = 'curated'
+        self.assertEqual({mc.identity(s) for s, *_ in pv.dependency_calls(document)},
+                         {mc.identity(query), mc.identity(consume)})
+        candidates = list(pv.dependency_calls(document))
+        # Exercise the free function and the across-module receiver/return path.
+        self.assertEqual(pv.prepare_dependency_calls(document, candidates, lambda s, t: True), [])
+        self.assertEqual(query['plainDependencies']['FOwner']['roles'], ['owner'])
+        self.assertEqual(query['plainDependencies']['FPayload']['roles'], ['return'])
+        self.assertEqual(consume['plainDependencies']['FPayload']['roles'], ['parameter'])
+        document['generatedPlainTypeNames'] = ['FOwner', 'FPayload']
+        with tempfile.TemporaryDirectory() as directory:
+            out = pathlib.Path(directory)
+            options = SimpleNamespace(project_report=document, output=out/'Direct.cpp')
+            self.assertFalse(gt.emit_direct(options))
+            self.assertEqual(set(options.project_registration_expectations), {mc.identity(query), mc.identity(consume)})
+            text = (out/'Direct-dependency-000.cpp').read_text()
+            plain = SimpleNamespace(project_report=document, output=out/'Plain.cpp')
+            self.assertFalse(pv.emit(plain))
+            self.assertIn('"FPayload", TEXT("FPayload"), true);', plain.output.read_text())
+            self.assertIn('EOrder::Late + 20002', text)
+            self.assertIn('#include "Payload.h"', text)
+            self.assertIn('Usage.Type != FAngelscriptType::GetByAngelscriptTypeName(Provider)', text)
+            self.assertIn('GetModuleMode(FName(TEXT("Payloads")))', text)
+            self.assertIn('AutoBindPlainDependencyReady<FPayload>(Engine, "FPayload", true)', text)
+            self.assertIn('plain-dependency-provider-unavailable', text)
+            self.assertIn('&& FAngelscriptTypeUsage', pv.dependency_check_source(dict(query,
+                plainDependencyReflectedOwner='Public/Owner.h', ownerReflectionKind='USTRUCT')))
+            self.assertNotIn('|| FunctionId == asALREADY_REGISTERED', text)
+            self.assertIn('} }();', text)  # Skip returns from a single callable, not the callback.
+
+    def test_dependency_call_rejects_unproved_provider_and_narrows_targets(self):
+        for update, reason in (
+                ({'headerPath': 'Source/Payloads/Internal/Payload.h'}, 'plain-dependency-definition-unavailable'),
+                ({'declaringModule': 'Off'}, 'plain-dependency-provider-not-selected'),
+                ({'plainCompilerProof': None}, 'plain-dependency-definition-unavailable'),
+                ({'targetAvailability': ['Game']}, 'plain-dependency-target-unavailable'),
+                ({'targetAvailability': ['Editor']}, None)):
+            with self.subTest(update=update):
+                provider = record('FPayload', **update)
+                call = member('Scope','Read', kind='function', declaration_kind='FunctionDecl',
+                    disposition='curated', reason='dependency-type-registration-required', inline=False, exported=True,
+                    returnType={'canonicalName':'FPayload'})
+                document = report(provider, call)
+                document['enabledBindingModules'] = ['PlainFixture']
+                failures = pv.prepare_dependency_calls(document, list(pv.dependency_calls(document)), lambda s, t: True)
+                if reason:
+                    self.assertEqual([failure['reason'] for failure in failures], [reason])
+                    self.assertNotIn('plainDependencies', call)
+                else:
+                    self.assertEqual(failures, [])
+                    self.assertEqual(call['targetAvailability'], ['Editor'])
+                call['returnType'] = {'canonicalName':'FPayload **', 'pointer':True}
+                self.assertFalse(list(pv.dependency_calls(document)))
+
     def test_method_uses_existing_direct_route(self):
         method = member('FPod', 'Read')
         value = report(record('FPod'), method)

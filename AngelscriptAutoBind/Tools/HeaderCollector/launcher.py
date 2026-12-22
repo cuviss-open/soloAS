@@ -22,6 +22,14 @@ MAX_RESPONSE_DEPTH = 32
 MAX_RESPONSE_FILES = 1024
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 MAX_ARGUMENTS = 200000
+SEARCH_ENVIRONMENT = (
+    'INCLUDE', 'CL', '_CL_', 'CPATH', 'C_INCLUDE_PATH', 'CPLUS_INCLUDE_PATH', 'OBJC_INCLUDE_PATH',
+    'OBJCPLUS_INCLUDE_PATH', 'SDKROOT', 'DEVELOPER_DIR', 'MACOSX_DEPLOYMENT_TARGET',
+    'VCINSTALLDIR', 'VCToolsInstallDir', 'VSINSTALLDIR', 'VisualStudioVersion',
+    'WindowsSdkDir', 'WindowsSDKVersion', 'UniversalCRTSdkDir', 'UCRTVersion',
+    'VSCMD_ARG_TGT_ARCH', 'ProgramFiles', 'ProgramFiles(x86)', 'SystemRoot',
+    'PATH', 'COMPILER_PATH', 'GCC_EXEC_PREFIX',
+)
 
 
 def digest_file(path):
@@ -180,8 +188,21 @@ class CollectionSession:
         self._lock = threading.Lock()
         self._digests = {}
         self._commands = {}
+        self._search_lists = {}
         self._directories = {}
         self.resource_gate = resource_gate
+        self.cache_hits = 0
+        self.cache_misses = 0
+        self.cache_bypasses = 0
+
+    def record_cache(self, cache, cached):
+        with self._lock:
+            if cache is None:
+                self.cache_bypasses += 1
+            elif cached is None:
+                self.cache_misses += 1
+            else:
+                self.cache_hits += 1
 
     def digest(self, path):
         key = str(pathlib.Path(path).absolute())
@@ -222,6 +243,22 @@ class CollectionSession:
             if key not in self._commands:
                 self._commands[key] = _load_command(database, selector)
             return self._commands[key]
+
+    def search_list(self, identity, probe):
+        # Same command waits for its first probe, but unrelated commands do
+        # not hold the session lock while running their native parser.
+        with self._lock:
+            owner = identity not in self._search_lists
+            if owner:
+                self._search_lists[identity] = concurrent.futures.Future()
+            result = self._search_lists[identity]
+        if owner:
+            try:
+                result.set_result(probe())
+            except BaseException as error:
+                result.set_exception(error)
+                raise
+        return result.result()
 
     def run(self, command, **kwargs):
         try:
@@ -669,6 +706,12 @@ def _is_windows_executable(path):
         return False
 
 
+def _cache_frontend_present(windows_helper, library_digests):
+    if windows_helper:
+        return any(pathlib.Path(p).name.casefold() == 'libclang.dll' for p in library_digests)
+    return bool(library_digests)
+
+
 def _host_path(path, windows_helper=False):
     """Convert a WSL mount path only at the Windows-process boundary."""
     value = portable(str(path))
@@ -1071,6 +1114,154 @@ def _run_sampled(command, cwd, timeout, gate):
         gate.observe(peak)
     if process.returncode:
         raise subprocess.CalledProcessError(process.returncode, command, stdout, stderr)
+    return stderr
+
+
+def _write_compile_args(path, arguments, windows_helper):
+    with open(path, 'wb') as stream:
+        for item in arguments:
+            encoded = _host_argument(item, windows_helper).encode('utf-8')
+            if not encoded or b'\0' in encoded:
+                raise ValueError('compile argument is empty or contains NUL')
+            stream.write(encoded + b'\0')
+
+
+def _probe_search_list(command_for, arguments, output_directory, cwd, timeout, windows_helper, gate):
+    try:
+        with tempfile.TemporaryDirectory(prefix='header-search-', dir=output_directory) as directory:
+            root = pathlib.Path(directory)
+            args_file = root / 'compile.args'
+            _write_compile_args(args_file, [*arguments, '-v'], windows_helper)
+            result = root / 'result.json'
+            # Keep the complete command, including forced includes: their cost
+            # remains, but the target header itself must not be parsed here.
+            empty_header = root / 'probe.h'
+            empty_header.write_bytes(b'')
+            command = command_for(result, args_file, root / 'failure.json', empty_header, root)
+            if gate:
+                stderr = _run_sampled(command, cwd, timeout, gate)
+            else:
+                stderr = subprocess.run(command, check=True, cwd=cwd, timeout=timeout,
+                                        capture_output=True, text=True).stderr
+            if not result.is_file() or (root / 'failure.json').exists():
+                return None
+        search = header_cache.reported_search_list(stderr)
+        # A quote section can depend on the main file directory; an empty
+        # header elsewhere cannot witness the target's search order safely.
+        if search and all(kind == 'angle' for kind, _ in search):
+            roots = []
+            for _, path in search:
+                if windows_helper and os.name != 'nt':
+                    # Do not mistake a PE-relative or UNC path for a WSL directory.
+                    if not re.match(r'^[A-Za-z]:[/\\]', path):
+                        return None
+                    local = _windows_path_to_local(path)
+                else:
+                    local = pathlib.Path(cwd) / path
+                if not local.is_dir():
+                    return None
+                roots.append(str(local))
+            return search, roots
+    except (OSError, ValueError, subprocess.SubprocessError):
+        # A failed optional probe never publishes output or a failure receipt.
+        pass
+    return None
+
+
+def public_consumer_arguments(arguments, directory, engine_root, project_root):
+    """Drop parser-only include roots; refuse opaque PCH/module or forced input."""
+    options = ('-isystem', '-iquote', '-idirafter', '-imsvc', '/imsvc', '-I')
+    private = {'internal', 'private'}
+    def restricted(path):
+        return any(part.casefold() in private for part in path.parts)
+    # UBT's generated definitions are required, but a forced C++ header is not
+    # proof of a self-contained public consumer. Validate the file, not its name alone.
+    def definitions_only(path):
+        path = _path_for(path, directory)
+        if not path.name.startswith('Definitions.') or path.suffix != '.h' or 'Intermediate' not in path.parts:
+            return False
+        try:
+            text = re.sub(r'/\*.*?\*/|//[^\n]*', '', path.read_text(encoding='utf-8-sig'), flags=re.S)
+        except (OSError, UnicodeError):
+            return False
+        return all(re.fullmatch(r'\s*(?:#\s*(?:define|undef|ifndef|ifdef|if|elif|else|endif)\b[^\\]*|#\s*pragma\s+once)?\s*', line)
+                   for line in text.splitlines())
+
+    result = []
+    index = 0
+    while index < len(arguments):
+        arg = arguments[index]
+        index += 1
+        if arg in {'-D', '/D', '-U', '/U'}:
+            result.extend((arg, arguments[index]))
+            index += 1
+            continue
+        # UBT's clang-cl Editor action disables FP contraction. This switch
+        # cannot change header search or inject input; other /clang: payloads
+        # still fail closed rather than bypassing the include-root filtering.
+        if arg != '/clang:-ffp-contract=off' and arg.startswith((
+                '-include-pch', '/Yu', '/Yc', '-fmodules', '-fmodule-', '-ivfsoverlay', '/clang:', '-Wp,')):
+            return None
+        if arg.startswith(('-include', '/FI', '-imacros')):
+            option = next(o for o in ('-include', '/FI', '-imacros') if arg.startswith(o))
+            split = arg == option
+            value = arguments[index] if split else arg[len(option):].lstrip('=')
+            index += split
+            if option == '-imacros' or not definitions_only(value):
+                return None
+            result.extend((arg, value) if split else (arg,))
+            continue
+        option = next((o for o in options if arg.startswith(o)), None)
+        if option:
+            split = arg == option
+            value = arguments[index] if split else arg[len(option):]
+            index += split
+            path = _path_for(value, directory)
+            # Public/Classes and Engine/Source include spellings remain available.
+            # Remove every Internal/Private search root, including junction targets.
+            if restricted(path) or restricted(path.resolve()):
+                continue
+        result.extend((arg, value) if option and split else (arg,))
+    for key in ('INCLUDE', 'CPATH', 'CPLUS_INCLUDE_PATH', 'C_INCLUDE_PATH'):
+        separator = ';' if os.name == 'nt' else os.pathsep
+        for value in os.environ.get(key, '').split(separator):
+            if not value:
+                continue
+            path = _path_for(value, directory).resolve()
+            if restricted(path) or any(path.is_relative_to(root) for root in (engine_root, project_root) if root is not None):
+                return None  # The engine/project search path must come from UBT.
+    return result
+
+
+def _collect_public_probe(document, root, include, arguments, command_for, args_file,
+                          directory, cwd, timeout, windows_helper, digest, engine, project, gate):
+    with tempfile.TemporaryDirectory(dir=directory) as temporary:
+        result = pathlib.Path(temporary) / 'public-includes.json'
+        _write_compile_args(args_file, arguments, windows_helper)
+        command = command_for(result, args_file, result.with_suffix('.failure.json')) + ['--public-probe-include', include]
+        try:
+            if gate:
+                _run_sampled(command, str(cwd), timeout, gate)
+            else:
+                subprocess.run(command, check=True, cwd=str(cwd), timeout=timeout, capture_output=True)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        with result.open(encoding='utf-8') as stream:
+            probe = json.load(stream)
+    # Check every full chain against the original target observation and hash
+    # its actual files. Opaque/out-of-root intermediate parents cannot attest.
+    observed = document['includedHeadersSha256']
+    chains = {}
+    for chain in probe['chains']:
+        if (not isinstance(chain, list) or len(chain) < 2 or chain[0] != root
+                or not all(isinstance(h, str) and h in observed for h in chain)
+                or len(set(chain)) != len(chain)):
+            continue
+        if all(digest(project_selection.source_path(engine, project, h)) == observed[h] for h in chain):
+            chains[chain[-1]] = chain
+    if chains:
+        document['publicIncludeChains'] = chains
+    return [str(_windows_path_to_local(path)) for path in probe['cacheDependencies']]
 
 
 def collect_header(args, session=None):
@@ -1100,26 +1291,67 @@ def collect_header(args, session=None):
     # CoreMinimal prefix must also retain an absent-file lookup receipt.
     proof_prefixes = {pathlib.Path(p) / 'CoreMinimal.h' for p in
         [tempfile.gettempdir()] + [os.environ[k] for k in ('TMP', 'TEMP', 'TMPDIR') if os.environ.get(k)]}
+    windows_helper = _is_windows_executable(helper)
+    gate = session.resource_gate if session else None
+
+    def command_for(destination, args_file, failure, parse_header=header, parse_root=header_root):
+        # Only arguments consumed by a PE helper use Windows path spelling.
+        command = [str(helper), '--header', _host_path(parse_header, windows_helper),
+                   '--header-root', _host_path(parse_root, windows_helper),
+                   '--output', _host_path(destination, windows_helper), '--module', args.module,
+                   '--declaring-module', args.declaring_module, '--engine-profile', args.engine_profile,
+                   '--target', args.target, '--platform', args.platform, '--config', args.config,
+                   '--engine-provenance', args.engine_provenance, '--ubt-provenance', args.ubt_provenance,
+                   '--input-digest', input_digest, '--tool-version', args.tool_version, '--tool-sha256', tool_digest,
+                   '--compile-command', command_token, '--compile-command-digest', command_digest, '--compile-match-count', '1',
+                   '--compile-args-file', _host_path(args_file, windows_helper),
+                   '--failure-output', _host_path(failure, windows_helper)]
+        if getattr(args, 'reflected_types_only', False):
+            command += ['--reflected-types-only']
+        if project_root is not None:
+            command += ['--project-root', _host_path(project_root, windows_helper)]
+        return command
+
     cache_identity = dict(schema=1, header=str(header), headerSha256=input_digest,
         headerRoot=str(header_root), projectRoot=str(project_root), command=digest_record,
         engineVersion=digest(header_root / 'Engine/Build/Build.version')
             if (header_root / 'Engine/Build/Build.version').is_file() else None,
+        # Emission-only changes must not cold-miss the C++ header parse cache.
+        # Keep all other collector inputs in the identity, including future tools.
         helper=tool_digest, collector={p.name: digest(p) for pattern in ('*.py', 'main.cpp', 'CMakeLists.txt')
-            for p in pathlib.Path(__file__).parent.glob(pattern)},
+            for p in pathlib.Path(__file__).parent.glob(pattern) if p.name != 'generate_tests.py'},
         libraries={str(p): digest(p) for pattern in ('*.dll', '*.so*', '*.dylib')
                    for p in helper.parent.glob(pattern)},
         context={k: getattr(args, k, None) for k in ('module', 'declaring_module', 'engine_profile',
             'target', 'platform', 'config', 'engine_provenance', 'ubt_provenance', 'tool_version', 'reflected_types_only')},
         proofPrefixes={str(p): digest(p) if p.is_file() else None for p in proof_prefixes},
-        environment={k: os.environ.get(k) for k in ('INCLUDE', 'CPATH', 'CPLUS_INCLUDE_PATH', 'SDKROOT')})
-    cache = header_cache.HeaderCache(getattr(args, 'header_cache', None) or header_cache.default_root(),
-        cache_identity, header_cache.search_roots(arguments, header, compile_directory),
-        session if isinstance(session, CollectionSession) else None)
-    # Only cache fully explicit system searches. PCH inputs need their own
-    # transitive receipt; libclang inclusion traversal omits precompiled headers.
-    cache_qualified = ('/X' in arguments or '-nostdinc' in arguments) and not any(
-        a.startswith('-include-pch') for a in arguments) and bool(cache_identity['libraries'])
-    cached = cache.load() if cache_qualified else None
+        environment={k: os.environ.get(k) for k in SEARCH_ENVIRONMENT})
+    # Libclang inclusion traversal omits PCH dependencies; an unrelated
+    # adjacent DLL also cannot certify the frontend of a PE helper.
+    cache = None
+    if (_cache_frontend_present(windows_helper, cache_identity['libraries'])
+            and not any(a.startswith('-include-pch') for a in arguments)):
+        search = None
+        explicit = '/X' in arguments or '-nostdinc' in arguments
+        if not explicit:
+            def probe():
+                return _probe_search_list(command_for, arguments, output.parent, str(compile_directory),
+                                          args.timeout, windows_helper, gate)
+
+            probe_identity = header_cache.token([str(helper), tool_digest, cache_identity['libraries'],
+                command_digest, cache_identity['environment'], args.tool_version,
+                getattr(args, 'reflected_types_only', False)])
+            search = session.search_list(probe_identity, probe) if session else probe()
+        if explicit or search:
+            roots = header_cache.search_roots(arguments, header, compile_directory)
+            if search:
+                cache_identity['reportedSearch'], reported_roots = search
+                roots.extend(reported_roots)
+            cache = header_cache.HeaderCache(getattr(args, 'header_cache', None) or header_cache.default_root(),
+                                             cache_identity, roots, session)
+    cached = cache.load() if cache else None
+    if session:
+        session.record_cache(cache, cached)
     if cached is not None:
         fd, cached_temporary = tempfile.mkstemp(dir=output.parent, suffix='.tmp')
         try:
@@ -1130,39 +1362,16 @@ def collect_header(args, session=None):
         finally:
             pathlib.Path(cached_temporary).unlink(missing_ok=True)
         return
-    windows_helper = _is_windows_executable(helper)
     fd, temporary = tempfile.mkstemp(prefix=output.name + ".", suffix=".tmp", dir=output.parent)
     os.close(fd)
     args_fd, args_temporary = tempfile.mkstemp(prefix=output.name + ".", suffix=".args", dir=output.parent)
-    with os.fdopen(args_fd, "wb") as stream:
-        for item in arguments:
-            encoded = _host_argument(item, windows_helper).encode("utf-8")
-            if not encoded or b"\0" in encoded:
-                raise ValueError("compile argument is empty or contains NUL")
-            stream.write(encoded)
-            stream.write(b"\0")
-    # WSL needs the local /mnt/<drive> executable path to launch a PE image;
-    # only arguments consumed by that Windows process use host path spelling.
-    helper_argument = str(helper)
-    header_argument = _host_path(header, windows_helper)
-    header_root_argument = _host_path(header_root, windows_helper)
-    temporary_argument = _host_path(temporary, windows_helper)
-    args_file_argument = _host_path(args_temporary, windows_helper)
+    os.close(args_fd)
     try:
-        command = [helper_argument, "--header", header_argument, "--header-root", header_root_argument,
-                   "--output", temporary_argument, "--module", args.module, "--declaring-module", args.declaring_module,
-                   "--engine-profile", args.engine_profile, "--target", args.target, "--platform", args.platform,
-                   "--config", args.config, "--engine-provenance", args.engine_provenance, "--ubt-provenance", args.ubt_provenance,
-                   "--input-digest", input_digest, "--tool-version", args.tool_version, "--tool-sha256", tool_digest,
-                   "--compile-command", command_token, "--compile-command-digest", command_digest, "--compile-match-count", "1",
-                   "--compile-args-file", args_file_argument, "--failure-output", _host_path(failure_output, windows_helper)]
-        if getattr(args, 'reflected_types_only', False):
-            command += ['--reflected-types-only']
-        if project_root is not None:
-            command += ['--project-root', _host_path(project_root, windows_helper)]
+        _write_compile_args(args_temporary, arguments, windows_helper)
+        command = command_for(temporary, args_temporary, failure_output)
         try:
-            if session and session.resource_gate:
-                _run_sampled(command, str(compile_directory), args.timeout, session.resource_gate)
+            if gate:
+                _run_sampled(command, str(compile_directory), args.timeout, gate)
             else:
                 subprocess.run(command, check=True, cwd=str(compile_directory), timeout=args.timeout, capture_output=session is not None, text=True)
         except subprocess.CalledProcessError as error:
@@ -1211,6 +1420,35 @@ def collect_header(args, session=None):
                     or absolute_text(h) or '..' in pathlib.PurePosixPath(h).parts or '\\' in h for h in included):
                 raise ValueError('invalid collector included header paths')
             document['includedHeadersSha256'] = {h: digest(project_selection.source_path(header_root, project_root, h)) for h in included}
+        if 'publicIncludeChains' in document:
+            raise ValueError('public include evidence must come from the separate consumer probe')
+        restricted = [h for h in document.get('includedHeaders', []) if h != contract['headerPath']
+                      and {'private', 'internal'}.intersection(p.casefold() for p in pathlib.PurePosixPath(h).parts)]
+        root = contract['headerPath']
+        root_parts = pathlib.PurePosixPath(root).parts
+        marker = next((part for part in ('Public', 'Classes') if part in root_parts), None)
+        # This is additive: probe only the Engine public roots affected by the
+        # restricted includes. Older helpers/IR still take the original route.
+        if restricted and root_parts[:2] == ('Engine', 'Source') and marker and not (
+                {'private', 'internal'}.intersection(part.casefold() for part in root_parts)):
+            def public_arguments():
+                try:
+                    return public_consumer_arguments(arguments, compile_directory, header_root, project_root)
+                except (OSError, RuntimeError):
+                    return None
+
+            context = ('public-consumer', command_digest, header_root, project_root)
+            safe = session.search_list(context, public_arguments) if session else public_arguments()
+            if safe is not None:
+                probe_deps = _collect_public_probe(document, root, '/'.join(root_parts[root_parts.index(marker) + 1:]),
+                    safe, command_for, args_temporary, output.parent, compile_directory, args.timeout,
+                    windows_helper, digest, header_root, project_root, gate)
+                if probe_deps is not None:
+                    cache_dependencies = [*cache_dependencies, *probe_deps] if cache_dependencies else None
+                else:
+                    # A failed probe has no negative-cache credit; its missing
+                    # input might become reachable without changing this IR.
+                    cache_dependencies = None
         _validate_inheritance_edges(document, contract)
         _validate_type_facets(document, contract)
         if contract.get("digestVerification") != "external-required":
@@ -1225,8 +1463,13 @@ def collect_header(args, session=None):
             json.dump(document, stream, ensure_ascii=True, separators=(",", ":"))
             stream.write("\n")
         os.replace(temporary, output)
-        if cache_qualified and cache_dependencies:
-            cache.store(document, [str(_windows_path_to_local(p)) for p in cache_dependencies] + [str(header)])
+        if cache and cache_dependencies:
+            try:
+                cache.store(document, [str(_windows_path_to_local(p)) for p in cache_dependencies] + [str(header)])
+            except OSError:
+                # Unreadable or cyclic search trees cannot certify a cache
+                # entry. The already validated IR is still usable.
+                pass
     finally:
         try:
             os.unlink(temporary)

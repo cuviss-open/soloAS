@@ -124,7 +124,7 @@ internal sealed class ExternalTools(HostOptions options)
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(request);
         if (bytes.Length > 1_048_576) throw new ArgumentException("provider_request_overlimit");
         await File.WriteAllBytesAsync(input, bytes, token).ConfigureAwait(false);
-        string executable = EditorExecutable(options.EnginePath);
+        string executable = EngineLocator.EditorExecutable(options.EnginePath);
         int exit = await RunAsync(executable, [ _project, "-run=SoloASProviders", "-RequestFile=" + input,
             "-ResponseFile=" + output, "-unattended", "-nocrashreports", "-NoMessaging", "-NoASDebugServer", "-NullRHI", "-NoSound", "-NoSplash",
             "-abslog=" + Path.Combine(directory, "editor.log") ], directory, Path.Combine(directory, "stdout.log"), token).ConfigureAwait(false);
@@ -149,15 +149,6 @@ internal sealed class ExternalTools(HostOptions options)
             root = root.Parent;
         }
         throw new FileNotFoundException("SoloAS packaging CLI was not found beside the installed plugin");
-    }
-
-    private static string EditorExecutable(string engine)
-    {
-        string full = Path.GetFullPath(engine);
-        if (File.Exists(full)) return full;
-        return OperatingSystem.IsWindows() ? Path.Combine(full, "Engine", "Binaries", "Win64", "UnrealEditor-Cmd.exe")
-            : OperatingSystem.IsMacOS() ? Path.Combine(full, "Engine", "Binaries", "Mac", "UnrealEditor-Cmd")
-            : Path.Combine(full, "Engine", "Binaries", "Linux", "UnrealEditor-Cmd");
     }
 
     private static async Task<int> RunAsync(string executable, IEnumerable<string> arguments, string directory, string stdout, CancellationToken token)
@@ -196,5 +187,38 @@ internal sealed class ExternalTools(HostOptions options)
             || (exit == 0) != ok.GetBoolean())
             throw new IOException("backend_response_exit_mismatch: exit=" + exit);
         return root.Clone();
+    }
+}
+
+// --engine accepts the engine root, its Engine directory, or the UnrealEditor-Cmd executable; every consumer
+// goes through this class so the three spellings always resolve to the same root.
+internal static class EngineLocator
+{
+    private const string EditorName = "UnrealEditor-Cmd";
+
+    public static string ResolveRoot(string value)
+    {
+        string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(value));
+        if (!Directory.Exists(full) && Path.GetFileNameWithoutExtension(full).Equals(EditorName, StringComparison.OrdinalIgnoreCase))
+        {
+            // <root>/Engine/Binaries/<platform>/UnrealEditor-Cmd[.exe]
+            for (int i = 0; i < 4; ++i) full = Path.GetDirectoryName(full) ?? full;
+            return full;
+        }
+        // Root shape first, so a root directory that is itself named Engine is not mistaken for the Engine directory.
+        if (Directory.Exists(Path.Combine(full, "Engine", "Binaries"))) return full;
+        if (Path.GetFileName(full).Equals("Engine", StringComparison.OrdinalIgnoreCase) && Directory.Exists(Path.Combine(full, "Binaries")))
+            return Path.GetDirectoryName(full) ?? full;
+        return full;
+    }
+
+    public static string EditorExecutable(string value)
+    {
+        string full = Path.GetFullPath(value);
+        if (File.Exists(full)) return full;
+        string root = ResolveRoot(full);
+        return OperatingSystem.IsWindows() ? Path.Combine(root, "Engine", "Binaries", "Win64", "UnrealEditor-Cmd.exe")
+            : OperatingSystem.IsMacOS() ? Path.Combine(root, "Engine", "Binaries", "Mac", "UnrealEditor-Cmd")
+            : Path.Combine(root, "Engine", "Binaries", "Linux", "UnrealEditor-Cmd");
     }
 }

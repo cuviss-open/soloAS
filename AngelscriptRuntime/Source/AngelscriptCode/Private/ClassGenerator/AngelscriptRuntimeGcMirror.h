@@ -203,6 +203,7 @@ struct FReinstancedScriptPairFinalizationContext
 
 bool TrackRuntimeObjectWithMirror(UObject* Object, asITypeInfo* TypeCookie);
 void ReleasePublicDestroyReloadTracking(UObject* Object);
+void FinishSkippedBlueprintDestructors();
 bool HasRuntimeObjectsPendingFinishDestroy();
 void CollectRuntimeOwnerReferences(UObject* Object, void* TypeCookie, FReferenceCollector& Collector);
 bool HasRuntimeObjectsPendingFinishDestroyForClass(const UASClass* Class);
@@ -250,6 +251,7 @@ bool DestroyTrackedRuntimeObjectExplicitlyForLifecycle(
 	asITypeInfo* ExpectedTypeCookie
 );
 void DestroyRuntimeTrackedObjectsForClass(UClass* RemovedClass, bool bPreserveLiveObjects = false);
+void RetainReplacedRuntimeClassRoute(UASClass* Class);
 bool RuntimeDestroyObjectAdapter(
 	UObject* Object,
 	void* TypeCookie,

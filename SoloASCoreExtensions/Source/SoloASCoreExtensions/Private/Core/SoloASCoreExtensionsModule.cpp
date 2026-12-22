@@ -231,6 +231,7 @@ IMPLEMENT_MODULE(FSoloASCoreExtensionsModule, SoloASCoreExtensions)
 
 #else
 #include "Core/SoloASCoreExtensionsModule.h"
+#include "DebugServer/DebugServerSwitch.h"
 #include "ScriptVirtuals.h"
 #include "BlueprintStructs/BlueprintStructsExtension.h"
 #include "AngelscriptCodeModule.h"
@@ -247,6 +248,8 @@ FSoloASCoreExtensionsModule::~FSoloASCoreExtensionsModule() = default;
 void FSoloASCoreExtensionsModule::StartupModule()
 {
     FModuleManager::Get().LoadModuleChecked(TEXT("AngelscriptCode"));
+    // The runtime seals the debug server decision when the Angelscript loader module (PostDefault) starts.
+    SoloASCoreExtensions::DebugServerSwitch::Start();
     SoloASCoreExtensions::BlueprintStructs::StartBlueprintStructs();
     SoloASCoreExtensions::StartRemovedScriptClassReclamation();
     SoloASCoreExtensions::BlueprintInheritance::StartQuickCalls();
@@ -288,6 +291,7 @@ void FSoloASCoreExtensionsModule::ShutdownModule()
     SoloASCoreExtensions::BlueprintInheritance::StopQuickCalls();
     SoloASCoreExtensions::StopRemovedScriptClassReclamation();
     SoloASCoreExtensions::BlueprintStructs::StopBlueprintStructs();
+    SoloASCoreExtensions::DebugServerSwitch::Stop();
 }
 IMPLEMENT_MODULE(FSoloASCoreExtensionsModule, SoloASCoreExtensions)
 #endif

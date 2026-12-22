@@ -109,7 +109,7 @@ cmake -S . -B build -DLIBCLANG_INCLUDE_DIR=<llvm-sdk>/include -DLIBCLANG_LIBRARY
 cmake --build build --config Release
 ```
 
-On Windows, the build copies the selected LLVM SDK's `libclang.dll` beside the helper executable.
+On Windows, keep `libclang.dll` beside the helper executable when moving or installing it. The build copies the matching DLL there.
 
 The caller must provide `--module` (the generated target module) and
 `--declaring-module` (the module that owns the header), plus the complete compile
@@ -245,6 +245,35 @@ and engine-version hashes invalidate the cache. Source eligibility counts remain
 separate from these emission decisions. This Editor proof does not prove
 monolithic Game object availability; existing Game policy remains in force.
 
+### Extended native signatures
+
+`[AngelscriptAutoBind] bBindExtendedNativeSignatures` (default `True`) selects the classifier table. `False`
+restores the 0.4.0 classification and emission byte for byte. Enabled, two blockers are relaxed:
+
+- Public virtual calls on registered UObject owners (`registered-object-native-virtual-call`) also accept
+  class/struct-prefixed registered UObject pointers, script-registered by-value templates and value-type references.
+  Protected, non-UObject, inline (with a new shape), wide-enum and `&&`/pointer/enum/UObject reference shapes stay curated.
+- Non-virtual calls whose reference parameters are value types become `known-value-reference-signature`.
+
+A value-type reference is a scalar, a registered USTRUCT/value type, `FString`/`FName`/`FText` or `TArray<E>` with a
+runtime-proven element. It binds the caller's address, never a temporary: `const T&` is `&in`, a non-const `T&` whose
+parameter name matches `^[Oo]ut[A-Z_0-9]` or is exactly `Out` is `&out`, every other `T&` is `&inout`.
+Each argument's storage is checked at registration; a mismatch skips that binding and logs it.
+
+New shapes are emitted in their own shard family (`*-extended-NNN.cpp`: virtual calls in `Values`, value references in
+`Direct`), numbered after every published source, so published shards keep their bytes. Audited signatures
+(`binding_exceptions.json`) keep priority over the synthesized route.
+
+An extended virtual row skips its binding when another planned owner of the same slot is an ancestor of its class, as the
+published rows do. The published rows spell every such owner inside each row's guard (text and bracket nesting grow with the
+square of a slot's owner count). Extended rows call one generated `*_PlannedPeers<batch>_<slot>` table function per slot
+instead: the same ordered OR of module-mode and ancestor checks, owners guarded by `WITH_EDITOR` where they only exist there.
+
+Script virtual-override slots are not a classifier input. `emit_project` turns every direct call binding that would
+shadow a slot listed in the project's `Virtuals` (`args.script_virtual_slots`, see `Docs/ProjectBindings.md`) into
+`excluded` / `script-virtual-override-slot`, published and extended rows alike; with the switch off the extended shapes are
+not direct, so only the 0.4.0 rows are ever excluded.
+
 ### Private header cache
 
 The launcher keeps verified single-header results outside project `Intermediate`:
@@ -276,8 +305,11 @@ partial JSON or conflict with Windows replacement. Cached JSON
 preserves field order and the launcher publishes the same bytes on a hit.
 Private absolute dependency paths stay in the receipt, never in published IR.
 
-Caching requires explicit system include searches (`/X` or `-nostdinc`) and
-adjacent frontend libraries. PCH inputs are collected normally until a complete
-precompiled dependency receipt is available. MSVC-compatible CMake builds use
+With adjacent frontend libraries, commands that use default include paths incur
+one probe per compile command per sweep. Caching checks the frontend's reported
+search order, directory membership and toolchain environment without changing
+normal parse arguments or output. If the probe fails, reports inconsistent or
+incomplete paths, or reports framework paths, collection proceeds without caching.
+PCH inputs are also collected without caching. MSVC-compatible CMake builds use
 `/Brepro` at compile and link time with incremental linking disabled to keep the
 existing binary authentication stable across identical helper rebuilds.
