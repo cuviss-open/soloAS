@@ -5,6 +5,8 @@
 #include "HAL/PlatformTime.h"
 #include "Misc/Guid.h"
 
+#include "AngelscriptAutoBindRuntime.h"
+#include "AngelscriptBinds.h"
 #include "AngelscriptDocs.h"
 #include "AngelscriptBindDatabase.h"
 #include "AngelscriptInclude.h"
@@ -172,6 +174,11 @@ namespace AngelscriptAutoBind::Mcp
 					Canonical += TEXT("|") + MakeField(TEXT("tag_index"), FString::FromInt(Index))
 						+ TEXT("|") + MakeField(TEXT("tag"), Symbol.Tags[Index]);
 				}
+			}
+			if (!Symbol.CppFunctionId.IsEmpty())
+			{
+				Canonical += TEXT("|") + MakeField(TEXT("cppFunctionId"), Symbol.CppFunctionId)
+					+ TEXT("|") + MakeField(TEXT("cppRegistration"), Symbol.CppRegistration);
 			}
 			if (!Symbol.NativeReflectionPath.IsEmpty())
 			{
@@ -808,6 +815,11 @@ namespace AngelscriptAutoBind::Mcp
 			Object->SetStringField(TEXT("name"), Symbol.Name);
 			Object->SetStringField(TEXT("declaration"), Symbol.Declaration);
 			Object->SetStringField(TEXT("documentation"), Symbol.Documentation);
+			if (!Symbol.CppFunctionId.IsEmpty())
+			{
+				Object->SetStringField(TEXT("cppFunctionId"), Symbol.CppFunctionId);
+				Object->SetStringField(TEXT("cppRegistration"), Symbol.CppRegistration);
+			}
 			if (Symbol.ScriptTemplateArity.IsSet())
 				Object->SetNumberField(TEXT("scriptTemplateArity"), Symbol.ScriptTemplateArity.GetValue());
 			if (!Symbol.NativeReflectionPath.IsEmpty())
@@ -961,6 +973,11 @@ namespace AngelscriptAutoBind::Mcp
 					Canonical += TEXT("|") + MakeField(TEXT("tag_index"), FString::FromInt(Index))
 						+ TEXT("|") + MakeField(TEXT("tag"), Symbol.Tags[Index]);
 				}
+			}
+			if (!Symbol.CppFunctionId.IsEmpty())
+			{
+				Canonical += TEXT("|") + MakeField(TEXT("cppFunctionId"), Symbol.CppFunctionId)
+					+ TEXT("|") + MakeField(TEXT("cppRegistration"), Symbol.CppRegistration);
 			}
 			if (!Symbol.NativeReflectionPath.IsEmpty())
 			{
@@ -1308,9 +1325,16 @@ namespace AngelscriptAutoBind::Mcp
 
 			const bool bProperty = OutSymbol.Kind == EApiSymbolKind::Property;
 			const bool bCallable = IsApiCallableKind(OutSymbol.Kind);
+			const bool bHasCppIdentity = Object->Values.Contains(TEXT("cppFunctionId"));
+			if (bHasCppIdentity && (!bCallable || OutSymbol.Origin != EApiOrigin::Cpp
+				|| !TryGetJsonString(Object, TEXT("cppFunctionId"), OutSymbol.CppFunctionId) || OutSymbol.CppFunctionId.IsEmpty()
+				|| !TryGetJsonString(Object, TEXT("cppRegistration"), OutSymbol.CppRegistration)
+				|| (OutSymbol.CppRegistration != TEXT("reflection") && OutSymbol.CppRegistration != TEXT("autobind-static")
+					&& OutSymbol.CppRegistration != TEXT("autobind-dynamic")))) return false;
 			const bool bHasPropertyMetadata = Object->Values.Contains(TEXT("property_metadata"));
 			const int32 ExpectedFieldCount = BaseFieldCount + (bHasPropertyMetadata ? 1 : 0) + (bCallable ? 1 : 0)
-				+ (bHasTierMetadata ? 3 : 0)
+				+ (bHasTierMetadata ? 3 : 0) + (bHasCppIdentity ? 2 : 0)
+				+ (OutSymbol.ScriptTemplateArity.IsSet() ? 1 : 0)
 				+ (Object->Values.Contains(TEXT("nativeReflectionPath")) ? 4 : 0)
 				+ (OutSymbol.NativeReflectionKind.IsEmpty() ? 0 : 1);
 			if (Object->Values.Num() != ExpectedFieldCount)
@@ -2215,10 +2239,25 @@ namespace AngelscriptAutoBind::Mcp
 				}
 				Symbol.CallableMetadata = MoveTemp(CallableMetadata);
 				Symbol.bAvailable = !Function->IsPrivate() && !Function->IsProtected();
+				UFunction* CurrentReflection = Origin == EApiOrigin::Cpp
+					? FAngelscriptDocs::LookupAngelscriptFunction(Function->GetId()) : nullptr;
+				const bool bFunction = Kind == EApiSymbolKind::Method || Kind == EApiSymbolKind::GlobalFunction;
+				bool bDynamic = false;
+				if (bFunction && Origin == EApiOrigin::Cpp && TryGetCppFunctionIdentity(Function, Symbol.CppFunctionId, bDynamic))
+				{
+					Symbol.CppRegistration = bDynamic ? TEXT("autobind-dynamic") : TEXT("autobind-static");
+				}
+				else if (bFunction && IsValid(CurrentReflection) && CurrentReflection->HasAnyFunctionFlags(FUNC_Native)
+					&& CurrentReflection->GetOutermost()->GetName().StartsWith(TEXT("/Script/")))
+				{
+					// UHT identifies reflected functions by owner and name, independently of the AS alias.
+					Symbol.CppFunctionId = CurrentReflection->GetPathName();
+					Symbol.CppRegistration = TEXT("reflection");
+				}
 				const FString NativeFunctionKey = Owner + TEXT("|") + Symbol.Declaration;
 				UFunction* ReflectedFunction = ResolveNativeIdentity<UFunction>(NativeFunctionKey, [&]()
 				{
-					return FAngelscriptDocs::LookupAngelscriptFunction(Function->GetId());
+					return CurrentReflection;
 				});
 				if (ReflectedFunction != nullptr)
 				{
@@ -2263,8 +2302,14 @@ namespace AngelscriptAutoBind::Mcp
 				}
 				const FString Type = FromAnsi(TypeDeclaration);
 				Symbol.Declaration = FString(bIsConst ? TEXT("const ") : TEXT("")) + Type + TEXT(" ") + Symbol.Name;
+				int32 PropertyId = -1;
+				if (!AngelscriptCoreExtensionPoints::TryGetRegisteredGlobalPropertyId(Engine, Index, PropertyId))
+				{
+					Fail(TEXT("A registered global property id could not be read"));
+					return;
+				}
 				SetRuntimeDocumentation(Symbol,
-					FAngelscriptDocs::GetDocumentationForGlobalVariable(static_cast<int>(Index)));
+					FAngelscriptDocs::GetDocumentationForGlobalVariable(PropertyId));
 				ApiTierPolicy.Apply(Symbol, ERegistrationObjectKind::GlobalProperty,
 					static_cast<int32>(Index), false);
 				Observe(MoveTemp(Symbol));
@@ -3194,6 +3239,8 @@ namespace AngelscriptAutoBind::Mcp
 			&& Left.Tier == Right.Tier
 			&& Left.Tags == Right.Tags
 			&& Left.SourceModule == Right.SourceModule
+			&& Left.CppFunctionId == Right.CppFunctionId
+			&& Left.CppRegistration == Right.CppRegistration
 			&& Left.NativeReflectionPath == Right.NativeReflectionPath
 			&& Left.NativeReflectionKind == Right.NativeReflectionKind
 			&& Left.ScriptTemplateArity == Right.ScriptTemplateArity

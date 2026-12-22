@@ -92,6 +92,11 @@ namespace AngelscriptAutoBind::Mcp
 				GetApiDocumentationKnownnessName(Symbol.DocumentationMetadata.Knownness));
 			Result->SetObjectField(TEXT("documentation_metadata"), DocumentationMetadata);
 			Result->SetBoolField(TEXT("available"), Symbol.bAvailable);
+			if (!Symbol.CppFunctionId.IsEmpty())
+			{
+				Result->SetStringField(TEXT("cppFunctionId"), Symbol.CppFunctionId);
+				Result->SetStringField(TEXT("cppRegistration"), Symbol.CppRegistration);
+			}
 			if (Symbol.Kind == EApiSymbolKind::Property && Symbol.PropertyMetadata.IsSet())
 			{
 				const FApiPropertyMetadata& Metadata = Symbol.PropertyMetadata.GetValue();

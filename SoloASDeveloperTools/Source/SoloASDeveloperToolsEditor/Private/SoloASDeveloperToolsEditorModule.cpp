@@ -50,6 +50,22 @@ bool BuildMcpConfiguration(const FString& Host, const FString& Engine, const FSt
     return FJsonSerializer::Serialize(Root, TJsonWriterFactory<>::Create(&Out));
 }
 
+FString CurrentMcpEngineArgument()
+{
+    // RootDir() is the parent of Engine/; EngineDir() would make the Host look in Engine/Engine/.
+    FString Root = FPaths::ConvertRelativePathToFull(FPaths::RootDir());
+    FPaths::NormalizeDirectoryName(Root);
+    return Root;
+}
+
+bool BuildCurrentMcpConfiguration(const FString& Host, FString& Out)
+{
+    int32 Port = GetDefault<UAngelscriptSettings>()->ConnectionPort;
+    FParse::Value(FCommandLine::Get(), TEXT("-asdebugport="), Port);
+    return BuildMcpConfiguration(Host, CurrentMcpEngineArgument(),
+        FPaths::ConvertRelativePathToFull(FPaths::GetProjectFilePath()), Port, Out);
+}
+
 static FText MenuText(const TCHAR* Chinese, const TCHAR* English)
 {
     return FText::FromString(FInternationalization::Get().GetCurrentLanguage()->GetTwoLetterISOLanguageName() == TEXT("zh") ? Chinese : English);
@@ -60,11 +76,8 @@ static void CopyMcpConfiguration()
     const TSharedPtr<IPlugin> Plugin = IPluginManager::Get().FindPlugin(TEXT("SoloASDeveloperTools"));
     const FString Host = Plugin.IsValid() ? FPaths::ConvertRelativePathToFull(Plugin->GetBaseDir() /
         TEXT("Binaries/ThirdParty/SoloASMcpHost/Win64/SoloASMcpHost.exe")) : FString();
-    int32 Port = GetDefault<UAngelscriptSettings>()->ConnectionPort;
-    FParse::Value(FCommandLine::Get(), TEXT("-asdebugport="), Port);
     FString Configuration;
-    const bool bSuccess = BuildMcpConfiguration(Host, FPaths::ConvertRelativePathToFull(FPaths::EngineDir()),
-        FPaths::ConvertRelativePathToFull(FPaths::GetProjectFilePath()), Port, Configuration);
+    const bool bSuccess = BuildCurrentMcpConfiguration(Host, Configuration);
     if (bSuccess) FPlatformApplicationMisc::ClipboardCopy(*Configuration);
     FNotificationInfo Info(bSuccess
         ? MenuText(TEXT("MCP 配置已复制到剪贴板。"), TEXT("MCP configuration copied to clipboard."))

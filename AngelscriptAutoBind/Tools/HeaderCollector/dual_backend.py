@@ -5,6 +5,7 @@ import json
 import re
 
 import module_collect as mc
+from registration_expectations import record_cpp_identity
 
 RULE = 'registered-owned-value-const-bool-query'
 
@@ -93,6 +94,7 @@ def render(symbols, catalog, target_guard, family='Standalone'):
             '}',
             'static void Register_' + k + '(const ANSICHAR* Declaration) {',
             '    FAngelscriptBinds::ExistingClass("' + owner + '").Method(Declaration, &AutoBindOwnedCalls::Call_' + k + ');',
+            *record_cpp_identity(e['id'], '    '),
             '#if AS_CAN_GENERATE_JIT',
             '    if (FAngelscriptManager::bGeneratePrecompiledData) {',
             '        const ANSICHAR* Header = FScriptFunctionNativeForm::AllocateAnsiTypeName(',

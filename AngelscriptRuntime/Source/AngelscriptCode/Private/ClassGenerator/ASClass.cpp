@@ -2490,6 +2490,17 @@ void UASClass::StaticActorConstructor(const FObjectInitializer& Initializer)
 	// its Blueprint archetype and templates over them. A script class object applies its defaults after Stock property
 	// initialization, which copies the values of its script class defaults over it where the fork copies nothing.
 	const bool bScriptClassObject = Cast<UASClass>(Object->GetClass()) != nullptr;
+	// An explicit template, as SpawnActor and a child actor component pass it, is copied by Stock over the values set in
+	// the constructor, together with the template default subobjects, and it decides the final values. Read it here:
+	// Stock fills an empty archetype with the class default object before the callback runs. A default object is built
+	// against its parent default object, which is no explicit template; a template that is the class default object,
+	// the case of SpawnActor without a template, is none either.
+	const UObject* ConstructionArchetype = Initializer.GetArchetype();
+	const bool bExplicitTemplate = !bIsScriptAllocation && !Object->HasAnyFlags(RF_ClassDefaultObject)
+		&& ConstructionArchetype != nullptr && ConstructionArchetype != Object->GetClass()->GetDefaultObject(false);
+	// A script class object with an explicit template runs its defaults here too, since that template, and not its
+	// class default object, is what Stock copies over them.
+	const bool bDefaultsAfterStock = bScriptClassObject && !bExplicitTemplate;
 	if (bRemovedScriptClass)
 	{
 		if (!bIsScriptAllocation)
@@ -2505,7 +2516,7 @@ void UASClass::StaticActorConstructor(const FObjectInitializer& Initializer)
 	{
 		RelinkDefaultComponentProperties(Actor, Class);
 		ExecuteConstructFunction(Object, Class);
-		if (bApplyDefaults && !bScriptClassObject)
+		if (bApplyDefaults && !bDefaultsAfterStock)
 			ExecuteDefaultsFunctions(Object, Class);
 	}
                                                                                                                  
@@ -2546,7 +2557,7 @@ void UASClass::StaticActorConstructor(const FObjectInitializer& Initializer)
 		// Actor construction runs after stock property initialization.
 		SoloASBridge::Compat::AddActorPostInitCallback(
             const_cast<FObjectInitializer&>(Initializer), Object, Class,
-			[Object, bApplyDefaults, bScriptClassObject, BlueprintClass, BlueprintDefault]()
+			[Object, bApplyDefaults, bDefaultsAfterStock, bExplicitTemplate, BlueprintClass, BlueprintDefault]()
 			{
 				FAngelscriptExecutionReadScope PostInitTypeLifetimeScope;
 				UASClass* Anchor = GetFirstASClass(Object);
@@ -2564,11 +2575,14 @@ void UASClass::StaticActorConstructor(const FObjectInitializer& Initializer)
 					return;
 				}
 				// Stock reinitializes default subobjects from their templates before this callback. A script class
-				// object applies its defaults once, after those copies, to the final component receivers.
+				// object applies its defaults once, after those copies, to the final component receivers; with an
+				// explicit template the constructor ran them, Stock copied that template over them, and the template
+				// decides the final values, so the deltas of the Blueprint default object do not apply either.
 				RelinkDefaultComponentProperties(CastChecked<AActor>(Object), Anchor);
-				if (bApplyDefaults && bScriptClassObject)
+				if (bApplyDefaults && bDefaultsAfterStock)
 					ExecuteDefaultsFunctions(Object, Anchor);
-				RestoreScriptBlueprintDefaultProperties(Object, Anchor, BlueprintClass, BlueprintDefault);
+				if (!bExplicitTemplate)
+					RestoreScriptBlueprintDefaultProperties(Object, Anchor, BlueprintClass, BlueprintDefault);
 				AngelscriptRuntimeGcMirror::TrackRuntimeObjectWithMirror(Object, Type);
 			});
 	}
@@ -2632,6 +2646,11 @@ void UASClass::StaticComponentConstructor(const FObjectInitializer& Initializer)
 		&& (ConstructingScriptClassDefaultObject == Object
 			|| Cast<UASClass>(Object->GetClass()) != nullptr
 			|| Object->GetClass()->GetClass() == USoloASScriptBlueprintGeneratedClass::StaticClass());
+	// As in the fork, an object of an ordinary Blueprint class runs the script construction and defaults here, and
+	// Stock then copies its explicit template over them. A Blueprint default object applies them after Stock
+	// property initialization.
+	const bool bBlueprintClassObject = !bIsScriptAllocation && !bConstructedBeforePropertyInit
+		&& !Object->HasAnyFlags(RF_ClassDefaultObject) && Cast<UBlueprintGeneratedClass>(Object->GetClass()) != nullptr;
 	if (bRemovedScriptClass)
 	{
 		if (!bIsScriptAllocation)
@@ -2642,7 +2661,7 @@ void UASClass::StaticComponentConstructor(const FObjectInitializer& Initializer)
 				ExecuteDefaultsFunctions(Object, Class);
 		}
 	}
-	else if (bConstructedBeforePropertyInit)
+	else if (bConstructedBeforePropertyInit || bBlueprintClassObject)
 	{
 		ExecuteConstructFunction(Object, Class);
 		if (bApplyDefaults)
@@ -2665,10 +2684,15 @@ void UASClass::StaticComponentConstructor(const FObjectInitializer& Initializer)
 		UObject* BlueprintDefault = BlueprintClass != nullptr
 			? BlueprintClass->GetDefaultObject(false)
 			: nullptr;
+		// Stock copies an explicit template over the values set above, and that template decides the final values.
+		// Read it here: Stock fills an empty archetype with the class default object before the callback runs.
+		const UObject* ConstructionArchetype = Initializer.GetArchetype();
+		const bool bExplicitTemplate = ConstructionArchetype != nullptr
+			&& ConstructionArchetype != Object->GetClass()->GetDefaultObject(false);
 		// Component construction runs after stock property initialization.
 		SoloASBridge::Compat::AddActorPostInitCallback(
             const_cast<FObjectInitializer&>(Initializer), Object, Class,
-			[Object, bApplyDefaults, bConstructedBeforePropertyInit, BlueprintClass, BlueprintDefault]()
+			[Object, bApplyDefaults, bConstructedBeforePropertyInit, bBlueprintClassObject, bExplicitTemplate, BlueprintClass, BlueprintDefault]()
 			{
 				FAngelscriptExecutionReadScope PostInitTypeLifetimeScope;
 				UASClass* Anchor = GetFirstASClass(Object);
@@ -2687,6 +2711,16 @@ void UASClass::StaticComponentConstructor(const FObjectInitializer& Initializer)
 				}
 				if (bConstructedBeforePropertyInit)
 				{
+					AngelscriptRuntimeGcMirror::TrackRuntimeObjectWithMirror(Object, Type);
+					return;
+				}
+
+				if (bBlueprintClassObject)
+				{
+					// The constructor ran the script construction and defaults. An explicit template, which Stock copied
+					// over them, decides the final values; without one the deltas of the Blueprint default object apply.
+					if (!bExplicitTemplate)
+						RestoreScriptBlueprintDefaultProperties(Object, Anchor, BlueprintClass, BlueprintDefault);
 					AngelscriptRuntimeGcMirror::TrackRuntimeObjectWithMirror(Object, Type);
 					return;
 				}
@@ -2763,6 +2797,11 @@ void UASClass::StaticObjectConstructor(const FObjectInitializer& Initializer)
 		&& (ConstructingScriptClassDefaultObject == Object
 			|| Cast<UASClass>(Object->GetClass()) != nullptr
 			|| Object->GetClass()->GetClass() == USoloASScriptBlueprintGeneratedClass::StaticClass());
+	// As in the fork, an object of an ordinary Blueprint class runs the script construction and defaults here, and
+	// Stock then copies its explicit template over them. A Blueprint default object applies them after Stock
+	// property initialization.
+	const bool bBlueprintClassObject = !bIsScriptAllocation && ScriptType != nullptr && !bConstructedBeforePropertyInit
+		&& !Object->HasAnyFlags(RF_ClassDefaultObject) && Cast<UBlueprintGeneratedClass>(Object->GetClass()) != nullptr;
 	if (bRemovedScriptClass)
 	{
 		if (!bIsScriptAllocation)
@@ -2772,6 +2811,12 @@ void UASClass::StaticObjectConstructor(const FObjectInitializer& Initializer)
 			if (bApplyDefaults)
 				ExecuteDefaultsFunctions(Object, Class);
 		}
+	}
+	else if (bBlueprintClassObject)
+	{
+		ExecuteConstructFunction(Object, Class);
+		if (bApplyDefaults)
+			ExecuteDefaultsFunctions(Object, Class);
 	}
 	else if (bConstructedBeforePropertyInit)
 	{
@@ -2804,12 +2849,18 @@ void UASClass::StaticObjectConstructor(const FObjectInitializer& Initializer)
 		UObject* BlueprintDefault = BlueprintClass != nullptr
 			? BlueprintClass->GetDefaultObject(false)
 			: nullptr;
+		// Stock copies an explicit template over the values set above, and that template decides the final values.
+		// Read it here: Stock fills an empty archetype with the class default object before the callback runs.
+		const UObject* ConstructionArchetype = Initializer.GetArchetype();
+		const bool bExplicitTemplate = ConstructionArchetype != nullptr
+			&& ConstructionArchetype != Object->GetClass()->GetDefaultObject(false);
 		// Object construction runs after stock property initialization.
 		SoloASBridge::Compat::AddActorPostInitCallback(
             const_cast<FObjectInitializer&>(Initializer), Object, Class,
+			[bBlueprintClassObject, bExplicitTemplate,
                                                                                                           
                                                                                                            
-			[Object, bApplyDefaults, bConstructedBeforePropertyInit, BlueprintClass, BlueprintDefault, bBlueprintCarrierDefaults]()
+			Object, bApplyDefaults, bConstructedBeforePropertyInit, BlueprintClass, BlueprintDefault, bBlueprintCarrierDefaults]()
                                                                                                          
                                                                                                                  
 			{
@@ -2836,6 +2887,16 @@ void UASClass::StaticObjectConstructor(const FObjectInitializer& Initializer)
 						ExecuteDefaultsFunctions(Object, Anchor);
                                                                                                          
                                                                                                                  
+					AngelscriptRuntimeGcMirror::TrackRuntimeObjectWithMirror(Object, Type);
+					return;
+				}
+
+				if (bBlueprintClassObject)
+				{
+					// The constructor ran the script construction and defaults. An explicit template, which Stock copied
+					// over them, decides the final values; without one the deltas of the Blueprint default object apply.
+					if (!bExplicitTemplate)
+						RestoreScriptBlueprintDefaultProperties(Object, Anchor, BlueprintClass, BlueprintDefault);
 					AngelscriptRuntimeGcMirror::TrackRuntimeObjectWithMirror(Object, Type);
 					return;
 				}

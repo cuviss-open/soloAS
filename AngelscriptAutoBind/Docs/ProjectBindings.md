@@ -94,6 +94,7 @@ bEditorOnly=True
 | `AngelscriptAutoBind.bEnableAutoBind` | Boolean `True` / `False`, case insensitive | False. Selection and generation alone never enable bindings. Setup may explicitly write True after user confirmation of the selection. |
 | `AngelscriptAutoBind.GeneratedCommentTag` | Existing validated single-line comment tag | Safe product default `CS.AngelscriptAutoBind.Generated`; existing delimiter/backslash rejection applies. |
 | `AngelscriptAutoBind.bApiTiers` | Existing Boolean | Preserve existing API tier behavior. |
+| `AngelscriptAutoBind.bBindExtendedNativeSignatures` | Boolean `True` / `False`, case insensitive | True when absent. Also binds public virtual calls on registered UObject owners and non-virtual calls whose reference parameters are value types (scalars, registered structs, `FString`/`FName`/`FText`, proven `TArray`). A reference is passed as the caller's address with no temporary: `const T&` is `&in`, a non-const `T&` named `Out...` is `&out`, any other `T&` is `&inout`. False restores the 0.4.0 classification and generated source byte for byte. Refresh again after changing it. |
 | `AngelscriptAutoBind.Project.SchemaVersion` | Integer spelling `1` | Required when the section exists; unknown versions require regeneration. |
 | `AngelscriptAutoBind.Project.Plugins` | Comma-separated exact descriptor stems | Required; empty selects none. Trim spaces around identifiers; preserve order; reject empty entries, paths and duplicates ignoring case. Identifier grammar `[A-Za-z_][A-Za-z0-9_]*`. Resolve exactly one installed descriptor per name. Never infer a plugin name from a module name. |
 | `AngelscriptAutoBind.Project.EngineModules` | Optional comma-separated exact engine module identifiers | Empty when absent. Requires authenticated Runtime/Editor module rule facts; never treats a plugin module as engine-owned. Implied binding closure is currently explicit. |
@@ -287,6 +288,30 @@ candidate is rejected, `script_virtual_overrides.py --inventory-ir ...
 --batch-config --plugin-descriptor ...` writes a read-only inventory that the
 coverage tool can consume with `--script-virtual-inventory`. Generated source
 is not evidence that a target compiled or ran successfully.
+
+Call bindings and override slots. The runtime skips an override entry whose slot
+already has a script-visible native method with the same name, parameter types
+and constness (the return type and declaring class do not matter), and the
+native implementation runs instead. A slot listed explicitly in `Virtuals`
+therefore owns its script entry point: refresh does not emit the generated native
+call bindings that would shadow it, namely the same-signature declarations on the
+adapter's `NativeType` and on its ancestors (including a redeclaration on
+`NativeType` itself). Descendants of `NativeType` are not affected. The skipped
+declarations are recorded in `binding-report.json` as `excluded` with the reason
+`script-virtual-override-slot`, and the plugin coverage tool reports them as
+unsupported with that reason when given the manifest. Because the binding is
+removed from the declaring class, a handle of the base class can no longer call
+that method directly; only script classes that override it can. Schema 2 batches
+never exclude call bindings. A batch can cover thousands of declarations, so the
+generated adapters and all existing call bindings stay as they are. A batch slot
+that a kept call binding shadows still gets its adapter, but its override entry is
+skipped at runtime. Refresh does not hide this: it logs the reason
+`script-virtual-override-shadowed-by-call-binding` with the number of such slots and
+the first 20, and records the same in `binding-report.json` under
+`scriptVirtualShadowedSlots`. To make one of them overridable, list it in `Virtuals`.
+Refresh seals the excluded slots in the input list and configure refuses a list
+whose slots differ from the adapters it renders (`script-virtual-slots-stale`);
+run refresh again after changing the configuration.
 
 Normal refresh/configure generates and enables the Runtime plugin
 `Plugins/AngelscriptScriptVirtuals`; subsequent UBT prebuild validates and updates

@@ -267,6 +267,19 @@ bool FAngelscriptBinds::TryGetRegistrationModule(ERegistrationObjectKind Kind, i
 #endif
                                                                                                    
 
+                                                                                                             
+#if WITH_EDITOR
+bool AngelscriptCoreExtensionPoints::TryGetRegisteredGlobalPropertyId(asIScriptEngine* Engine, asUINT Index, int32& OutId)
+{
+    if (!Engine) return false;
+    auto* ScriptEngine = static_cast<asCScriptEngine*>(Engine);
+    if (Index >= ScriptEngine->registeredGlobalProps.GetLength() || !ScriptEngine->registeredGlobalProps[Index]) return false;
+    OutId = ScriptEngine->registeredGlobalProps[Index]->id;
+    return true;
+}
+#endif
+                                                                                                           
+
 void FAngelscriptBinds::RegisterBinds(int32 BindOrder, TFunction<void()> Function)
 {
 	GetBindArray().Add({BindOrder, Function});

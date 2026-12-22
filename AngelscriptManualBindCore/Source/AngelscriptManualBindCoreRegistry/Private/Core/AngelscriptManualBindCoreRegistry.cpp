@@ -481,6 +481,15 @@ namespace AngelscriptAutoBind
 							return false;
 						}
 					}
+					else if (Key == TEXT("bBindExtendedNativeSignatures"))
+					{
+						bool bIgnoredExtendedSignatureSwitch = false;
+						if (!ParseBool(Value, bIgnoredExtendedSignatureSwitch))
+						{
+							OutError = TEXT("bBindExtendedNativeSignatures is not True or False");
+							return false;
+						}
+					}
 					else if (Key == TEXT("GeneratedCommentTag"))
 					{
 						OutConfig.GeneratedCommentTag = Value;

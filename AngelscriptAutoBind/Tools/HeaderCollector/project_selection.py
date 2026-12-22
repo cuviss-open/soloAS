@@ -185,7 +185,7 @@ def expand(text, descriptors, engine_modules=None):
     for section in config.sections():
         if section == 'AngelscriptAutoBind':
             for key, value in config[section].items():
-                if key in {'bEnableAutoBind', 'bApiTiers'}:
+                if key in {'bEnableAutoBind', 'bApiTiers', 'bBindExtendedNativeSignatures'}:
                     if value.lower() not in {'true', 'false'}:
                         raise ValueError('invalid global boolean: ' + key)
                 elif key == 'GeneratedCommentTag':
@@ -421,6 +421,11 @@ def dependency_unavailable(fact, target, platform='Win64', configuration='Develo
     return None
 
 
+def link_dependency(fact):
+    """Only directly usable native owners contribute generated module rules."""
+    return fact.get('requirement') not in {'include-only', 'public-transitive'}
+
+
 def binding_dependencies(symbol, headers, owners, target, support_includes=()):
     """Return the per-binding public-header and native declaration/link owners.
 
@@ -429,8 +434,7 @@ def binding_dependencies(symbol, headers, owners, target, support_includes=()):
     """
     binding = symbol['declaringModule'] + '|' + symbol['overloadKey']
     required = [symbol['headerPath']]
-    if symbol.get('returnHeaderPath'):
-        required.append(symbol['returnHeaderPath'])
+    required.extend(symbol[key] for key in ('returnHeaderPath', 'definitionIncludeHeader') if symbol.get(key))
     facts, seen = [], set()
     root_observation = headers.get(symbol['headerPath'], {})
     # A generated definition/helper include must have an observed, unique public
@@ -447,8 +451,30 @@ def binding_dependencies(symbol, headers, owners, target, support_includes=()):
                         'reason': 'dependency-include-owner-ambiguous' if candidates else 'dependency-include-owner-unresolved'}
         header, observation = next(iter(candidates.items()))
         required.append(header)
-        headers = dict(headers, **{header: observation})
-    for header in required:
+        if headers.get(header, {}).get('status') != 'collected':
+            headers = dict(headers, **{header: observation})
+    # Closure proof is scoped to the actual public root, never to a full TU
+    # borrowed as a fallback for a return/definition/helper header.
+    proven = {}
+    for header in dict.fromkeys(required):
+        observation = headers.get(header, {})
+        chains = observation.get('publicIncludeChains', {})
+        if (observation.get('status') != 'collected' or not isinstance(chains, dict)
+                or not isinstance(observation.get('includedHeadersSha256'), dict)
+                or observation.get('contract', {}).get('headerPath') != header
+                or observation.get('contract', {}).get('digestVerification') != 'launcher-verified-v1'):
+            continue
+        if not chains:
+            continue
+        observed = set(observation.get('includedHeaders', ()))
+        for included, chain in chains.items():
+            if (included in required or not isinstance(chain, list) or len(chain) < 2
+                    or chain[0] != header or chain[-1] != included
+                    or not all(isinstance(p, str) and p in observed for p in chain)
+                    or len(set(chain)) != len(chain)):
+                continue
+            proven.setdefault(included, (chain, observation))
+    for header in dict.fromkeys(required):
         observation = headers.get(header)
         if observation is None and header in root_observation.get('includedHeaders', []):
             observation = root_observation
@@ -468,6 +494,30 @@ def binding_dependencies(symbol, headers, owners, target, support_includes=()):
             if expected != owner['headerSha256']:
                 return [], {'binding': binding, 'target': target, 'header': included,
                             'reason': 'dependency-header-digest-unproved'}
+            if (owner['visibility'] == 'private' and included in proven
+                    and {'private', 'internal'}.intersection(p.casefold() for p in pathlib.PurePosixPath(included).parts)):
+                chain, proof = proven[included]
+                paths = proof['includedHeadersSha256']
+                for path in chain:
+                    ancestor = owners.owner(path, target=target)
+                    if ancestor is None or paths.get(path) != ancestor['headerSha256']:
+                        return [], {'binding': binding, 'target': target, 'header': path,
+                                    'reason': 'dependency-include-owner-unresolved' if ancestor is None
+                                    else 'dependency-header-digest-unproved'}
+                    reason = dependency_unavailable(dict(ancestor, visibility='public'), target)
+                    if path == chain[0] and ancestor['visibility'] != 'public':
+                        reason = 'dependency-header-not-public'
+                    if reason:
+                        return [], {'binding': binding, 'target': target, 'header': path,
+                                    'module': ancestor['module'], 'reason': reason}
+                identity = ('public-transitive', included)
+                # Keep the owner and bytes auditable, but never make this a
+                # Build.cs dependency or a provider for a direct include.
+                if identity not in seen:
+                    seen.add(identity)
+                    facts.append(dict(owner, binding=binding, header=included, target=target, symbol='',
+                        requirement='public-transitive', publicIncludeRoot=chain[0]))
+                continue
             # Enum registrations include the public enum header itself, which can
             # transitively include its own module's Engine/Source Internal headers.
             # Do not extend this exception to callable or value bindings.

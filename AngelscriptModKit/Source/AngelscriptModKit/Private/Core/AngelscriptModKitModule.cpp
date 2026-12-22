@@ -104,6 +104,7 @@ public:
 			}, DebugServerStartHandle);
 		if (DebugRegistration != AngelscriptCoreExtensionPoints::EDebugPolicyRegistration::Registered)
 			UE_LOG(LogAngelscriptModKit, Fatal, TEXT("ModKit debug start policy unavailable or too late"));
+		// Registers the debug access policy in game processes (and in the editor only with bEnforceInEditor).
 		FModKitDebugAccess::Startup();
 		DebugPreExitHandle = FCoreDelegates::OnPreExit.AddRaw(this, &FAngelscriptModKitModule::RevokeCoreProviders);
 

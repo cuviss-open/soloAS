@@ -22,7 +22,7 @@ namespace UnrealBuildTool.Rules
 			});
 			if (!Target.bBuildEditor || Target.LinkType == TargetLinkType.Monolithic)
 				throw new BuildException("AngelscriptAutoBindGenerator requires a modular Editor target.");
-			PrivateDependencyModuleNames.AddRange(new string[] { "AngelscriptCode", "AngelscriptManualBindCoreFoundation", "Engine", "Projects", "ToolMenus", "Slate", "SlateCore", "InputCore", "DesktopPlatform", "DeveloperSettings", "Settings", "PropertyEditor" });
+			PrivateDependencyModuleNames.AddRange(new string[] { "AngelscriptCode", "AngelscriptAutoBindRuntime", "AngelscriptManualBindCoreFoundation", "Engine", "Projects", "ToolMenus", "Slate", "SlateCore", "InputCore", "DesktopPlatform", "DeveloperSettings", "Settings", "PropertyEditor" });
 			if (Target.Platform == UnrealTargetPlatform.Win64)
 			{
 				string FfiRoot = Path.Combine(PluginDirectory, "ThirdParty", "libffi");

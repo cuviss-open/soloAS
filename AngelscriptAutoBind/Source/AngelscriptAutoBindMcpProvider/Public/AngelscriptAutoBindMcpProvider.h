@@ -147,6 +147,10 @@ namespace AngelscriptAutoBind::Mcp
 		EApiTier Tier = EApiTier::Core;
 		TArray<FString> Tags;
 		FString SourceModule;
+		/** Exact collector overload key, or the stable path of a registered native UFunction. */
+		FString CppFunctionId;
+		/** Origin of the exact identity: autobind-static, autobind-dynamic or reflection. */
+		FString CppRegistration;
 		/** Value identity from the public docs registry or Runtime native type mapping. */
 		FString NativeReflectionPath;
 		/** Optional UCLASS, UINTERFACE or USTRUCT; absent for historical function records. */

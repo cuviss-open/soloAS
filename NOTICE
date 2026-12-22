@@ -17,10 +17,10 @@ Source identities and retained standalone license hashes:
   "products": [
     {
       "category": "extension",
-      "commit": "f7dd58d19cfc905341f6ef339569c73dce9c6a2b",
+      "commit": "1a5333c7ca86c0f5d018a412c652e1ac0d80e668",
       "name": "AngelscriptAutoBind",
       "path": "AngelscriptAutoBind",
-      "tree": "62f0b6809aa770467d6ff777fbb4220602251153"
+      "tree": "7d287b424c385917fdbf8acac20a67f9e523a258"
     },
     {
       "category": "UE-AS fork bindings",
@@ -40,25 +40,25 @@ Source identities and retained standalone license hashes:
     },
     {
       "category": "extension",
-      "commit": "2058f467c116a5a2bc73c026002502cc1e617ca6",
+      "commit": "8d5c075fe22430a3c4b8aa810e6ecb8eeb8f618a",
       "name": "AngelscriptManualBindCore",
       "path": "AngelscriptManualBindCore",
-      "tree": "28cfb17f974078134e09fc821ae80c2ffdfab06c"
+      "tree": "71457d285df8d83a02edcc83671e3bca7823bb76"
     },
     {
       "category": "extension",
-      "commit": "41c601459b21a6ff2f4de3e19debe09f0b756d89",
+      "commit": "d24bae7b96e1a8aba2d9dc1c1b5432c3dbd05b96",
       "name": "AngelscriptModKit",
       "path": "AngelscriptModKit",
-      "tree": "8a797aadce52db34a1cfbb05d18a477bfe32ddfb"
+      "tree": "5b0707ed17feca2fffb96a1985b3067bdffeb4c1"
     },
     {
       "category": "core",
-      "commit": "a8ff4fc52d59e52071e5f2a0af0fe5c3d3c82f2e",
+      "commit": "1dc588e768d5794aa2a3ac0c9dce4ba41664cb62",
       "license_scope": "Plugin source and Cuviss contributions: MIT. Embedded AngelScript library and its modifications: zlib.",
       "name": "AngelscriptRuntime",
       "path": "AngelscriptRuntime",
-      "tree": "4776795286cc0d4392735f9fb331b6d083d24fee"
+      "tree": "6836f4ae4627e966da8184e76a47cf9e1d1a7ae3"
     },
     {
       "category": "core",
@@ -70,17 +70,17 @@ Source identities and retained standalone license hashes:
     },
     {
       "category": "extension",
-      "commit": "ead6e67992a8c5570d127c324655a099856a9e25",
+      "commit": "56d178e2273a5261586e3f6da31a9562c5a25d7b",
       "name": "SoloASCoreExtensions",
       "path": "SoloASCoreExtensions",
-      "tree": "f7dcab18589afe46a9f79baaf4f45b8dba0f9ed5"
+      "tree": "562a9641f89cc913be016e65e697b0b6a5e4e443"
     },
     {
       "category": "extension",
-      "commit": "195e50f15642fa3968e02283a3f2fa6232dc8300",
+      "commit": "1d54cd818b7c3db3d4efb1447a4754192f71d4f7",
       "name": "SoloASDeveloperTools",
       "path": "SoloASDeveloperTools",
-      "tree": "9a80361abb1301097d5631d2e27e64ff586bc859"
+      "tree": "876fc8beee85b0cf0f3cea7fd245bab9cfffc1d8"
     },
     {
       "category": "extension",

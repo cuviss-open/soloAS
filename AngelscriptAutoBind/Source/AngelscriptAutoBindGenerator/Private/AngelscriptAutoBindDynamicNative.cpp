@@ -3,6 +3,7 @@
 #include "AngelscriptAutoBindDynamicNative.h"
 
 #if PLATFORM_WINDOWS && WITH_EDITOR && !IS_MONOLITHIC
+#include "AngelscriptAutoBindRuntime.h"
 #include "AngelscriptManualBindCoreRegistry.h"
 #include "AngelscriptManualBindCoreFoundationTypes.h"
 #include "AngelscriptBinds.h"
@@ -811,6 +812,13 @@ public:
 			const FString Module = Ir->GetStringField(TEXT("declaringModule"));
 			if (FAutoBindRegistry::Get().GetModuleMode(FName(*Module)) != EAutoBindModuleMode::Direct) continue;
 			FModuleStats& Stat = Stats.FindOrAdd(Module);
+			const TSharedPtr<FJsonObject>* NativeSignature = nullptr;
+			if (Ir->TryGetObjectField(TEXT("nativeSignature"), NativeSignature)
+				&& (*NativeSignature)->GetStringField(TEXT("backend")) == TEXT("static"))
+			{
+				Stat.Reject(TEXT("needs static build: exact native signature"));
+				continue;
+			}
 			FString Reason;
 			auto Plan = MakeUnique<FCallPlan>();
 			const bool bQualified = QualifySignature(*Ir, Classes, Plan->Signature, Reason);
@@ -939,6 +947,12 @@ public:
 				: FAngelscriptBinds::BindGlobalGenericFunction(Plan.Declaration, &Dispatch, &Plan);
 			if (FunctionId >= 0 && Plan.bProtected) static_cast<asCScriptFunction*>(FAngelscriptBinds::GetPreviousBind())->SetProtected(true);
 			if (FunctionId >= 0 && Plan.Signature.bDataMember) FAngelscriptBinds::SetPreviousBindIsPropertyAccessor(true);
+			if (FunctionId >= 0 && !Plan.Signature.bDataMember)
+			{
+				const auto* Function = FAngelscriptBinds::GetPreviousBind();
+				if (Function && Function->GetUserData() == &Plan)
+					RecordCppFunctionIdentity(Function, *Plan.Entry.BindingId, true);
+			}
 			return FunctionId;
 		});
 	}

@@ -68,6 +68,197 @@ def availability_symbols(report):
                       and s.get('access') == 'public' and s.get('kind') in {'method', 'data-member'}]
 
 
+DEPENDENT_CALL = 'generated-plain-dependent-call'
+DEPENDENCY_COOKIE = 'SoloAS.AutoBind.PlainNative:'
+
+
+def dependency_calls(report):
+    """Identify by-value uses of concrete generated records, without granting target availability."""
+    runtime = mc.registered_runtime_types(dict(report, generatedPlainTypeNames=[]))
+    directory = report.get('runtimeTypeDirectory', {})
+    objects = set(directory.get('nativeObjectTypeNames', []))
+    structs = set(directory.get('ownedValueTypeNames', []))
+    records = {s['canonicalName'] for s in candidates(dict(report, generatedPlainTypeNames=[]), require_targets=False)[0]}
+    definitions, members = {}, {}
+    for s in report['symbols']:
+        if s.get('kind') == 'type' and s.get('definition'):
+            definitions.setdefault(s['canonicalName'], []).append(s)
+        if s.get('owner'):
+            members.setdefault(s['owner'], []).append(s)
+    enabled = set(report.get('enabledBindingModules', []))
+    for symbol in report['symbols']:
+        if (symbol.get('disposition') != 'curated'
+                or symbol.get('reason') not in {'owner-type-registration-required', 'dependency-type-registration-required'}
+                or symbol.get('access') != 'public' or symbol['declaringModule'] not in enabled
+                or any(symbol.get(flag) for flag in ('inline', 'virtual', 'final', 'templateDependent',
+                    'templateInstantiated', 'variadic', 'generated', 'deleted', 'deprecated', 'reflectionKind',
+                    'nativeSignatureAudit', 'nativeLinkRejection'))
+                or symbol.get('refQualifier', 0) > 0 or mc.non_bindable_operator(symbol)
+                or symbol.get('declarationKind') not in {'CXXMethod', 'FunctionDecl'}
+                or symbol.get('linkEvidence', {}).get('status') != 'exported'):
+            continue
+        used = {}
+        values = [symbol['returnType'], *[p['type'] for p in symbol.get('parameters', [])]]
+        for index, value in enumerate(values):
+            canonical = mc.base_type(dict(value, sourceSpelling=value['canonicalName']))
+            source = mc.base_type(value)
+            if (value.get('reference') or value.get('pointer') or value.get('enumUnderlyingBytes')
+                    or any(c in spelling for c in '*&<>()[]' for spelling in
+                           (value['canonicalName'], value.get('sourceSpelling', '')))
+                    or any(re.search(r'\bvolatile\b', spelling) for spelling in
+                           (value['canonicalName'], value.get('sourceSpelling', '')))):
+                break
+            if canonical in mc.SCALARS - {'char', 'void'} or (canonical == 'void' and index == 0):
+                continue
+            if canonical == source and canonical in {'FName', 'FString'} & runtime:
+                continue
+            if canonical not in records:
+                break
+            used.setdefault(canonical, set()).add('return' if index == 0 else 'parameter')
+        else:
+            owner = symbol.get('owner', '')
+            instance = symbol['declarationKind'] == 'CXXMethod' and not symbol.get('static')
+            reflected = None
+            if instance and owner in records:
+                used.setdefault(owner, set()).add('owner')
+            elif instance:
+                kind = symbol.get('ownerReflectionKind')
+                if not ((kind == 'UCLASS' and owner in objects) or (kind == 'USTRUCT' and owner in structs)):
+                    continue
+                rows = definitions.get(owner, [])
+                static_name = 'StaticClass' if kind == 'UCLASS' else 'StaticStruct'
+                accessors = [s for s in members.get(owner, []) if s['canonicalName'] == owner + '::' + static_name]
+                if len(rows) != 1 or len(accessors) != 1 or rows[0].get('reflectionKind') != kind:
+                    continue
+                accessor = accessors[0]
+                if accessor.get('linkEvidence', {}).get('status') != 'exported' and not (
+                        kind == 'UCLASS' and accessor.get('inline') and accessor.get('definition')):
+                    continue
+                reflected = (rows[0], accessor)
+            if used:
+                yield symbol, used, definitions, members, reflected
+
+
+def dependency_check_source(symbol):
+    import generate_tests as gt
+    conditions = []
+    for name, row in sorted(symbol['plainDependencies'].items()):
+        if row['module'] != symbol['declaringModule']:
+            conditions.append('Registry.GetModuleMode(FName(TEXT("' + row['module'] + '"))) == EAutoBindModuleMode::Direct')
+        conditions.append('AutoBindPlainDependencyReady<' + name + '>(Engine, "' + name + '", '
+                          + ('true' if set(row['roles']) - {'owner'} else 'false') + ')')
+    if symbol.get('plainDependencyReflectedOwner'):
+        owner = symbol['owner']
+        kind = symbol['ownerReflectionKind']
+        identity = ('GetClass() == ' + owner + '::StaticClass()' if kind == 'UCLASS' else
+                    'GetUnrealStruct() == ' + owner + '::StaticStruct()')
+        conditions.append('[&] { const int Id = Engine->GetTypeIdByDecl("' + owner + '"); '
+                          'return Id >= 0 && FAngelscriptTypeUsage::FromTypeId(Id).' + identity + '; }()')
+    return ('        if (!(' + ' && '.join(conditions) + ')) { '
+            + gt.conditional_skip_statement(symbol, 'plain-dependency-provider-unavailable') + ' return; }')
+
+
+DEPENDENCY_CHECKS = r'''
+template<class T> static bool AutoBindPlainDependencyReady(asIScriptEngine* Engine, const char* Name, bool Copy) {
+    FAngelscriptBinds::FNamespace Global("");
+    const int Id = Engine->GetTypeIdByDecl(Name);
+    if (Id < 0) return false;
+    auto Usage = FAngelscriptTypeUsage::FromTypeId(Id);
+    // The alias is registered only by the Plain declaration for this exact name.
+    const FString Provider = TEXT("AB_PLAIN_COOKIE") + FString(ANSI_TO_TCHAR(Name));
+    if (!Usage.IsValid() || Usage.Type != FAngelscriptType::GetByAngelscriptTypeName(Provider)) return false;
+    return Usage.GetValueSize() == sizeof(T) && Usage.GetValueAlignment() == alignof(T)
+        && Usage.CanConstruct() && Usage.CanDestruct() && (!Copy || Usage.CanCopy());
+}
+'''.replace('AB_PLAIN_COOKIE', DEPENDENCY_COOKIE)
+
+
+def public_definition(record):
+    path = record.get('definitionIncludeHeader') or record['headerPath']
+    parts = pathlib.PurePosixPath(path).parts
+    return (bool({'Public', 'Classes'} & set(parts))
+            and not {'private', 'internal'} & {p.casefold() for p in parts}
+            and pathlib.PurePosixPath(path).suffix in {'.h', '.hpp'})
+
+
+def dependency_shape(value):
+    return dict(value, sourceSpelling=value['canonicalName'])
+
+
+def prepare_dependency_calls(report, pending, check_dependencies):
+    """Reuse selected Plain providers; never let one callable create an unproved type."""
+    records = {s['canonicalName']: s for s in candidates(dict(report, generatedPlainTypeNames=[]))[0]}
+    enabled = set(report.get('enabledBindingModules', []))
+    bases = {e['derivedCanonicalName'] for e in report.get('inheritanceEdges', [])}
+    short_names = {}
+    for name in set(records) | mc.registered_runtime_types(dict(report, generatedPlainTypeNames=[])):
+        short_names.setdefault(name.rpartition('::')[2].casefold(), set()).add(name)
+    rejected = []
+
+    def reject(s, name, reason):
+        rejected.append(dict(symbol=mc.identity(s), type=name, reason=reason))
+
+    for symbol, used, definitions, members, reflected in pending:
+        if symbol.get('disposition') == 'direct':
+            continue  # The published Plain method route already owns this callable.
+        providers = {}
+        for name, roles in used.items():
+            record = records.get(name)
+            if len(definitions.get(name, [])) != 1 or not record or not public_definition(record):
+                reject(symbol, name, 'plain-dependency-definition-unavailable')
+                break
+            if len(short_names[name.rpartition('::')[2].casefold()]) != 1:
+                reject(symbol, name, 'plain-dependency-short-name-collision')
+                break
+            if record['declaringModule'] not in enabled:
+                reject(symbol, name, 'plain-dependency-provider-not-selected')
+                break
+            flags = lifecycle_flags(record, members.get(name, []))
+            if not flags[0] or (roles - {'owner'} and not all(flags)):
+                reject(symbol, name, 'plain-dependency-lifecycle-unavailable')
+                break
+            if name in bases or any(
+                    not (shape := field.get('returnType')) or shape.get('pointer') or shape.get('reference')
+                    or mc.base_type(dependency_shape(shape)) not in (mc.SCALARS - {'void'}) | {'FName', 'FString'}
+                    or any(c in shape['canonicalName'] for c in '*&<>()[]')
+                    for field in members.get(name, []) if field.get('declarationKind') == 'FieldDecl'):
+                # Plain metadata has no reference traversal or borrow owner. Do not
+                # extend methods or value transport to native graphs or view records.
+                reject(symbol, name, 'plain-dependency-owned-storage-unproved')
+                break
+            providers[name] = record
+        else:
+            owner_record, accessor = reflected or (None, None)
+            if owner_record and (not public_definition(owner_record) or not linkable(accessor)):
+                reject(symbol, owner_record['canonicalName'], 'plain-dependency-owner-identity-unproved')
+                continue
+            targets = []
+            for target in symbol.get('targetAvailability') or []:
+                if owner_record and target == 'Game' and owner_record['headerPath'].startswith('Engine/'):
+                    evidence = accessor.get('gameLinkEvidence', {})
+                    if not (evidence.get('headerDefinition') or evidence.get('headerInline')
+                            or evidence.get('status') == 'defined'):
+                        continue
+                if all(target in (p.get('targetAvailability') or []) and check_dependencies(p, target)
+                       for p in providers.values()) and check_dependencies(symbol, target):
+                    targets.append(target)
+            if 'Editor' not in targets:
+                reject(symbol, symbol['canonicalName'], 'plain-dependency-target-unavailable')
+                continue
+            symbol['targetAvailability'] = targets
+            symbol['plainDependencies'] = {name: dict(module=row['declaringModule'],
+                header=row.get('definitionIncludeHeader') or row['headerPath'], roles=sorted(used[name]))
+                for name, row in providers.items()}
+            if owner_record:
+                symbol['plainDependencyReflectedOwner'] = owner_record.get('definitionIncludeHeader') or owner_record['headerPath']
+            # Do not mistake a native typedef that shares an AS spelling for a
+            # distinct VM type. Both the renderer and ledger use these facts.
+            symbol['returnType'] = dependency_shape(symbol['returnType'])
+            symbol['parameters'] = [dict(p, type=dependency_shape(p['type'])) for p in symbol['parameters']]
+            symbol['disposition'], symbol['reason'] = 'direct', DEPENDENT_CALL
+    return rejected
+
+
 # Type traits also cover implicit deletion and access inherited from base/member
 # types. Every use is dependent, so a missing capability never instantiates it.
 LIFECYCLE = r'''
@@ -94,11 +285,17 @@ struct TAutoBindPlainType final : FAngelscriptType {
     int32 GetValueAlignment(const FAngelscriptTypeUsage&) const override { return alignof(T); }
 };
 template<class T, bool Default, bool Copy, bool Assign>
-static void AutoBindDeclarePlain(const char* Name, const TCHAR* NativeName) {
+static void AutoBindDeclarePlain(const char* Name, const TCHAR* NativeName, bool DependencyProvider = false) {
     if constexpr (std::is_destructible_v<T> && !std::is_abstract_v<T>) {
         FBindFlags Flags;
         FAngelscriptBinds::ValueClass<T>(Name, Flags);
-        FAngelscriptType::Register(MakeShared<TAutoBindPlainType<T, Default, Copy, Assign>>(NativeName));
+        auto Metadata = MakeShared<TAutoBindPlainType<T, Default, Copy, Assign>>(NativeName);
+        FAngelscriptType::Register(Metadata);
+        if (DependencyProvider) {
+            const FString Provider = TEXT("AB_PLAIN_COOKIE") + FString(NativeName);
+            if (!FAngelscriptType::GetByAngelscriptTypeName(Provider).IsValid())
+                FAngelscriptType::RegisterAlias(Provider, Metadata);
+        }
     } else {
         UE_LOG(Angelscript, Display, TEXT("AutoBind skipped plain type %s: plain-native-lifecycle-unavailable"), NativeName);
     }
@@ -121,7 +318,7 @@ static void AutoBindPlainConstructor(const char* Name, const char* Signature) {
     if constexpr (std::is_destructible_v<T> && !std::is_abstract_v<T> && std::is_constructible_v<T, A...>)
         FAngelscriptBinds::ExistingClass(Name).Constructor(Signature, [](T* Address, A... Args) { new(Address) T(std::forward<A>(Args)...); });
 }
-'''
+'''.replace('AB_PLAIN_COOKIE', DEPENDENCY_COOKIE)
 
 
 def lifecycle_flags(record, members):
@@ -260,14 +457,15 @@ def canonical_scalar_shape(value):
 
 
 def prepare(report):
-    """Expose generated owner names to the existing direct-method emitter only."""
+    """Expose generated owner names to the existing direct-method emitter."""
     records, _ = candidates(dict(report, generatedPlainTypeNames=[]))
     names = {s['canonicalName'] for s in records}
     report['generatedPlainTypeNames'] = sorted(names)
     context = script_context(report)
     runtime = context[1]
     for symbol in report['symbols']:
-        if (symbol.get('nativeLinkRejection') or symbol.get('owner') not in names or symbol.get('declarationKind') != 'CXXMethod'
+        if (symbol.get('plainDependencies') or symbol.get('nativeLinkRejection') or symbol.get('nativeSignature')
+                or symbol.get('owner') not in names or symbol.get('declarationKind') != 'CXXMethod'
                 or symbol.get('access') != 'public' or not linkable(symbol)
                 or symbol.get('templateDependent') or symbol.get('templateInstantiated')
                 or symbol.get('variadic') or symbol.get('generated') or symbol.get('deprecated')
@@ -297,7 +495,9 @@ def prepare(report):
         disposition, _ = mc.classify(probe, {}, runtime, value_owners=names,
             owned_value_types=names | set(directory.get('ownedValueTypeNames', [])),
             native_object_types=set(directory.get('nativeObjectTypeNames', [])),
-            native_array_types=set(directory.get('nativeArrayTypeNames', [])))
+            native_array_types=set(directory.get('nativeArrayTypeNames', [])),
+            # Generated plain methods keep their own admission; extended signatures are not part of it.
+            extended_signatures=False)
         if disposition == 'direct':
             symbol['disposition'], symbol['reason'] = 'direct', 'generated-plain-native-method'
     return records
@@ -331,6 +531,7 @@ def emit(args):
             return rejected
     context = script_context(report)
     runtime = context[1]
+    dependency_providers = {name for s in report['symbols'] for name in s.get('plainDependencies', {})}
     owned_types = set(report.get('runtimeTypeDirectory', {}).get('ownedValueTypeNames', [])) | set(report.get('generatedPlainTypeNames', []))
     equality_types = set(report.get('runtimeTypeDirectory', {}).get('equalityTypeNames', []))
     cpp_types = {s['canonicalName'] for s in report['symbols'] if s.get('kind') == 'type'}
@@ -376,7 +577,8 @@ def emit(args):
         declaration += begin + ['    if (' + condition + ') {',
             '        FAngelscriptBinds::FNamespace Scope("' + namespace + '");',
             '        if (!Engine->GetTypeInfoByDecl("' + name + '")) {',
-            '            AutoBindDeclarePlain<' + name + ', ' + flags + '>("' + short + '", TEXT("' + name + '"));',
+            '            AutoBindDeclarePlain<' + name + ', ' + flags + '>("' + short + '", TEXT("' + name + '")'
+            + (', true' if name in dependency_providers else '') + ');',
             '            if (auto* Type = Engine->GetTypeInfoByDecl("' + name + '")) AutoBindPlainOwners.Add(Type);',
             '        }', '    }'] + end
         if namespace:

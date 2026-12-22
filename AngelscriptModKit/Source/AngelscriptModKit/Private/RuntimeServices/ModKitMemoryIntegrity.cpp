@@ -204,8 +204,10 @@ bool FModKitRuntimeServicesPolicySnapshotTest::RunTest(const FString& Parameters
 	ConfigDefaults->MemoryIntegrityIntervalSec = OriginalIntegrityInterval;
 	ConfigDefaults->bForceIntegrityCheckInDev = bOriginalForceIntegrityInDev;
 
+	// IsAllowed is false while no policy is registered, so decide against an explicit policy that registers nothing.
 	AngelscriptCoreExtensionPoints::FDebugAccessView UnknownOperation;
-	TestFalse(TEXT("unknown debug operations are denied"), FModKitDebugAccess::IsAllowed(UnknownOperation));
+	TestFalse(TEXT("unknown debug operations are denied"),
+		FModKitDebugAccess::AllowsForTest({}, {}, {}, FModKitDebugAccess::FTrustOperations(), UnknownOperation));
 	return true;
 }
 #endif

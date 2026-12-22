@@ -19,6 +19,8 @@ import module_collect as collector
 
 FORWARD_KINDS = {'ClassDecl', 'StructDecl', 'EnumDecl', 'ClassTemplate', 'ClassTemplatePartialSpecialization'}
 STATUSES = ('bound', 'handleable', 'needs-adaptation', 'not-exported', 'unsupported', 'unknown')
+SCRIPT_VIRTUAL_SLOT_REASON = 'script-virtual-override-slot'
+SCRIPT_VIRTUAL_SHADOW_REASON = 'script-virtual-override-shadowed-by-call-binding'
 
 SOURCES = ('autobind_generated', 'manual', 'runtime_reflection', 'runtime_native_type', 'runtime_native_property')
 
@@ -1071,10 +1073,69 @@ def git_pin(root):
     return result.stdout.strip() if result.returncode == 0 else None
 
 
-def declaration_status(symbol, sources, capabilities):
+def script_virtual_slot_matches(symbols, edges, slots):
+    """Map identities of method declarations that would shadow a script virtual override slot to slot indices.
+
+    The runtime skips an override when the adapter's native class or one of its
+    ancestors already has a script method with the slot's name, parameter types and
+    constness (return type and declaring class do not matter). Classes below the
+    adapter's class cannot shadow its override and are not matched. The chain is the
+    collected inheritance plus the adapter's own `owners` (read from its headers), so
+    a class missing from the collected edges cannot hide a declaration.
+    """
+    bases = collections.defaultdict(set)
+    for edge in edges:
+        if edge.get('derivedCanonicalName') and edge.get('baseCanonicalName'):
+            bases[edge['derivedCanonicalName']].add(edge['baseCanonicalName'])
+    chains = {}
+    def chain(name):
+        if name not in chains:
+            seen, pending = set(), [name]
+            while pending:
+                current = pending.pop()
+                if current not in seen:
+                    seen.add(current)
+                    pending.extend(bases.get(current, ()))
+            chains[name] = seen
+        return chains[name]
+    def key(name, parameters, const):
+        return name, tuple(parameter_type(p) for p in parameters), bool(const)
+    by_key = collections.defaultdict(list)
+    for index, slot in enumerate(slots):
+        by_key[key(slot['name'], slot['parameters'], slot['const'])].append(
+            (index, chain(slot['nativeType']) | set(slot.get('owners', ()))))
+    names = {slot['name'] for slot in slots}
+    result = {}
+    for symbol in symbols:
+        name = symbol.get('canonicalName', '').rpartition('::')[2]
+        if symbol.get('kind') != 'method' or symbol.get('static') or name not in names:
+            continue
+        parameters = [(p.get('type', {}).get('sourceSpelling') or p.get('type', {}).get('canonicalName', ''))
+                      for p in symbol.get('parameters', [])]
+        matched = [index for index, owners in by_key.get(key(name, parameters, symbol.get('constMethod')), ())
+                   if symbol.get('owner') in owners]
+        if matched:
+            result[collector.identity(symbol)] = matched
+    return result
+
+
+def script_virtual_slot_exclusions(symbols, edges, slots):
+    """Identities of method declarations that must get no native call binding for these slots."""
+    return set(script_virtual_slot_matches(symbols, edges, slots))
+
+
+def script_virtual_slot_text(slot):
+    return '%s::%s(%s)%s' % (slot['nativeType'], slot['name'], ', '.join(slot['parameters']),
+                             ' const' if slot['const'] else '')
+
+
+def declaration_status(symbol, sources, capabilities, script_virtual_slot=False):
     """Eligibility is independent of exact registration and runtime activation."""
     if sources:
         return 'bound', 'exact-native-registration-route', None
+    if script_virtual_slot:
+        # A project script override owns this slot; native call bindings are withheld on purpose.
+        return 'unsupported', SCRIPT_VIRTUAL_SLOT_REASON, 'excluded'
     # Older/test IR may omit classifier facts. Never invent those facts.
     required = ('access', 'templateDependent', 'exported', 'inline', 'virtual',
                 'kind', 'static', 'owner', 'returnType', 'parameters')
@@ -1111,7 +1172,9 @@ def ir_target(ir):
     return next(iter(targets), 'UNKNOWN')
 
 
-def build_report(descriptors, ir_paths, source_roots, catalog=None, catalog_pin=None, expected_runtime_pin=None, *, _target_reports=True):
+def build_report(descriptors, ir_paths, source_roots, catalog=None, catalog_pin=None, expected_runtime_pin=None, *, _target_reports=True,
+                 script_virtual_slots=(), extended_signatures=True):
+    """extended_signatures is the project's bBindExtendedNativeSignatures: it selects the classifier table the generator used."""
     engine_roots = tuple(root for root in (engine_root_from_descriptor(path) for path in descriptors) if root)
     for root in source_roots:
         if not root.is_dir():
@@ -1178,7 +1241,9 @@ def build_report(descriptors, ir_paths, source_roots, catalog=None, catalog_pin=
                         equality_types=equality_types, owned_value_types=owned_types,
                         runtime_methods=[entry for key, entries in directory.items()
                                          if key.endswith('Methods') or key == 'nativeProperties'
-                                         for entry in entries])
+                                         for entry in entries],
+                        extended_signatures=extended_signatures)
+    slot_excluded = script_virtual_slot_exclusions(values, inheritance_edges, script_virtual_slots) if script_virtual_slots else set()
     plugins, owners = [], {}
     for descriptor in descriptors:
         info = collector.read(descriptor)
@@ -1212,7 +1277,7 @@ def build_report(descriptors, ir_paths, source_roots, catalog=None, catalog_pin=
                 classified['fieldAccessorMethods'] = collector.field_accessor_methods(classified, values, inheritance_edges)
             if reflected and not classified.get('reflectionKind'):
                 classified['reflectionKind'] = 'inherited-enum-reflection'
-            status, status_reason, disposition = declaration_status(classified, sources, capabilities)
+            status, status_reason, disposition = declaration_status(classified, sources, capabilities, key in slot_excluded)
             legacy_public = public_surface(symbol)
             glue_reason = report_glue_reason(symbol, engine_roots, location_counts, source_cache) if legacy_public else None
             rows.append({'id': key, 'canonicalName': symbol['canonicalName'], 'nativeSignature': native_signature(symbol),
@@ -1279,7 +1344,8 @@ def build_report(descriptors, ir_paths, source_roots, catalog=None, catalog_pin=
     if _target_reports:
         for target, paths in sorted(target_paths.items()):
             target_report = build_report(descriptors, paths, source_roots, catalog, catalog_pin,
-                                         expected_runtime_pin, _target_reports=False)
+                                         expected_runtime_pin, _target_reports=False,
+                                         script_virtual_slots=script_virtual_slots, extended_signatures=extended_signatures)
             for plugin, target_plugin in zip(plugins, target_report['plugins']):
                 plugin.setdefault('targets', {})[target] = target_plugin
     return {'schemaVersion': 1, 'plugins': plugins, 'irInputs': ir_inputs,
@@ -1386,6 +1452,8 @@ def main(argv=None):
     parser.add_argument('--catalog', type=pathlib.Path)
     parser.add_argument('--catalog-pin')
     parser.add_argument('--expected-runtime-pin')
+    parser.add_argument('--config', type=pathlib.Path, help='Project Config/DefaultAngelscriptAutoBind.ini: its bBindExtendedNativeSignatures '
+                        '(default True, as in generation) selects the classifier table; omitted means enabled')
     parser.add_argument('--script-virtual-manifest', type=pathlib.Path, help='Generated script virtual adapter manifest')
     parser.add_argument('--script-virtual-inventory', type=pathlib.Path, help='Batch virtual inventory with rejection reasons')
     parser.add_argument('--output', required=True, type=pathlib.Path)
@@ -1396,9 +1464,14 @@ def main(argv=None):
         for root in args.source_root:
             if not root.is_dir():
                 raise ValueError('source root does not exist: ' + str(root))
-        report = build_report(args.plugin, args.ir, args.source_root, args.catalog, args.catalog_pin, args.expected_runtime_pin)
-        if args.script_virtual_manifest or args.script_virtual_inventory:
-            report['scriptVirtuals'] = script_virtual_report(args.script_virtual_manifest, args.script_virtual_inventory)
+        script_virtuals = (script_virtual_report(args.script_virtual_manifest, args.script_virtual_inventory)
+                           if args.script_virtual_manifest or args.script_virtual_inventory else None)
+        slots = [slot for adapter in (script_virtuals or {}).get('generatedAdapters', []) for slot in adapter.get('excludedSlots', [])]
+        report = build_report(args.plugin, args.ir, args.source_root, args.catalog, args.catalog_pin, args.expected_runtime_pin,
+                              script_virtual_slots=slots,
+                              extended_signatures=collector.extended_signatures_enabled(args.config) if args.config else True)
+        if script_virtuals is not None:
+            report['scriptVirtuals'] = script_virtuals
         collector.write(args.output, report)
         args.output.with_suffix('.md').write_text(table(report), encoding='utf-8')
         print(table(report), end='')

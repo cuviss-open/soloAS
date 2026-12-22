@@ -5,6 +5,8 @@
 #include "ClassGenerator/AngelscriptRetiredModules.h"
 #include "AngelscriptRuntimeGcLifecycle.h"
 #include "ClassGenerator/ASClass.h"
+#include "AngelscriptExecutionQuiescence.h"
+#include "Shared/SoloASScriptBlueprint.h"
 #include "AngelscriptManager.h"
 #include "AngelscriptReflectionAdapter.h"
 #include "Runtime/SoloASBridgeObjectLifecycle.h"
@@ -52,6 +54,12 @@ void ClearCrossActorMissingMapForTest() { bCrossActorApplied = false; GCrossActo
 namespace
 {
 thread_local bool bRuntimeDestroyCallbackInProgress = false;
+
+#if !SOLOAS_LEGACY_TERMINAL_LIFECYCLE
+// Only nested Blueprint receivers can lose an intermediate forwarding class.
+// Weak identities share the mirror lock and do not keep a Blueprint graph alive.
+TSet<FObjectKey> NestedBlueprintReceivers;
+#endif
 
 bool IsScriptReplacementCaptureExcluded(const UObject* Object)
 {
@@ -1445,6 +1453,9 @@ bool RemoveRuntimeTrackedMirror(
 		Entry->RetainedModule = nullptr;
 		ForgetRemovedRuntimeReceiver(Object, static_cast<asITypeInfo*>(Entry->SavedTypeCookie));
 		bRemoved = RuntimeTrackedObjects.Remove(Key) == 1;
+#if !SOLOAS_LEGACY_TERMINAL_LIFECYCLE
+        NestedBlueprintReceivers.Remove(Key);
+#endif
 		if (bRemoved && bMarkNaturalGcRemoval)
 		{
 			FReloadCaptureRecord* Capture = ReloadCapturesByOldIdentity.Find(ObjectIdentity);
@@ -3532,6 +3543,57 @@ bool UntrackRemovedClassDefaults(asITypeInfo* Type)
     return true;
 }
 
+#if !SOLOAS_LEGACY_TERMINAL_LIFECYCLE
+void FinishSkippedBlueprintDestructors()
+{
+    // Incremental GC broadcasts once per batch. Wait until all BeginDestroy calls
+    // have run, before FinishDestroy clears script storage and weak identities.
+    if (GExitPurge || IsIncrementalUnhashPending() || IsAngelscriptExecutionShutdownStarted()) return;
+
+    TArray<TPair<UObject*, UASClass*>> Skipped;
+    {
+        FScopeLock Lock(&RuntimeTrackedObjectsMutex);
+        for (auto It = NestedBlueprintReceivers.CreateIterator(); It; ++It)
+        {
+            UObject* Object = It->ResolveObjectPtrEvenIfUnreachable();
+            if (!Object)
+            {
+                It.RemoveCurrent();
+                continue;
+            }
+            if (!Object->IsUnreachable() || !Object->HasAnyFlags(RF_BeginDestroyed)
+                || Object->HasAnyFlags(RF_FinishDestroyed)) continue;
+            const FRuntimeTrackedObject* Entry = RuntimeTrackedObjects.Find(*It);
+            if (!Entry || Entry->State != ERuntimeMirrorState::Pending || Object != Entry->ObjectIdentity) continue;
+            UClass* Class = Object->GetClass();
+            UASClass* Owner = UASClass::GetFirstASClass(Class);
+            if (!Owner || Owner != Entry->SavedTypeOwnerKey.ResolveObjectPtrEvenIfUnreachable()) continue;
+
+            while (Class && Class != Owner)
+            {
+                UClass* Parent = Class->GetSuperClass();
+                if (!Parent || Parent == Owner) break;
+                if (!IsValid(Parent))
+                {
+                    // Our custom carrier already forwards past invalid ancestors.
+                    if (Class->GetClass() != USoloASScriptBlueprintGeneratedClass::StaticClass())
+                    {
+                        Skipped.Emplace(Object, Owner);
+                        break;
+                    }
+                    while (Parent && Parent != Owner && !IsValid(Parent))
+                        Parent = Parent->GetSuperClass();
+                }
+                Class = Parent;
+            }
+        }
+    }
+    // Script finalization removes the mirror and must run outside its lock.
+    for (const auto& Pair : Skipped)
+        Pair.Value->DestroyPersistentUberGraphFrame(Pair.Key);
+}
+#endif
+
 bool TrackRuntimeObjectWithMirror(UObject* Object, asITypeInfo* TypeCookie)
 {
 	const bool bSupportedTrackingThread = IsInGameThread()
@@ -3576,8 +3638,13 @@ bool TrackRuntimeObjectWithMirror(UObject* Object, asITypeInfo* TypeCookie)
 		return false;
 	}
 
-	const uint64 TrackSequence = NextRuntimeTrackSequence++;
-	RuntimeTrackedObjects.Add(
+#if !SOLOAS_LEGACY_TERMINAL_LIFECYCLE
+    UClass* Class = Object->GetClass();
+    if (!Cast<UASClass>(Class) && !Cast<UASClass>(Class->GetSuperClass()))
+        NestedBlueprintReceivers.Add(Key);
+#endif
+    const uint64 TrackSequence = NextRuntimeTrackSequence++;
+    RuntimeTrackedObjects.Add(
 		Key,
 		FRuntimeTrackedObject{Key, Object, TypeCookie, ERuntimeMirrorState::Pending,
 			TrackSequence, ClassKey, bReplacementCaptureExcluded, FObjectKey(static_cast<UASClass*>(TypeCookie->GetUserData()))}
@@ -4780,9 +4847,14 @@ void DestroyRuntimeTrackedObjectsForClass(UClass* RemovedClass, bool bPreserveLi
 	}
 
 #if !SOLOAS_LEGACY_TERMINAL_LIFECYCLE
-    const auto* Owner = Cast<UASClass>(RemovedClass);
-    if (!Owner || (!bPreserveLiveObjects && Owner->ScriptTypePtr))
+    auto* Owner = Cast<UASClass>(RemovedClass);
+    if (!Owner) return;
+    if (!bPreserveLiveObjects && Owner->ScriptTypePtr)
+    {
+        // A replaced class keeps its mirrors; the destruction of its Blueprint objects must still reach it.
+        RetainReplacedRuntimeClassRoute(Owner);
         return;
+    }
 #endif
 
 	TArray<FRuntimeTrackedObject> RetiredEntries;

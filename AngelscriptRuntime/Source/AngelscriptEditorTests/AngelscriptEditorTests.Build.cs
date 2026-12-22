@@ -12,7 +12,7 @@ public class AngelscriptEditorTests : ModuleRules
         PrivateIncludePaths.Add(Path.Combine(GetModuleDirectory("AngelscriptEditor"), "Private"));
         PrivateDependencyModuleNames.AddRange(new[] {
             "Core", "CoreUObject", "Engine", "UnrealEd", "AngelscriptCode", "AngelscriptEditor",
-            "SoloASBridge", "SoloASBridgeEditor", "StructUtils", "BlueprintGraph", "Kismet"
+            "SoloASBridge", "SoloASBridgeEditor", "StructUtils", "BlueprintGraph", "Kismet", "UMG", "UMGEditor"
         });
     }
 }

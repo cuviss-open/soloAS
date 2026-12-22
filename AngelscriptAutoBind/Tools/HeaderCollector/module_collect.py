@@ -1435,7 +1435,7 @@ def collect(args):
                 records.append(result)
                 continue
             records.append(dict(result, contract=document['contract'],
-                                **({key: document[key] for key in ('includedHeaders', 'includedHeadersSha256')
+                                **({key: document[key] for key in ('includedHeaders', 'includedHeadersSha256', 'publicIncludeChains')
                                     if key in document})))
             new_edges = [(edge, _observation_key(edge)) for edge in document.get('inheritanceEdges', [])]
             inheritance_edges.extend(edge for edge, key in new_edges if key not in seen_edges)
@@ -1529,6 +1529,8 @@ def collect(args):
     print('Header collection results: collected=%d skipped=%d timeouts=%d' % (
         header_summary['collectedHeaders'], header_summary['skippedHeaders'],
         header_summary['failureReasons'].get('header-parse-timeout', 0)), flush=True)
+    print('Header cache (%s): hits=%d misses=%d bypassed=%d' % (document['target'],
+        session.cache_hits, session.cache_misses, session.cache_bypasses), flush=True)
     print('Module IR ' + collection_status, flush=True)
     return 0 if complete and not any(r.get('hardFailure') for r in records) else 2
 
@@ -1552,6 +1554,9 @@ def availability_collection_inputs(report, modules):
     import plain_values
     selected = set(modules)
     candidates = {identity(s): s for s in binding_candidates(report) + plain_values.availability_symbols(report)}
+    # A dependency-bound callable still needs its own per-target declaration
+    # observation, even when the initial pass cannot name its script types.
+    candidates.update((identity(s), s) for s, *_ in plain_values.dependency_calls(report))
     bindings = [s for s in candidates.values() if s['declaringModule'] in selected]
     enums = [s for s in enum_declarations(report) if s['declaringModule'] in selected]
     binding_headers = {(s['declaringModule'], s['headerPath']) for s in bindings}
@@ -2581,11 +2586,353 @@ def base_type(value):
     return re.sub(r'\b(const|volatile|struct|class|enum)\b|[&*]', '', value.get('sourceSpelling') or value['canonicalName']).strip()
 
 
+def object_pointer_shape(value):
+    """A single native object pointer, not a reference slot or a pointer typedef."""
+    parsed = []
+    for spelling in (value.get('canonicalName', ''), value.get('sourceSpelling') or value.get('canonicalName', '')):
+        match = re.fullmatch(r'\s*(const\s+)?(?:(?:class|struct)\s+)?([A-Za-z_]\w*)(\s+const)?\s*\*\s*', spelling)
+        if not match or value.get('reference'):
+            return None
+        parsed.append((match[2], bool(match[1] or match[3])))
+    return parsed[0] if parsed[0] == parsed[1] else None
+
+
 def existing_object_handle_pointer(value, runtime_types=frozenset()):
     spelling = value.get('sourceSpelling') or value.get('canonicalName', '')
     return ((value.get('pointer') or '*' in spelling)
             and base_type(value).startswith(('U', 'A'))
             and base_type(value) in runtime_types)
+
+
+# These existing VM primitives have same-width native address storage.
+REFERENCE_SCALARS = (SCALARS - {'void', 'char'})
+
+
+def reference_argument_plan(value, fact, runtime_types, native_object_types):
+    if not isinstance(fact, dict) or fact.get('mode') not in {'in', 'inout'}:
+        return None
+    mode = fact['mode']
+    spellings = (value.get('canonicalName', ''), value.get('sourceSpelling') or value.get('canonicalName', ''))
+    matches = [re.fullmatch(r'\s*(const\s+)?(?:(?:struct|class)\s+)?([A-Za-z_]\w*(?: [A-Za-z_]\w*)*?)(\s+const)?\s*&\s*',
+                            spelling) for spelling in spellings]
+    if not all(matches) or value.get('pointer') or not value.get('reference') or value.get('enumUnderlyingBytes'):
+        return None
+    if any(bool(m[1] or m[3]) != (mode == 'in') for m in matches):
+        return None
+    canonical, source = (m[2] for m in matches)
+    if fact.get('type') == 'scalar' and canonical in REFERENCE_SCALARS and source in REFERENCE_SCALARS:
+        return dict(abi=mode, native=canonical, storage='scalar')
+    header = fact.get('header', '')
+    if (source != canonical or canonical not in runtime_types or canonical in native_object_types
+            or not re.fullmatch(r'[A-Za-z_]\w*', canonical)
+            or not re.search(r'/(?:Public|Classes)/.+\.h(?:pp)?$', header)):
+        return None
+    if fact.get('type') == 'ustruct':
+        return dict(abi=mode, native=canonical, storage='ustruct', header=header)
+    if fact.get('type') == 'native-name' and canonical == 'FName':
+        return dict(abi=mode, native=canonical, storage='native-name', header=header)
+    return None
+
+
+# Extended native signatures ([AngelscriptAutoBind] bBindExtendedNativeSignatures, default True):
+# public virtual calls with value-type reference parameters, and non-virtual calls whose reference
+# parameters are value types. A reference is always bound to the caller's address (no temporary).
+EXTENDED_SIGNATURES_OPTION = 'bBindExtendedNativeSignatures'
+KNOWN_VALUE_REFERENCE_REASON = 'known-value-reference-signature'
+# UE output-parameter naming convention: OutFoo, outFoo, Out_Foo, Out0 and exactly Out.
+OUT_PARAMETER_NAME = re.compile(r'(?:[Oo]ut[A-Z_0-9]|Out\Z)')
+VALUE_REFERENCE_NAMED_STRINGS = {'FString': 'native-string', 'FText': 'native-string', 'FName': 'native-name'}
+
+
+def extended_signatures_enabled(config):
+    """Read the project switch; absent means enabled. Disabled restores the 0.4.0 classification."""
+    parser = configparser.ConfigParser(strict=False)
+    parser.read(config, encoding='utf-8-sig')
+    return parser.getboolean('AngelscriptAutoBind', EXTENDED_SIGNATURES_OPTION, fallback=True)
+
+
+def lvalue_reference_parts(value):
+    """(source referent, canonical referent, const) for a plain T& / const T&; None otherwise.
+
+    Rvalue references, references to pointers and volatile references are not value references.
+    Source and canonical spellings must agree on the reference's constness.
+    """
+    if not value.get('reference') or value.get('pointer'):
+        return None
+    spellings = (value.get('sourceSpelling') or value.get('canonicalName', ''), value.get('canonicalName', ''))
+    parsed = []
+    for spelling in spellings:
+        if not spelling or '&&' in spelling or '*' in spelling or 'volatile' in spelling:
+            return None
+        match = re.fullmatch(r'\s*(const\s+)?(?:(?:struct|class)\s+)?(.+?)(\s+const)?\s*&\s*', spelling)
+        if not match or '&' in match[2]:
+            return None
+        parsed.append((re.sub(r'\s+', ' ', match[2]).strip(), bool(match[1] or match[3])))
+    if parsed[0][1] != parsed[1][1]:
+        return None
+    return parsed[0][0], parsed[1][0], parsed[0][1]
+
+
+def enum_like_name(name):
+    short = name.rsplit('::', 1)[-1]
+    return short.startswith('E') and short[1:2].isupper()
+
+
+def object_like_name(name):
+    short = name.rsplit('::', 1)[-1]
+    return short.startswith(('U', 'A')) and short[1:2].isupper()
+
+
+def value_reference_referent(value, runtime_types, owned_value_types, native_object_types, native_array_types):
+    """Referent of a value-type reference whose script storage equals native storage by address.
+
+    Scalars, registered USTRUCT/value types, FString/FName/FText and TArray<E> with a runtime-proven
+    element lifecycle. Enums (width is not proven), UObjects, other templates, plain/unregistered
+    types, pointers and rvalue references are not value references.
+    """
+    parts = lvalue_reference_parts(value)
+    if not parts or value.get('enumUnderlyingBytes'):
+        return None
+    source, canonical, readonly = parts
+    if source in REFERENCE_SCALARS and canonical in REFERENCE_SCALARS:
+        return dict(native=canonical, storage='scalar', readonly=readonly)
+    template = _template_parts(source)
+    if template:
+        family_name, arguments = template
+        if family_name != 'TArray' or len(arguments) != 1:
+            return None
+        element = re.sub(r'\b(?:struct|class)\s+', '', arguments[0]).strip()
+        container = 'TArray<' + ARRAY_SCRIPT_ALIASES.get(element, element) + '>'
+        if (not element or any(token in element for token in '<>*&') or re.search(r'\b(?:const|volatile|enum)\b', element)
+                or container not in native_array_types
+                or not (element in SCALARS or element in runtime_types)
+                or element in {'void', 'char'} or element in native_object_types
+                or object_like_name(element) or enum_like_name(element)
+                or script_template_type_failure(dict(canonicalName='TArray<' + element + '>'), runtime_types)):
+            return None
+        return dict(native='TArray<' + element + '>', storage='array', readonly=readonly)
+    if not re.fullmatch(r'[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*', source) or source not in runtime_types:
+        return None
+    # A nested name visible inside a member declaration may resolve to an
+    # unrelated global script type when used outside the class.
+    if '::' not in source and canonical.endswith('::' + source):
+        return None
+    if source in VALUE_REFERENCE_NAMED_STRINGS:
+        return dict(native=source, storage=VALUE_REFERENCE_NAMED_STRINGS[source], readonly=readonly)
+    if (source in native_object_types or source in SCALARS or object_like_name(source) or enum_like_name(source)):
+        return None
+    return dict(native=source, storage='ustruct' if source in owned_value_types else 'registered-value',
+                readonly=readonly)
+
+
+def value_reference_mode(parameter, readonly):
+    """in for const T&; out for UE output-named T&; inout for every other T&."""
+    if readonly:
+        return 'in'
+    return 'out' if OUT_PARAMETER_NAME.match(parameter.get('name') or '') else 'inout'
+
+
+def known_value_reference_arguments(symbol, runtime_types, owned_value_types, native_object_types, native_array_types):
+    """Per-parameter plan for the reference parameters, or None when any reference is not a value reference."""
+    arguments = {}
+    for index, parameter in enumerate(symbol.get('parameters', [])):
+        value = parameter['type']
+        if not value.get('reference'):
+            continue
+        referent = value_reference_referent(value, runtime_types, owned_value_types, native_object_types,
+                                            native_array_types)
+        if not referent:
+            return None
+        arguments[str(index)] = dict(abi=value_reference_mode(parameter, referent['readonly']),
+                                     native=referent['native'], storage=referent['storage'])
+    return arguments
+
+
+def known_value_reference_plan(symbol, runtime_types, owned_value_types, native_object_types, native_array_types):
+    """nativeSignature plan for a synthesized value-reference route; same shape as an audited plan."""
+    arguments = known_value_reference_arguments(symbol, runtime_types, owned_value_types, native_object_types,
+                                                native_array_types)
+    return dict(backend='static', arguments=arguments) if arguments else None
+
+
+def readonly_tchar_pointer(value):
+    # Source must actually say TCHAR; wchar_t/char16_t are only canonical
+    # representations selected by UE on the collection platform.
+    return (value.get('pointer') and not value.get('reference')
+            and re.fullmatch(r'\s*(?:const\s+TCHAR|TCHAR\s+const)\s*\*\s*(?:const\s*)?', value.get('sourceSpelling', ''))
+            and re.fullmatch(r'\s*(?:const\s+(?:TCHAR|wchar_t|char16_t)|(?:TCHAR|wchar_t|char16_t)\s+const)\s*\*\s*(?:const\s*)?',
+                             value.get('canonicalName', ''))
+            and value.get('ownership') in {None, 'unknown', 'borrowed'})
+
+
+def native_shared_result(value, pointee, proven_struct, runtime_types, native_object_types):
+    if (not isinstance(pointee, dict) or not pointee or pointee != proven_struct or value.get('pointer') or value.get('reference')
+            or value.get('ownership') not in {None, 'value'}):
+        return None
+    name = pointee.get('name', '')
+    if (not re.fullmatch(r'[A-Za-z_]\w*', name) or name not in runtime_types or name in native_object_types
+            or not re.search(r'/(?:Public|Classes)/.+\.h(?:pp)?$', pointee.get('header', ''))
+            or script_template_failure('TSharedPtr', 1, runtime_types)):
+        return None
+    pattern = rf'\s*(TSharedPtr|TSharedRef)\s*<\s*(?:(?:struct|class)\s+)?{name}\s*(?:,\s*ESPMode::ThreadSafe\s*)?>\s*'
+    source = re.fullmatch(pattern, value.get('sourceSpelling', ''))
+    canonical = re.fullmatch(pattern, value.get('canonicalName', ''))
+    if source and canonical and source[1] == canonical[1]:
+        # C++ overload resolution independently enforces the template mode even
+        # when clang preserves the default argument as abbreviated spelling.
+        return dict(abi='native-shared-owner', native=name, header=pointee['header'])
+    return None
+
+
+def audited_reflected_value(symbol, fact, runtime_types, native_object_types):
+    if not isinstance(fact, dict):
+        return None
+    name, header = fact.get('name', ''), fact.get('header', '')
+    if (not re.fullmatch(r'[A-Za-z_]\w*', name) or name not in runtime_types or name in native_object_types
+            or not re.search(r'/(?:Public|Classes)/.+\.h(?:pp)?$', header)
+            or symbol.get('nativeSignatureStructs', {}).get(name) != header):
+        return None
+    return dict(native=name, header=header)
+
+
+def native_lvalue_result(symbol, value, fact, runtime_types, native_object_types):
+    # Only receiver-independent storage whose lifetime covers the script VM.
+    # A live UObject at call entry is not a lifetime proof for a returned lvalue.
+    if symbol['parameters'] or family(symbol) == 'member-method' or not isinstance(fact, dict):
+        return None
+    storage = fact.get('type')
+    if storage == 'native-guid':
+        # Core's FGuid is reflected through CoreUObject's no-export struct, not a
+        # definition in the selected Engine IR. Registration checks TBaseStructure.
+        arg = reference_argument_plan(value, dict(mode='in', type='ustruct',
+            header='Engine/Source/Runtime/Core/Public/Misc/Guid.h'), runtime_types, native_object_types)
+        return (dict(arg, abi='stable-lvalue', readonly=True)
+                if arg and arg['native'] == 'FGuid' and fact.get('mode') == 'in' else None)
+    arg = reference_argument_plan(value, fact, runtime_types, native_object_types)
+    if not arg:
+        return None
+    if storage == 'ustruct' and (fact.get('name') != arg['native'] or not
+            audited_reflected_value(symbol, fact, runtime_types, native_object_types)):
+        return None
+    return dict(arg, abi='stable-lvalue', readonly=arg['abi'] == 'in')
+
+
+def native_raw_pointer(symbol, value, audit, runtime_types, native_object_types):
+    pointee = audited_reflected_value(symbol, audit.get('pointee'), runtime_types, native_object_types)
+    if (not pointee or not value.get('pointer') or value.get('reference')
+            or value.get('ownership') not in {None, 'unknown', 'borrowed'}
+            or object_pointer_shape(value) != (pointee['native'], False)
+            or script_template_failure('TRawPtr', 1, runtime_types)):
+        return None
+    return pointee
+
+
+def additive_native_audit(audit):
+    return (audit.get('result') in {'native-shared-owner', 'tchar-copy-null-empty', 'stable-lvalue', 'raw-lease'}
+            or any(arg.get('type') == 'tchar-nul' or arg.get('mode') == 'raw-borrow'
+                   for arg in audit.get('arguments', {}).values()))
+
+
+def native_signature_plan(symbol, audit, runtime_types, native_object_types):
+    """Use a reviewed native contract, not a type spelling as lifetime evidence.
+
+    The exact overload key and declaration header identify the audit; ordinary
+    target/link/closure checks still have to run on the resulting direct row.
+    Existing direct bindings never acquire a new declaration implicitly.
+    """
+    if (not audit or not audit.get('evidence') or audit.get('header') != symbol.get('headerPath')
+            or any(symbol.get(flag) for flag in ('deprecated', 'deleted', 'variadic', 'generated'))
+            or symbol.get('access') != 'public' or family(symbol) not in {'member-method', 'static-method', 'free-function'}
+            or symbol.get('refQualifier', 0) not in (-1, 0) or symbol.get('nativeLinkRejection')):
+        return None
+    result = symbol['returnType']
+    plan = dict(backend='static')
+    result_policy = audit.get('result')
+    if result_policy == 'stable-lvalue':
+        lvalue = native_lvalue_result(symbol, result, audit.get('referent'), runtime_types, native_object_types)
+        if not lvalue:
+            return None
+        plan['result'] = lvalue
+    elif result_policy == 'raw-lease':
+        pointee = native_raw_pointer(symbol, result, audit, runtime_types, native_object_types)
+        provider = audit.get('leaseProvider', '')
+        if (not pointee or symbol['parameters'] or audit.get('borrowLifetime') != 'game-thread-owner-lease'
+                or not re.fullmatch(r'[A-Za-z_]\w*(?:::[A-Za-z_]\w*)+', provider)
+                or re.match(r'^(?:Create|Clone|Alloc|New|Duplica|Release|Detach|Extract|Make|Destroy|Free)',
+                            symbol['canonicalName'].rsplit('::', 1)[-1])):
+            return None
+        plan['result'] = dict(pointee, abi='raw-lease', leaseProvider=provider)
+    elif result_policy == 'tchar-copy-null-empty':
+        if 'FString' not in runtime_types or not readonly_tchar_pointer(result):
+            return None
+        plan['result'] = dict(abi=result_policy)
+    elif result_policy == 'native-shared-owner':
+        shared = native_shared_result(result, audit.get('pointee'), symbol.get('nativeSignatureSharedStruct'),
+                                      runtime_types, native_object_types)
+        if not shared:
+            return None
+        plan['result'] = shared
+    elif result_policy == 'gc-object':
+        result_shape = object_pointer_shape(result)
+        if (not result_shape or result_shape[0] not in native_object_types or result_shape[0] not in runtime_types
+                or symbol.get('returnReflectionKind') != 'UCLASS'
+                or not re.search(r'/(?:Public|Classes)/.+\.h(?:pp)?$', symbol.get('returnHeaderPath', ''))
+                or result.get('ownership') not in {None, 'unknown', 'borrowed'}
+                or re.search(r'^(?:Create|Clone|Alloc|New|Duplica|Release|Detach|Extract|Make|Destroy|Free)',
+                             symbol['canonicalName'].rsplit('::', 1)[-1])):
+            return None
+        name, readonly = result_shape
+        plan['result'] = dict(abi='gc-object', native=name, readonly=readonly, header=symbol['returnHeaderPath'])
+    elif result_policy is not None or result.get('reference') or result.get('pointer') or not (
+            result.get('canonicalName') in SCALARS
+            or (result.get('canonicalName') == 'FString' and 'FString' in runtime_types
+                and any(arg.get('type') == 'tchar-nul' for arg in audit.get('arguments', {}).values()))):
+        # Do not widen return ABIs as a side effect of allowing reference inputs.
+        return None
+    contracts = audit.get('arguments', {})
+    if (any(arg.get('type') == 'tchar-nul' for arg in contracts.values())
+            and any(re.search(r'length|capacity|buffer|bytes|(?:char|text|string)count|^(?:len|count|size)$', p.get('name', ''), re.I)
+                    for p in symbol['parameters'])):
+        return None
+    has_raw_argument = any(arg.get('mode') == 'raw-borrow' for arg in contracts.values())
+    if has_raw_argument and (len(symbol['parameters']) != 1  # No pointer-plus-length shape, regardless of parameter names.
+            or result.get('canonicalName') not in REFERENCE_SCALARS | {'void'}
+            or result_policy is not None or audit.get('borrowLifetime') != 'game-thread-synchronous-single-value'
+            or re.match(r'^(?:Destroy|Free|Release|Delete|Recycle)', symbol['canonicalName'].rsplit('::', 1)[-1])):
+        return None
+    # New routes do not inherit legacy pointer-parameter guesses. In particular,
+    # do not admit pointer + length, multi-level pointers or function pointers.
+    for index, parameter in enumerate(symbol['parameters']):
+        value = parameter['type']
+        if str(index) in contracts:
+            contract = contracts[str(index)]
+            if contract.get('mode') == 'raw-borrow':
+                pointee = native_raw_pointer(symbol, value, audit, runtime_types, native_object_types)
+                arg = (dict(pointee, abi='in', storage='raw-borrow', nullable=contract['nullable'])
+                       if pointee and type(contract.get('nullable')) is bool else None)
+            elif contract == {'mode': 'in', 'type': 'tchar-nul'} and 'FString' in runtime_types and readonly_tchar_pointer(value):
+                arg = dict(abi='in', native='FString', storage='tchar-nul')
+            else:
+                arg = reference_argument_plan(value, contract, runtime_types, native_object_types)
+            if not arg:
+                return None
+            plan.setdefault('arguments', {})[str(index)] = arg
+        elif (value.get('pointer') or value.get('reference') or
+              any(c in (value.get(k) or '') for c in '*&[]()' for k in ('sourceSpelling', 'canonicalName')) or
+              not existing_script_type(value, runtime_types) or base_type(value) in native_object_types):
+            return None
+    if set(contracts) != set(plan.get('arguments', {})) or len(plan) == 1:
+        return None
+    if (has_raw_argument or result_policy == 'raw-lease') and family(symbol) == 'member-method':
+        owner = symbol.get('owner', '')
+        header = symbol.get('nativeSignatureStructs', {}).get(owner, '')
+        if not audited_reflected_value(symbol, dict(name=owner, header=header), runtime_types, native_object_types):
+            return None
+        plan['rawReceiver'] = dict(native=owner, header=header)
+    return plan
+
+
+NATIVE_SIGNATURE_REASON = 'audited-exact-native-signature'
 
 
 def taxonomy(symbol):
@@ -2855,8 +3202,24 @@ def normalized_signature_mode(symbol, runtime_types=frozenset()):
     return json.dumps(mode, sort_keys=True, separators=(',', ':')), label
 
 
-def signature_mode_plan(blocker):
+EXTENDED_SIGNATURE_PLAN_TEXT = {
+    'virtual-owner-lifetime-required': 'Public virtual calls are generated on registered UObject owners (call-only; a script overrides through ScriptVirtualOverrides) when the result and every parameter are accepted value, handle or value-reference shapes. This declaration has a non-UObject receiver, is protected or deprecated, is inline with a new shape, or uses a type outside those shapes.',
+    'mutable-reference-transaction-required': 'Value-type references (scalars, registered USTRUCT/value types, FString/FName/FText and TArray<E> with a proven element) already bind by address, never through a temporary. This referent is outside that set (UObject, pointer, rvalue, enum, other container or view, plain or unregistered type).',
+    'const-reference-call-scope-proof-required': 'Const references to value types already bind by address. This referent is outside the value-reference set, so the borrow scope is not proven.',
+    'parameter-reference-lifetime-policy-required': 'Only value-type references (scalars, registered USTRUCT/value types, FString/FName/FText and TArray<E> with a proven element) bind by address. This reference parameter has another referent type.',
+}
+EXTENDED_SIGNATURE_ACTION_TEXT = {
+    'virtual-owner-lifetime-required': 'keep-curated-non-uobject-or-protected-virtual',
+    'mutable-reference-transaction-required': 'keep-curated-referent-outside-value-reference-set',
+    'const-reference-call-scope-proof-required': 'keep-curated-referent-outside-value-reference-set',
+    'parameter-reference-lifetime-policy-required': 'keep-curated-referent-outside-value-reference-set',
+}
+
+
+def signature_mode_plan(blocker, extended=True):
     """Explain whether a clustered shape has a reusable block or needs a new rule."""
+    if extended and blocker in EXTENDED_SIGNATURE_PLAN_TEXT:
+        return EXTENDED_SIGNATURE_PLAN_TEXT[blocker]
     plans = {
         'generated-glue-surface-policy-required': 'Curate/exclude generated UHT glue; its thunks are not user-callable API.',
         'smart-pointer-lifecycle-required': 'Reuse Foundation shared/weak/unique pointer wrappers for exact mapped forms; TSharedRef has no generic adapter.',
@@ -2896,7 +3259,9 @@ def signature_mode_plan(blocker):
     return plans.get(blocker, 'No emitter for this shape yet; retain the current conservative blocker: ' + blocker + '.')
 
 
-def signature_mode_action(blocker):
+def signature_mode_action(blocker, extended=True):
+    if extended and blocker in EXTENDED_SIGNATURE_ACTION_TEXT:
+        return EXTENDED_SIGNATURE_ACTION_TEXT[blocker]
     actions = {
         'generated-glue-surface-policy-required': 'exclude-generated-glue',
         'smart-pointer-lifecycle-required': 'reuse-Foundation-pointer-block; emitter-wiring-pending',
@@ -3017,7 +3382,7 @@ def array_signature_has_unproven_lifecycle(symbol, runtime_array_types):
     return False
 
 
-def _classify_route(symbol, exceptions, runtime_types=frozenset(), value_owners=frozenset(), equality_types=frozenset(), runtime_methods=(), owned_value_types=frozenset(), native_object_types=frozenset(), configured_modules=None, runtime_methods_by_owner=None):
+def _classify_route(symbol, exceptions, runtime_types=frozenset(), value_owners=frozenset(), equality_types=frozenset(), runtime_methods=(), owned_value_types=frozenset(), native_object_types=frozenset(), configured_modules=None, runtime_methods_by_owner=None, native_array_types=frozenset(), extended_signatures=True):
     """Eligibility, not proof of emitter coverage. First matching rule owns the reason."""
     if symbol['access'] != 'public':
         return 'unsupported', symbol['access'] + '-access'
@@ -3104,12 +3469,19 @@ def _classify_route(symbol, exceptions, runtime_types=frozenset(), value_owners=
         if not symbol.get('nativeVirtualOwnerUnambiguous', False):
             return 'curated', 'virtual-declaration-owner-ambiguous'
         return 'direct', 'registered-object-native-virtual-bool-query'
-    if object_native_virtual_call(symbol, runtime_types, owned_value_types, native_object_types):
+    published_virtual_call = object_native_virtual_call(symbol, runtime_types, owned_value_types, native_object_types)
+    if published_virtual_call or (extended_signatures and object_native_virtual_call(
+            symbol, runtime_types, owned_value_types, native_object_types, extended=True,
+            equality_types=equality_types, native_array_types=native_array_types)):
+        # A row only the extended table accepts keeps its published blocker whenever it is not bound.
+        blocker = 'virtual-owner-lifetime-required'
         if symbol.get('declaringModule') not in (configured_modules() if configured_modules is not None else configured_module_names()):
-            return 'curated', 'native-virtual-module-configuration-required'
+            return 'curated', ('native-virtual-module-configuration-required' if published_virtual_call else blocker)
         if object_native_virtual_call_overlap(symbol, runtime_owner_entries(runtime_methods, runtime_methods_by_owner,
                                                                            symbol['owner'], include_uobject=True), runtime_types):
             return 'excluded', 'existing-runtime-object-native-virtual-call'
+        if not published_virtual_call and array_signature_has_unproven_lifecycle(symbol, native_array_types):
+            return 'curated', blocker
         return 'direct', 'registered-object-native-virtual-call'
     if object_inline_value_query(symbol, runtime_types):
         if object_inline_value_overlap(symbol, runtime_methods):
@@ -3220,6 +3592,13 @@ def _classify_route(symbol, exceptions, runtime_types=frozenset(), value_owners=
     if symbol['virtual']:
         return 'curated', 'virtual-owner-lifetime-required'
     result = symbol['returnType']
+    if audit := symbol.get('nativeSignatureAudit'):
+        plan = native_signature_plan(symbol, audit, runtime_types, native_object_types)
+        if not plan:
+            return 'curated', 'exact-native-signature-contract-unproven'
+        if symbol['kind'] == 'method' and not symbol['static'] and symbol['owner'] not in runtime_types:
+            return 'curated', 'owner-type-registration-required'
+        return 'direct', NATIVE_SIGNATURE_REASON
     if result.get('reference') or ((result.get('pointer') or '*' in result.get('canonicalName', ''))
                                    and not existing_object_handle_pointer(result, runtime_types)):
         return 'curated', 'return-ownership-policy-required'
@@ -3227,24 +3606,47 @@ def _classify_route(symbol, exceptions, runtime_types=frozenset(), value_owners=
     if any((t.get('pointer') or '*' in t.get('canonicalName', ''))
            and not existing_object_handle_pointer(t, runtime_types) for t in types):
         return 'curated', 'pointer-lifetime-policy-required'
+    value_references = None
+    reference_blocker = 'parameter-reference-lifetime-policy-required'
     if any(p['type'].get('reference') for p in symbol['parameters']):
-        return 'curated', 'parameter-reference-lifetime-policy-required'
+        # Hidden friend hashes support ADL calls but not &GetTypeHash.
+        if symbol.get('kind') == 'function' and symbol.get('canonicalName') == 'GetTypeHash':
+            return 'curated', reference_blocker
+        if extended_signatures and symbol.get('refQualifier', 0) in (-1, 0):
+            value_references = known_value_reference_arguments(
+                symbol, runtime_types, owned_value_types, native_object_types, native_array_types)
+        if not value_references:
+            return 'curated', reference_blocker
+        # The referenced parameters are bound by address; every other type keeps its by-value contract.
+        # A row that still cannot be bound keeps the published reference blocker, not a later reason.
+        types = [result] + [p['type'] for index, p in enumerate(symbol['parameters'])
+                            if str(index) not in value_references]
     has_template_type = any('<' in t['canonicalName'] for t in types)
     for value in types:
         reason = script_template_type_failure(value, runtime_types)
         if reason:
-            return 'curated', reason
+            return 'curated', reference_blocker if value_references else reason
     if any(not weak_object_pointer_shape_supported(t, runtime_types) for t in types):
-        return 'curated', 'weak-object-pointer-type-registration-required'
+        return 'curated', reference_blocker if value_references else 'weak-object-pointer-type-registration-required'
     if not all(existing_script_type(t, runtime_types, equality_types) for t in types):
+        if value_references:
+            return 'curated', reference_blocker
         if has_template_type:
             return 'curated', 'template-type-adapter-required'
         return 'curated', 'dependency-type-registration-required'
     if symbol['kind'] == 'method' and not symbol['static']:
         if symbol['owner'] not in runtime_types:
-            return 'curated', 'owner-type-registration-required'
+            return 'curated', reference_blocker if value_references else 'owner-type-registration-required'
+        if value_references:
+            if array_signature_has_unproven_lifecycle(symbol, native_array_types):
+                return 'curated', reference_blocker
+            return 'direct', KNOWN_VALUE_REFERENCE_REASON
         return 'direct', ('existing-runtime-template-signature' if has_template_type
                           else 'existing-runtime-owner-signature')
+    if value_references:
+        if array_signature_has_unproven_lifecycle(symbol, native_array_types):
+            return 'curated', reference_blocker
+        return 'direct', KNOWN_VALUE_REFERENCE_REASON
     if has_template_type:
         return 'direct', 'existing-script-template-signature'
     return 'direct', 'exported-known-value-signature'
@@ -3270,7 +3672,12 @@ def protected_field_copyable(symbol):
 
 
 
-def classify(symbol, exceptions, runtime_types=frozenset(), value_owners=frozenset(), equality_types=frozenset(), runtime_methods=(), owned_value_types=frozenset(), native_object_types=frozenset(), native_array_types=frozenset(), configured_modules=None, runtime_methods_by_owner=None):
+def classify(symbol, exceptions, runtime_types=frozenset(), value_owners=frozenset(), equality_types=frozenset(), runtime_methods=(), owned_value_types=frozenset(), native_object_types=frozenset(), native_array_types=frozenset(), configured_modules=None, runtime_methods_by_owner=None, extended_signatures=True):
+    """extended_signatures selects the [AngelscriptAutoBind] bBindExtendedNativeSignatures rules; False is the 0.4.0 table.
+
+    Script virtual-override slots are not decided here: emit_project turns every direct call binding that
+    would shadow a slot of the project's ScriptVirtualOverrides into excluded / script-virtual-override-slot.
+    """
     if symbol.get('access') == 'protected':
         if not protected_member(symbol):
             return 'unsupported', 'protected-access'
@@ -3287,8 +3694,10 @@ def classify(symbol, exceptions, runtime_types=frozenset(), value_owners=frozens
                 and base_type(symbol.get('returnType', {})) in {'bool', 'uint8', 'unsigned char'}):
             result = 'direct', 'registered-value-scalar-field'
         else:
+            # Extended signatures bind public members only; protected members keep the 0.4.0 table.
             result = classify(public, exceptions, runtime_types, value_owners, equality_types,
-                              runtime_methods, owned_value_types, native_object_types, native_array_types, configured_modules, runtime_methods_by_owner)
+                              runtime_methods, owned_value_types, native_object_types, native_array_types, configured_modules, runtime_methods_by_owner,
+                              extended_signatures=False)
         if result[0] == 'direct':
             accessible = symbol.get('ownerDestructorAccessible')
             if accessible is not True:
@@ -3298,7 +3707,8 @@ def classify(symbol, exceptions, runtime_types=frozenset(), value_owners=frozens
                 return 'curated', 'native-field-copyability-unproven'
         return result
     result = _classify_route(symbol, exceptions, runtime_types, value_owners, equality_types,
-                             runtime_methods, owned_value_types, native_object_types, configured_modules, runtime_methods_by_owner)
+                             runtime_methods, owned_value_types, native_object_types, configured_modules, runtime_methods_by_owner,
+                             native_array_types, extended_signatures)
     existing_signature = {'existing-runtime-template-signature', 'existing-runtime-owner-signature',
                           'existing-script-template-signature'}
     if (result[0] == 'direct' and result[1] not in existing_signature
@@ -3881,12 +4291,40 @@ def object_native_virtual_bool_overlap(symbol, methods):
     return False
 
 
-def native_virtual_value(value, runtime_types, owned_value_types, native_object_types=frozenset(), *, result=False):
-    """Reuse registered value ABIs; const references cross the wrapper as copies."""
+def native_virtual_value(value, runtime_types, owned_value_types, native_object_types=frozenset(), *, result=False,
+                         extended=False, equality_types=frozenset(), native_array_types=frozenset()):
+    """Reuse registered value ABIs; const references cross the wrapper as copies.
+
+    extended additionally accepts the shapes of bBindExtendedNativeSignatures: class/struct-prefixed
+    registered UObject pointers, script-registered by-value templates and value-type references (bound by
+    address). Everything accepted without extended stays accepted.
+    """
+    if legacy_native_virtual_value(value, runtime_types, owned_value_types, native_object_types, result=result):
+        return True
+    if not extended:
+        return False
+    spelling = value.get('sourceSpelling') or value.get('canonicalName', '')
+    if value.get('enumUnderlyingBytes', 0) not in (0, 1) or any(token in spelling for token in ('volatile', '&&')):
+        return False
+    if value.get('reference'):
+        return not result and value_reference_referent(value, runtime_types, owned_value_types, native_object_types,
+                                                        native_array_types) is not None
+    if value.get('pointer') or '*' in spelling:
+        match = re.fullmatch(r'(?:const\s+)?(?:(?:class|struct)\s+)?([UA]\w*)\s*\*', spelling.strip())
+        return bool(match and match[1] in native_object_types and match[1] in runtime_types)
+    # The virtual wrapper must own an independent copy of the value.
+    if 'TUniquePtr<' in spelling or 'TUniquePtr<' in value.get('canonicalName', ''):
+        return False
+    return ('<' in spelling and not script_template_type_failure(value, runtime_types)
+            and weak_object_pointer_shape_supported(value, runtime_types)
+            and existing_script_type(value, runtime_types, equality_types))
+
+
+def legacy_native_virtual_value(value, runtime_types, owned_value_types, native_object_types=frozenset(), *, result=False):
     spelling = value.get('sourceSpelling') or value.get('canonicalName', '')
     if value.get('pointer') or '*' in spelling:
         match = re.fullmatch(r'(?:const\s+)?([UA]\w*)\s*\*', spelling.strip())
-        return bool(match and not value.get('reference') and match[1] in native_object_types & runtime_types)
+        return bool(match and not value.get('reference') and match[1] in native_object_types and match[1] in runtime_types)
     if any(token in spelling for token in ('volatile', '&&', '<')):
         return False
     if value.get('enumUnderlyingBytes', 0) not in (0, 1):
@@ -3897,26 +4335,38 @@ def native_virtual_value(value, runtime_types, owned_value_types, native_object_
     if value.get('reference'):
         if not re.fullmatch(r'const\s+' + re.escape(name) + r'\s*&', spelling):
             return False
-        if name not in owned_value_types | ({'FString', 'FName', 'FText'} & runtime_types):
+        if not (name in owned_value_types or (name in {'FString', 'FName', 'FText'} and name in runtime_types)):
             return False
-    return name in SCALARS | runtime_types and not name.startswith(('U', 'A'))
+    return (name in SCALARS or name in runtime_types) and not name.startswith(('U', 'A'))
 
 
-def object_native_virtual_call(symbol, runtime_types=frozenset(), owned_value_types=frozenset(), native_object_types=frozenset()):
-    """Public native calls on registered UObjects; never script override slots."""
-    return bool(symbol.get('kind') == 'method' and symbol.get('declarationKind') == 'CXXMethod'
-                and symbol.get('access') == 'public' and symbol.get('virtual')
-                and symbol.get('deprecated') is False
-                and symbol.get('ownerDeclarationKind') == 'ClassDecl'
-                and symbol.get('ownerReflectionKind') == 'UCLASS' and symbol.get('owner') in runtime_types
-                and symbol.get('canonicalName', '').rpartition('::')[2].isidentifier()
-                and not any(symbol.get(flag) for flag in ('static', 'generated', 'deleted', 'deprecated',
-                    'templateDependent', 'templateInstantiated', 'variadic', 'bitField', 'reflectionKind'))
-                and not re.search(r'@deprecated|\bdeprecated\b', symbol.get('documentation', ''), re.I)
-                and not uht_glue_reason(symbol)
-                and native_virtual_value(symbol.get('returnType', {}), runtime_types, owned_value_types, native_object_types, result=True)
-                and all(native_virtual_value(p['type'], runtime_types, owned_value_types, native_object_types)
-                        for p in symbol.get('parameters', [])))
+def object_native_virtual_call(symbol, runtime_types=frozenset(), owned_value_types=frozenset(), native_object_types=frozenset(),
+                               *, extended=False, equality_types=frozenset(), native_array_types=frozenset()):
+    """Public native calls on registered UObjects; never script override slots.
+
+    extended also accepts the bBindExtendedNativeSignatures value shapes, never for an inline declaration
+    (an inline virtual with a new shape keeps its inline link-proof blocker).
+    """
+    if not (symbol.get('kind') == 'method' and symbol.get('declarationKind') == 'CXXMethod'
+            and symbol.get('access') == 'public' and symbol.get('virtual')
+            and symbol.get('deprecated') is False
+            and symbol.get('ownerDeclarationKind') == 'ClassDecl'
+            and symbol.get('ownerReflectionKind') == 'UCLASS' and symbol.get('owner') in runtime_types
+            and symbol.get('canonicalName', '').rpartition('::')[2].isidentifier()
+            and not any(symbol.get(flag) for flag in ('static', 'generated', 'deleted', 'deprecated',
+                'templateDependent', 'templateInstantiated', 'variadic', 'bitField', 'reflectionKind'))
+            and not re.search(r'@deprecated|\bdeprecated\b', symbol.get('documentation', ''), re.I)
+            and not uht_glue_reason(symbol)):
+        return False
+    values = [(symbol.get('returnType', {}), True)] + [(p['type'], False) for p in symbol.get('parameters', [])]
+    if all(native_virtual_value(value, runtime_types, owned_value_types, native_object_types, result=is_result)
+           for value, is_result in values):
+        return True
+    return bool(extended and not symbol.get('inline')
+                and all(native_virtual_value(value, runtime_types, owned_value_types, native_object_types,
+                                             result=is_result, extended=True, equality_types=equality_types,
+                                             native_array_types=native_array_types)
+                        for value, is_result in values))
 
 
 def object_native_virtual_call_overlap(symbol, methods, runtime_types=frozenset()):
@@ -3944,6 +4394,9 @@ def object_native_virtual_call_overlap(symbol, methods, runtime_types=frozenset(
             if parameter['type'].get('pointer'):
                 # Pointee const is part of the handle type, not top-level value cv.
                 params.append(type_ + r'(?:\s+\w+)?')
+            elif parameter['type'].get('reference') and not (lvalue_reference_parts(parameter['type']) or (0, 0, True))[2]:
+                # An output reference (extended signatures) is suppressed by the same registered reference.
+                params.append(type_ + r'\s*&(?:out|inout)(?:\s+\w+)?')
             else:
                 params.append(r'(?:(?:const\s+)?' + type_ + r'|const\s+' + type_ + r'\s*&(?:in|inout)?)(?:\s+\w+)?')
         pattern = re.escape(mapped(symbol['returnType'])) + r'\s+' + re.escape(name) + r'\(\s*' \
@@ -4411,7 +4864,7 @@ def collect_referenced_types(args):
                    and s['canonicalName'] in candidate['types']
                    and s.get('reflectionKind') in {'USTRUCT', 'UENUM', 'UCLASS'}]
         record = dict(module=candidate['module'], header=header, status='collected', contract=document['contract'],
-            **{key: document[key] for key in ('includedHeaders', 'includedHeadersSha256') if key in document})
+            **{key: document[key] for key in ('includedHeaders', 'includedHeadersSha256', 'publicIncludeChains') if key in document})
         return record, symbols
 
     print('Referenced type candidates: %d headers' % len(candidates), flush=True)
@@ -4905,16 +5358,24 @@ def configured_methods(plugin, config):
 
 def classifier_exceptions(path, engine_root=None):
     entries = read(path).get('symbols', {}) if path else {}
+    version = classifier_engine_version(engine_root)
+    return {identity: entry for identity, entry in entries.items()
+            if 'engineVersion' not in entry or entry['engineVersion'] == version}
+
+
+def classifier_engine_version(engine_root):
     version_path = pathlib.Path(engine_root) / 'Engine/Build/Build.version' if engine_root else None
     version = read(version_path) if version_path and version_path.is_file() else {}
-    actual = '.'.join(str(version.get(key, '')) for key in ('MajorVersion', 'MinorVersion', 'PatchVersion'))
-    return {identity: entry for identity, entry in entries.items()
-            if 'engineVersion' not in entry or entry['engineVersion'] == actual}
+    return '.'.join(str(version.get(key, '')) for key in ('MajorVersion', 'MinorVersion', 'PatchVersion'))
 
 
 def report(args):
     ir = read(args.ir)
-    exceptions = classifier_exceptions(args.exceptions, getattr(args, 'engine_root', None))
+    engine_root = getattr(args, 'engine_root', None)
+    exceptions = classifier_exceptions(args.exceptions, engine_root)
+    native_audits = read(args.exceptions).get('nativeSignatures', {}) if args.exceptions else {}
+    extended_signatures = extended_signatures_enabled(args.config)
+    engine_version = classifier_engine_version(engine_root)
     methods = configured_methods(HERE.parents[1], args.config)
     report_configured_modules = functools.lru_cache(maxsize=1)(configured_module_names)
     runtime_types, runtime_directory = runtime_type_directory(args.runtime_type_catalog,
@@ -4956,10 +5417,28 @@ def report(args):
     return_reflection = {}
     return_declaration = {}
     return_headers = {}
+    object_definitions = collections.defaultdict(set)
+    audited_struct_definitions = collections.defaultdict(set)
+    audited_struct_names = {audit['pointee']['name'] for audit in native_audits.values() if 'pointee' in audit}
+    audited_struct_names.update(audit['referent']['name'] for audit in native_audits.values()
+                                if audit.get('referent', {}).get('type') == 'ustruct')
+    audited_struct_names.update(s['owner'] for s in symbols if s.get('owner') and not s.get('static')
+                                and (audit := native_audits.get(identity(s)))
+                                and any(arg.get('mode') == 'raw-borrow' for arg in audit.get('arguments', {}).values()))
+
+    def record_object_definition(definition):
+        name = definition['canonicalName']
+        if name in audited_struct_names and definition.get('access') == 'public' and definition.get('reflectionKind') == 'USTRUCT':
+            audited_struct_definitions[name].add((definition['declaringModule'],
+                definition.get('definitionIncludeHeader') or definition.get('headerPath', '')))
+        if definition.get('access') == 'public' and definition.get('reflectionKind') == 'UCLASS':
+            header = definition.get('definitionIncludeHeader') or definition.get('headerPath', '')
+            object_definitions[definition['canonicalName']].add((definition['declaringModule'], header))
     for symbol in symbols:
         if symbol.get('kind') != 'type' or not symbol.get('definition'):
             continue
         name = symbol['canonicalName']
+        record_object_definition(symbol)
         for candidate in (name, name.rsplit('::', 1)[-1]):
             return_reflection[candidate] = symbol.get('reflectionKind', '')
             return_declaration[candidate] = symbol.get('declarationKind', '')
@@ -4977,6 +5456,7 @@ def report(args):
                     or definition.get('reflectionKind') not in {'USTRUCT', 'UENUM', 'UCLASS'}):
                 continue
             name = definition['canonicalName']
+            record_object_definition(definition)
             if definition.get('reflectionKind') == 'USTRUCT':
                 owned_value_types.add(name)
             # Join exact native identities only; dependency definitions never
@@ -5084,20 +5564,58 @@ def report(args):
             symbol['runtimeFieldAccessors'] = [entry for prefix in ('Get', 'Set')
                 for owner in sorted(field_accessor_owners(symbol, symbol_method_index))
                 for entry in runtime_field_methods.get((owner, prefix + field_name), {}).values()]
-        disposition, reason = classify(symbol, exceptions, runtime_types, value_owners, available_equality_types,
-                                       runtime_methods, owned_value_types,
-                                       native_object_types, native_array_types, report_configured_modules,
-                                       runtime_methods_by_owner)
+        classify_args = (exceptions, runtime_types, value_owners, available_equality_types, runtime_methods,
+                         owned_value_types, native_object_types, native_array_types, report_configured_modules,
+                         runtime_methods_by_owner)
+        classify_options = dict(extended_signatures=extended_signatures)
+        disposition, reason = classify(symbol, *classify_args, **classify_options)
+        if disposition not in {'reflected', 'excluded'} and (audit := native_audits.get(identity(symbol))) \
+                and engine_version in audit.get('engineVersions', []) and not (
+                    disposition == 'direct' and additive_native_audit(audit)):
+            shape = object_pointer_shape(symbol.get('returnType', {}))
+            definitions = object_definitions.get(shape[0], ()) if shape else ()
+            probe = dict(symbol, nativeSignatureAudit=audit)
+            if len(definitions) == 1:
+                _, header = next(iter(definitions))
+                probe.update(returnReflectionKind='UCLASS', returnHeaderPath=header)
+            names = {fact.get('name') for fact in (audit.get('pointee', {}), audit.get('referent', {}))}
+            if symbol.get('owner') and not symbol.get('static'):
+                names.add(symbol['owner'])
+            probe['nativeSignatureStructs'] = {name: next(iter(locations))[1] for name in names
+                if len(locations := audited_struct_definitions.get(name, ())) == 1}
+            if audit.get('result') == 'native-shared-owner':
+                name = audit['pointee']['name']
+                if name in probe['nativeSignatureStructs']:
+                    probe['nativeSignatureSharedStruct'] = dict(name=name, header=probe['nativeSignatureStructs'][name])
+            audited_disposition, audited_reason = classify(probe, *classify_args, **classify_options)
+            if audited_reason == NATIVE_SIGNATURE_REASON:
+                symbol['nativeSignature'] = native_signature_plan(probe, audit, runtime_types, native_object_types)
+                result = symbol['nativeSignature'].get('result', {})
+                if result.get('abi') == 'gc-object':
+                    symbol['returnReflectionKind'] = probe['returnReflectionKind']
+                    symbol['returnHeaderPath'] = probe['returnHeaderPath']
+                disposition, reason = audited_disposition, audited_reason
+            elif audited_reason == 'exact-native-signature-contract-unproven':
+                disposition, reason = audited_disposition, audited_reason
         if center_extents_alias_adapter(symbol, symbols, runtime_types):
             disposition, reason = 'curated', 'audited-center-extents-alias-out-adapter'
+        if disposition == 'direct' and extended_signatures:
+            if reason == KNOWN_VALUE_REFERENCE_REASON:
+                symbol['nativeSignature'] = known_value_reference_plan(
+                    symbol, runtime_types, owned_value_types, native_object_types, native_array_types)
+            elif (reason == 'registered-object-native-virtual-call' and symbol.get('access') == 'public'
+                    and not object_native_virtual_call(symbol, runtime_types, owned_value_types, native_object_types)):
+                # Only the extended table accepts it: emitted into the new shard family.
+                symbol['nativeVirtualExtended'] = dict(arguments=known_value_reference_arguments(
+                    symbol, runtime_types, owned_value_types, native_object_types, native_array_types) or {})
         rows.append(dict(symbol, id=identity(symbol), family=family(symbol), disposition=disposition, reason=reason,
                          firstBlocker=first_blocker(symbol, disposition, reason, runtime_types),
                          ownerDeclarationKind=owner_kinds.get(symbol.get('owner'), ''),
                          ownerReflectionKind=owner_reflection.get(symbol.get('owner'), ''),
                          ownerDefaultConstructible=symbol.get('owner') in default_constructible_owners,
                          returnDeclarationKind=return_declaration.get(base_type(symbol.get('returnType', {})), ''),
-                         returnReflectionKind=return_reflection.get(base_type(symbol.get('returnType', {})), ''),
-                         returnHeaderPath=return_headers.get(base_type(symbol.get('returnType', {})), ''),
+                         returnReflectionKind=symbol.get('returnReflectionKind', return_reflection.get(base_type(symbol.get('returnType', {})), '')),
+                         returnHeaderPath=symbol.get('returnHeaderPath', return_headers.get(base_type(symbol.get('returnType', {})), '')),
                          taxonomy=taxonomy(symbol), sourceReflectionKind=source_reflection_kind,
                          rawCountedPublic=raw_counted_public, countedPublic=raw_counted_public and not exclusion,
                          countingExclusion=exclusion,
@@ -5137,11 +5655,11 @@ def report(args):
             reasons = collections.Counter(s.get('firstBlocker') or s['reason'] for s in members)
             dispositions = collections.Counter(s['disposition'] for s in members)
             routes = [{'blocker': blocker, 'count': count_for_blocker,
-                       'action': signature_mode_action(blocker),
+                       'action': signature_mode_action(blocker, extended_signatures),
                        'dispositions': dict(collections.Counter(
                            s['disposition'] for s in members
                            if (s.get('firstBlocker') or s['reason']) == blocker)),
-                       'plan': signature_mode_plan(blocker)}
+                       'plan': signature_mode_plan(blocker, extended_signatures)}
                       for blocker, count_for_blocker in reasons.most_common()]
             top_modes.append({
                 'rank': rank,
@@ -5225,6 +5743,7 @@ def report(args):
         'classificationMeaning': 'Source eligibility only; inline link closure, lifecycle and unknown ownership require adaptation/proof. No guessed DLL dependency claims.',
         'signatureModeNormalization': 'For curated/unsupported public non-reflected declarations, group by declaration/family, normalized return and parameter type shapes, static/const/virtual/final and template qualifiers. Primitive and types in the runtime type directory remain distinct; other F/U/E/I types collapse to struct/object/enum/interface families; template wrappers, pointers and references remain visible.',
         'runtimeCatalogSupplied': catalog is not None, 'runtimeTypeDirectory': runtime_directory,
+        **({'extendedNativeSignatures': True} if extended_signatures else {}),
         'enabledBindingModules': sorted(enabled_binding_modules(args.config)),
         'nativeValueEqualityTypes': sorted(native_value_equality_types),
         'nativeEnumTypes': sorted(native_enum_types),

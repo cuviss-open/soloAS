@@ -37,6 +37,11 @@ public:
     TArray<FCoreExtensionsBlueprintMapping> BlueprintClasses;
     UPROPERTY(EditAnywhere, Config, Category="Blueprint", meta=(ConfigRestartRequired=true))
     TArray<FCoreExtensionsStructMapping> BlueprintStructs;
+
+    /** Starts the AngelScript debug server for the editor and for games. Turn it off to stop listening on the debug port.
+     * Takes effect after restart; the -NoASDebugServer command line still disables the server when this is on. */
+    UPROPERTY(EditAnywhere, Config, Category="Debug", meta=(ConfigRestartRequired=true, DisplayName="Start AngelScript Debug Server"))
+    bool bStartAngelscriptDebugServer = true;
 };
 
 namespace SoloASCoreExtensions

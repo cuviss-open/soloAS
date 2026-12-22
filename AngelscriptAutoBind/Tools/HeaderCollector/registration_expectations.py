@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 """Registration declarations captured by emitters and consumed by test plans."""
+import json
 import re
 import module_collect as mc
 
@@ -39,12 +40,46 @@ def declaration(symbol, signature, scope=None, kind=None, form='callable'):
         'kind': symbol.get('family', mc.family(symbol)),
         'catalogKind': kind or 'method', 'returnType': returns['type'], 'returnFlags': returns['flags'],
         'parameters': [type_fact(p, True) for p in split_parameters(parameters)], 'readOnly': bool(readonly)}
+    if plan := symbol.get('nativeSignature'):
+        expected['exactNativeSignature'] = True
+        result = plan.get('result', {})
+        if result.get('abi') == 'gc-object':
+            expected['returnObjectHandle'] = 'const' if result['readonly'] else 'mutable'
+        elif result.get('abi') == 'stable-lvalue':
+            # VM return references use asTM_INOUTREF, even when read-only.
+            expected['returnFlags'] = 7 if result['readonly'] else 3
     if form == 'constructor':
         expected.update(engineNativeConstructor=True, catalogKind='behaviour')
     if symbol.get('reason') == 'registered-value-native-equality':
         expected['engineNativeEquality'] = True
     return {'id': mc.identity(symbol), 'expected': expected, 'form': form,
             'module': symbol['declaringModule'], 'targetAvailability': symbol.get('targetAvailability')}
+
+
+def record_cpp_identity(identity, indent):
+    return ['#if WITH_EDITOR', indent + 'AngelscriptAutoBind::RecordCppFunctionIdentity('
+            'FAngelscriptBinds::GetPreviousBind(), TEXT(' + json.dumps(identity) + '));', '#endif']
+
+
+def annotate_cpp_function(entry, symbol, lines):
+    """Attach the emitter's exact native identity at the successful registration site."""
+    if (entry['form'] != 'callable' or not symbol.get('overloadKey')
+            or (symbol.get('refQualifier') or 0) > 0):
+        return lines
+    # Some fixtures only carry partial declaration facts. Never emit a guessed key.
+    if symbol.get('declarationKind') not in {'CXXMethod', 'FunctionDecl', 'ConversionFunction', 'CXXConversion'}:
+        return lines
+    entry['cppFunctionId'] = entry['id']
+    from plugin_coverage import balanced_end
+    text = '\n'.join(lines)
+    for match in reversed(list(re.finditer(r'\b(?:Method|BindGlobalFunction)\("', text))):
+        end = balanced_end(text, match.end() - 2)
+        if text[end + 1:end + 2] != ';':
+            raise ValueError('generated registration is not a statement: ' + entry['id'])
+        start = text.rfind('\n', 0, match.start()) + 1
+        indent = re.match(r'\s*', text[start:]).group()
+        text = text[:end + 2] + '\n' + '\n'.join(record_cpp_identity(entry['id'], indent)) + text[end + 2:]
+    return text.splitlines()
 
 
 def capture(symbol, lines):

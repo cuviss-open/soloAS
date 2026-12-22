@@ -39,6 +39,7 @@ struct Options
 	std::string CompileCommand;
 	std::string CompileCommandDigest;
 	std::string CompileArgsFile;
+	std::string PublicProbeInclude;
 	bool ReflectedTypesOnly = false;
 	int CompileMatchCount = 0;
 	std::vector<std::string> CompileArgs;
@@ -335,6 +336,7 @@ bool ParseOptions(int argc, char** argv, Options& Out)
 		{
 			Out.CompileMatchCount = std::stoi(argv[++Index]);
 		}
+		else if (GetOption(argc, argv, Index, "--public-probe-include", Out.PublicProbeInclude)) {}
 		else if (std::string(argv[Index]) == "--reflected-types-only") { Out.ReflectedTypesOnly = true; }
 		else { return false; }
 	}
@@ -1542,6 +1544,99 @@ int main(int argc, char** argv)
 	for (const std::string& Argument : OptionsValue.CompileArgs) { ArgumentStorage.push_back(Argument); }
 	for (const std::string& Argument : ArgumentStorage) { Arguments.push_back(Argument.c_str()); }
 	if (OptionsValue.Header.find('"') != std::string::npos) { std::cerr << "header path contains a quote\n"; return 10; }
+	if (!OptionsValue.PublicProbeInclude.empty())
+	{
+		// This parse has only the public consumer's search paths, UBT definitions
+		// and the public root spelled as in a generated binding TU.
+		if (OptionsValue.PublicProbeInclude.find_first_of("\"\r\n") != std::string::npos) return 2;
+		const std::string Filename = (std::filesystem::path(OptionsValue.Output).parent_path()
+			/ "__AngelscriptAutoBindPublicProbe.cpp").generic_string();
+		const std::string Contents = "#include <CoreMinimal.h>\n#include <" + OptionsValue.PublicProbeInclude + ">\n";
+		CXUnsavedFile Input{Filename.c_str(), Contents.c_str(), static_cast<unsigned long>(Contents.size())};
+		CXIndex Index = clang_createIndex(0, 0);
+		CXTranslationUnit TU = nullptr;
+		const auto Error = clang_parseTranslationUnit2(Index, Filename.c_str(), Arguments.data(), static_cast<int>(Arguments.size()),
+			&Input, 1, CXTranslationUnit_SkipFunctionBodies, &TU);
+		bool Valid = Error == CXError_Success && TU != nullptr;
+		if (TU != nullptr)
+		{
+			for (unsigned I = 0; I < clang_getNumDiagnostics(TU); ++I)
+			{
+				const CXDiagnostic Diagnostic = clang_getDiagnostic(TU, I);
+				Valid = Valid && clang_getDiagnosticSeverity(Diagnostic) < CXDiagnostic_Error;
+				clang_disposeDiagnostic(Diagnostic);
+			}
+		}
+		if (!Valid)
+		{
+			if (TU != nullptr) clang_disposeTranslationUnit(TU);
+			clang_disposeIndex(Index);
+			return 4;
+		}
+		struct Probe
+		{
+			PortablePathCache& Paths;
+			const std::string& Header;
+			CXFile InputFile;
+			bool Direct = false;
+			bool ValidPrefix = true;
+			std::map<std::string, std::vector<std::string>> Chains;
+		} Proof{Paths, PortableHeader, clang_getFile(TU, Filename.c_str()), false, true, {}};
+		clang_getInclusions(TU, [](CXFile File, CXSourceLocation* Stack, unsigned Depth, CXClientData Data)
+		{
+			auto& Proof = *static_cast<Probe*>(Data);
+			if (Depth == 0) return;
+			// Stack is innermost first. Only the second synthetic include can
+			// witness this root; neither CoreMinimal nor a force-include can.
+			CXFile Root = nullptr;
+			unsigned RootLine = 0;
+			clang_getExpansionLocation(Stack[Depth - 1], &Root, &RootLine, nullptr, nullptr);
+			if (Root == nullptr || Proof.InputFile == nullptr || !clang_File_isEqual(Root, Proof.InputFile)) return;
+			const std::string Path = Proof.Paths.ForFile(File);
+			if (Depth == 1 && RootLine == 1 && Path != "Engine/Source/Runtime/Core/Public/CoreMinimal.h")
+				Proof.ValidPrefix = false;
+			if (RootLine != 2) return;
+			if (Depth == 1 && Path == Proof.Header) { Proof.Direct = true; return; }
+			if (Depth < 2 || (Path.find("/Internal/") == std::string::npos && Path.find("/Private/") == std::string::npos)) return;
+			std::vector<std::string> Chain;
+			for (unsigned I = Depth - 1; I > 0; --I)
+			{
+				CXFile Parent = nullptr;
+				clang_getExpansionLocation(Stack[I - 1], &Parent, nullptr, nullptr, nullptr);
+				const std::string IncludedBy = Proof.Paths.ForFile(Parent);
+				if (IncludedBy.empty()) return;
+				Chain.push_back(IncludedBy);
+			}
+			if (Chain.front() != Proof.Header) return;
+			Chain.push_back(Path);
+			auto Existing = Proof.Chains.find(Path);
+			if (Existing == Proof.Chains.end() || Chain < Existing->second) Proof.Chains[Path] = std::move(Chain);
+		}, &Proof);
+		std::vector<std::string> Dependencies;
+		CollectCacheDependencies(TU, Dependencies);
+		clang_disposeTranslationUnit(TU);
+		clang_disposeIndex(Index);
+		if (!Proof.Direct || !Proof.ValidPrefix) return 4;
+		std::ofstream Output(OptionsValue.Output, std::ios::binary);
+		Output << "{\"chains\":[";
+		bool First = true;
+		for (const auto& Entry : Proof.Chains)
+		{
+			if (!First) Output << ',';
+			First = false;
+			Output << '[';
+			for (size_t I = 0; I < Entry.second.size(); ++I)
+			{
+				if (I) Output << ',';
+				Output << Json(Entry.second[I]);
+			}
+			Output << ']';
+		}
+		Output << "],\"cacheDependencies\":[";
+		for (size_t I = 0; I < Dependencies.size(); ++I) { if (I) Output << ','; Output << Json(Dependencies[I]); }
+		Output << "]}\n";
+		return Output.good() ? 0 : 6;
+	}
 	const std::string SyntheticFilename = (Header.parent_path() / "__AngelscriptAutoBindHeaderCollector.cpp").generic_string();
 	// UE's deprecated forwarding headers use UE_DEPRECATED_HEADER before any
 	// include. Their normal consumer has already included CoreMinimal.h.

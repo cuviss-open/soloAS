@@ -49,6 +49,13 @@ void UInstancedStructReloadTestObject::AddReferencedObjects(UObject* Object, FRe
 #include "K2Node_VariableGet.h"
 #include "SoloASEngineCompat.h"
 #include "Editor.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "Blueprint/UserWidget.h"
+#include "Blueprint/WidgetTree.h"
+#include "Blueprint/WidgetBlueprintGeneratedClass.h"
+#include "Components/CanvasPanel.h"
+#include "WidgetBlueprint.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/FileHelper.h"
 #include "Misc/OutputDeviceRedirector.h"
@@ -2060,5 +2067,175 @@ bool FScriptStructAddressRelocatedLeaseTest::RunTest(const FString&) { return Ru
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FScriptStructAddressRetiredClearTest,
     "SoloAS.ScriptStructAddress.RetiredClear", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FScriptStructAddressRetiredClearTest::RunTest(const FString&) { return RunScriptStructRetiredClear(*this); }
+
+namespace
+{
+struct FHeldWidgetBlueprint
+{
+    TStrongObjectPtr<UPackage> Package;
+    TStrongObjectPtr<UWidgetBlueprint> Blueprint;
+};
+
+bool CreateHeldWidgetBlueprint(FHeldWidgetBlueprint& Held, UClass* Parent, const TCHAR* Name, const FString& Unique)
+{
+    Held.Package.Reset(CreatePackage(*FString::Printf(TEXT("/Temp/NestedWidget%s_%s"), Name, *Unique)));
+    Held.Blueprint.Reset(Cast<UWidgetBlueprint>(FKismetEditorUtilities::CreateBlueprint(Parent, Held.Package.Get(), FName(Name),
+        BPTYPE_Normal, UWidgetBlueprint::StaticClass(), UWidgetBlueprintGeneratedClass::StaticClass())));
+    return Held.Blueprint.IsValid() && Held.Blueprint->WidgetTree != nullptr;
+}
+
+// A Host widget Blueprint class sits as a template in an Outer Blueprint's widget tree and nests a Child Blueprint class in
+// its own tree. A full reload that replaces the Host's script parent reinstances those nested templates; the reload must
+// complete, and the nested widgets must stay usable. The documentation variant changes only the comment of a script enum
+// the Host uses, which also asks for a full reload.
+bool RunNestedWidgetTemplateReload(FAutomationTestBase& Test, bool bEnumDocumentation)
+{
+    const TCHAR* Prefix = bEnumDocumentation ? TEXT("NestedEnumDoc") : TEXT("NestedReload");
+    const FString ChildScript = FString::Printf(TEXT("U%sChildWidget"), Prefix);
+    const FString HostScript = FString::Printf(TEXT("U%sHostWidget"), Prefix);
+    const FString ModeEnum = FString::Printf(TEXT("E%sMode"), Prefix);
+    auto Script = [&](const TCHAR* IndicatorType, const TCHAR* EnumDocumentation)
+    {
+        FString Source(TEXT("#if EDITOR\n"));
+        if (bEnumDocumentation)
+            Source += FString::Printf(TEXT("// %s\nenum %s { %sFirst, %sSecond }\n"), EnumDocumentation, *ModeEnum, Prefix, Prefix);
+        Source += FString::Printf(TEXT("class %s : UUserWidget\n{\n}\n"), *ChildScript);
+        Source += FString::Printf(TEXT("class %s : UUserWidget\n{\n    UPROPERTY(BindWidget)\n    %s Indicator;\n"), *HostScript, IndicatorType);
+        if (bEnumDocumentation)
+            Source += FString::Printf(TEXT("    UPROPERTY()\n    %s Mode = %s::%sFirst;\n"), *ModeEnum, *ModeEnum, Prefix);
+        Source += TEXT("}\n#endif\n");
+        return Source;
+    };
+    FAngelscriptManager& Manager = FAngelscriptManager::Get();
+    if (!Test.TestTrue(TEXT("The editor engine is available"), GEngine != nullptr && IsInGameThread())) return false;
+    FScriptStructAddressModule Module(Test, bEnumDocumentation
+        ? TEXT("NestedWidgetTemplateEnumDocReload.as") : TEXT("NestedWidgetTemplateFullReload.as"));
+    if (!Test.TestTrue(TEXT("The initial widget script module compiles"),
+        Module.Compile(Script(TEXT("UUserWidget"), TEXT("Initial documentation."))))) return false;
+    const auto HostDesc = Manager.GetClass(HostScript);
+    const auto ChildDesc = Manager.GetClass(ChildScript);
+    if (!Test.TestTrue(TEXT("The Host and Child script widget classes are generated"),
+        HostDesc.IsValid() && HostDesc->Class && ChildDesc.IsValid() && ChildDesc->Class)) return false;
+    const UClass* const HostScriptBefore = HostDesc->Class;
+
+    const bool bTransientPackageWasDirty = GetTransientPackage()->IsDirty();
+    ON_SCOPE_EXIT { GetTransientPackage()->SetDirtyFlag(bTransientPackageWasDirty); };
+    const FString Unique = FGuid::NewGuid().ToString();
+    FHeldWidgetBlueprint Child, Host, Outer;
+    ON_SCOPE_EXIT
+    {
+        // Release the Blueprints before the temporary script module is deleted, so its removal has no dependents.
+        for (UWidgetBlueprint* Blueprint : {Outer.Blueprint.Get(), Host.Blueprint.Get(), Child.Blueprint.Get()})
+            if (Blueprint)
+            {
+                Blueprint->SetFlags(RF_Transient);
+                Blueprint->ClearFlags(RF_Public | RF_Standalone);
+            }
+        Outer.Blueprint.Reset();
+        Host.Blueprint.Reset();
+        Child.Blueprint.Reset();
+        CollectGarbage(RF_NoFlags, true);
+    };
+    if (!Test.TestTrue(TEXT("The Child widget Blueprint is created"), CreateHeldWidgetBlueprint(Child, ChildDesc->Class, TEXT("Child"), Unique))) return false;
+    FKismetEditorUtilities::CompileBlueprint(Child.Blueprint.Get());
+    if (!Test.TestTrue(TEXT("The Child widget Blueprint compiles"),
+        Child.Blueprint->GeneratedClass.Get() != nullptr && Child.Blueprint->Status != BS_Error)) return false;
+
+    if (!Test.TestTrue(TEXT("The Host widget Blueprint is created"), CreateHeldWidgetBlueprint(Host, HostDesc->Class, TEXT("Host"), Unique))) return false;
+    {
+        UWidgetTree* HostTree = Host.Blueprint->WidgetTree;
+        UCanvasPanel* HostRoot = HostTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("HostRoot"));
+        HostTree->RootWidget = HostRoot;
+        UUserWidget* IndicatorTemplate = HostTree->ConstructWidget<UUserWidget>(
+            TSubclassOf<UUserWidget>(Child.Blueprint->GeneratedClass.Get()), TEXT("Indicator"));
+        if (!Test.TestTrue(TEXT("The Host tree nests a Child Blueprint widget named like the bound script property"),
+            HostRoot && IndicatorTemplate)) return false;
+        HostRoot->AddChild(IndicatorTemplate);
+    }
+    FKismetEditorUtilities::CompileBlueprint(Host.Blueprint.Get());
+    if (!Test.TestTrue(TEXT("The Host widget Blueprint compiles"),
+        Host.Blueprint->GeneratedClass.Get() != nullptr && Host.Blueprint->Status != BS_Error)) return false;
+
+    if (!Test.TestTrue(TEXT("The Outer widget Blueprint is created"),
+        CreateHeldWidgetBlueprint(Outer, UUserWidget::StaticClass(), TEXT("Outer"), Unique))) return false;
+    {
+        UWidgetTree* OuterTree = Outer.Blueprint->WidgetTree;
+        UCanvasPanel* OuterRoot = OuterTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("OuterRoot"));
+        OuterTree->RootWidget = OuterRoot;
+        UUserWidget* HostTemplate = OuterTree->ConstructWidget<UUserWidget>(
+            TSubclassOf<UUserWidget>(Host.Blueprint->GeneratedClass.Get()), TEXT("HostInOuter"));
+        if (!Test.TestTrue(TEXT("The Outer tree nests a Host Blueprint widget"), OuterRoot && HostTemplate)) return false;
+        OuterRoot->AddChild(HostTemplate);
+    }
+    FKismetEditorUtilities::CompileBlueprint(Outer.Blueprint.Get());
+    if (!Test.TestTrue(TEXT("The Outer widget Blueprint compiles"),
+        Outer.Blueprint->GeneratedClass.Get() != nullptr && Outer.Blueprint->Status != BS_Error)) return false;
+    const UWidget* const NestedBefore = Outer.Blueprint->WidgetTree->FindWidget(TEXT("HostInOuter"));
+    if (!Test.TestTrue(TEXT("The nested Host template is an instance of the Host Blueprint class before the reload"),
+        NestedBefore && NestedBefore->GetClass() == Host.Blueprint->GeneratedClass.Get())) return false;
+
+    const bool bReloaded = [&]()
+    {
+        FPayloadAttachLog Notices;
+        const bool bCompiled = Module.Compile(bEnumDocumentation
+            ? Script(TEXT("UUserWidget"), TEXT("Changed documentation."))
+            : Script(*ChildScript, TEXT("Initial documentation.")));
+        Notices.Stop();
+        const auto HostAfterDesc = Manager.GetClass(HostScript);
+        UE_LOG(LogTemp, Display, TEXT("NESTED_WIDGET_TEMPLATE_RELOAD variant=%s completed=%d host_script_class_replaced=%d null_target_merges=[%s]"),
+            bEnumDocumentation ? TEXT("EnumDocumentation") : TEXT("PropertyType"), bCompiled,
+            HostAfterDesc.IsValid() && HostAfterDesc->Class != HostScriptBefore,
+            *Notices.Lines(TEXT("SCRIPT_PAYLOAD_COPY_MAP_NULL_TARGET_MERGED")));
+        return bCompiled;
+    }();
+    if (!Test.TestTrue(TEXT("The changed widget script module completes its full reload"), bReloaded)) return false;
+
+    const UClass* const HostClass = Host.Blueprint->GeneratedClass.Get();
+    if (!Test.TestTrue(TEXT("The Host Blueprint keeps a current generated class"),
+        HostClass && !HostClass->HasAnyClassFlags(CLASS_NewerVersionExists))) return false;
+    const UWidget* const NestedAfter = Outer.Blueprint->WidgetTree->FindWidget(TEXT("HostInOuter"));
+    Test.TestTrue(TEXT("The nested Host template in the Outer tree is still a live widget"), IsValid(NestedAfter));
+    Test.TestTrue(TEXT("The nested Host template belongs to the current Host Blueprint class"),
+        NestedAfter && NestedAfter->GetClass() == HostClass);
+    const auto ChildAfterDesc = Manager.GetClass(ChildScript);
+    const UClass* const ExpectedIndicatorClass = bEnumDocumentation ? UUserWidget::StaticClass()
+        : (ChildAfterDesc.IsValid() ? ChildAfterDesc->Class : nullptr);
+    const FObjectPropertyBase* const IndicatorProperty = FindFProperty<FObjectPropertyBase>(HostClass, TEXT("Indicator"));
+    if (!Test.TestTrue(TEXT("The Host class keeps its bound Indicator property with the declared type"),
+        IndicatorProperty && ExpectedIndicatorClass
+        && static_cast<const UClass*>(IndicatorProperty->PropertyClass) == ExpectedIndicatorClass)) return false;
+
+    TStrongObjectPtr<UWorld> World(NewObject<UWorld>(GetTransientPackage(), NAME_None, RF_Transient));
+    World->WorldType = EWorldType::EditorPreview;
+    GEngine->CreateNewWorldContext(EWorldType::EditorPreview).SetCurrentWorld(World.Get());
+    ON_SCOPE_EXIT
+    {
+        World->DestroyWorld(false);
+        GEngine->DestroyWorldContext(World.Get());
+    };
+    FWorldInitializationValues Values;
+    Values.InitializeScenes(false).AllowAudioPlayback(false).RequiresHitProxies(false)
+        .CreatePhysicsScene(false).CreateNavigation(false).CreateAISystem(false)
+        .ShouldSimulatePhysics(false).SetTransactional(false).CreateFXSystem(false);
+    World->InitializeNewWorld(Values);
+    TStrongObjectPtr<UUserWidget> OuterWidget(CreateWidget<UUserWidget>(World.Get(),
+        TSubclassOf<UUserWidget>(Outer.Blueprint->GeneratedClass.Get())));
+    if (!Test.TestTrue(TEXT("The Outer widget is created with its widget tree"), OuterWidget.IsValid() && OuterWidget->WidgetTree != nullptr)) return false;
+    const UUserWidget* const NestedInstance = Cast<UUserWidget>(OuterWidget->WidgetTree->FindWidget(TEXT("HostInOuter")));
+    if (!Test.TestTrue(TEXT("The nested Host instance is created from the current Host class"),
+        NestedInstance && NestedInstance->GetClass() == HostClass)) return false;
+    Test.TestNotNull(TEXT("The nested Host instance has its Indicator widget bound"),
+        IndicatorProperty->GetObjectPropertyValue_InContainer(NestedInstance));
+    return true;
+}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNestedWidgetTemplateFullReloadTest,
+    "SoloAS.NestedWidgetTemplateFullReload", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FNestedWidgetTemplateFullReloadTest::RunTest(const FString&) { return RunNestedWidgetTemplateReload(*this, false); }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNestedWidgetTemplateEnumDocReloadTest,
+    "SoloAS.NestedWidgetTemplateEnumDocReload", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FNestedWidgetTemplateEnumDocReloadTest::RunTest(const FString&) { return RunNestedWidgetTemplateReload(*this, true); }
 
 #endif

@@ -130,12 +130,19 @@ The current collector bootstrap supports native Windows, Win64 Development.
 engine/helper. Project-local selected plugins outside the engine-relative collector
 IR root currently fail explicitly; this entry does not relocate plugin source.
 
-Unchanged recorded inputs reuse the collection. `--force` recollects both targets.
+Unchanged recorded inputs reuse the collection. `--force` reruns collection for both targets; validated per-header receipts can still be reused.
 The cache key includes the selection, selected descriptors and rules, public-header
 inventory/bytes, generator tools, helper and Runtime catalog. Reuse also checks
 recorded transitive includes, SDK files, reports and emitted sources. New inputs
 stay under the project's `Intermediate/AngelscriptAutoBind/<project>/Refresh/`;
-collector consumer projects use the short `Intermediate/ABR/<12-hex>/<E|G>/` layout to keep UBT response files below Windows path limits. The existing collector inventory records the full digest and rejects a short-prefix collision before UBT. An unusually long project root fails early with a move-to-shorter-path diagnostic. The resulting `project-bindings-inputs.json` uses the existing generation input
+collector consumer projects are rebuilt at stable paths under
+`Intermediate/ABR/v<12-hex>/<E|G>/`, scoped to the physical project and engine roots.
+This keeps UBT response files below Windows path limits and lets per-header
+receipts retain their dependency paths across refreshes. The owner record checks
+the full digest before reuse, and published plans refer to sealed copies of
+consumer headers, not the mutable workspace. An unusually long project root
+fails early with a move-to-shorter-path diagnostic. The resulting
+`project-bindings-inputs.json` uses the existing generation input
 schema and remains available to prebuild. Failed collection or a non-empty
 selection emitting zero translation units exits nonzero and prints its diagnostic
 and the exact `refresh ... --force` command to run after addressing the cause.

@@ -28,7 +28,7 @@ python Build/SoloASMcpHost/publish.py --runtime win-x64
 }
 ```
 
-`--engine` 接受引擎根或 UnrealEditor-Cmd 可执行文件；`--project` 是具体 .uproject。默认 Python 为 Windows 的 python、其他平台的 python3；空格路径使用客户端参数数组，无 shell 拼接。默认单请求超时 120 秒，可设置 1 秒到 90 分钟。完整打包须按实际预算增大超时。Host 不开启服务器监听端口，只连接已有的 AS DebugServer；UE 官方 MCP 独立运行。Mac/Linux 发布 RID 有构建入口，未授予编译/运行资格。
+`--engine` 接受引擎根、引擎根下的 Engine 目录或 UnrealEditor-Cmd 可执行文件，Host 统一规范为引擎根；`--project` 是具体 .uproject。默认 Python 为 Windows 的 python、其他平台的 python3；空格路径使用客户端参数数组，无 shell 拼接。默认单请求超时 120 秒，可设置 1 秒到 90 分钟。完整打包须按实际预算增大超时。Host 不开启服务器监听端口，只连接已有的 AS DebugServer；UE 官方 MCP 独立运行。MCP Host 连接期间，编辑器在后台不降低帧率，以便及时响应请求；关闭 Host 后恢复。Mac/Linux 发布 RID 有构建入口，未授予编译/运行资格。
 
 ## 工具与路由
 
