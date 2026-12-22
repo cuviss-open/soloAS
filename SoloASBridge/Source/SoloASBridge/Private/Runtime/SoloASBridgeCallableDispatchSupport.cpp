@@ -111,6 +111,13 @@ bool SlotsOverlap(
     return LeftStart < RightStart + RightSize
         && RightStart < LeftStart + LeftSize;
 }
+
+bool IsReadOnlyAliasableInput(const FProperty& Property)
+{
+    return !Property.HasAnyPropertyFlags(CPF_ReturnParm)
+        && (!Property.HasAnyPropertyFlags(CPF_OutParm | CPF_ReferenceParm)
+            || Property.HasAnyPropertyFlags(CPF_ConstParm));
+}
 }
 
 bool HasSupportedParameterLayout(const UFunction& Function)
@@ -303,6 +310,23 @@ ESoloASBridgeCallableDispatchResult ValidateSlots(
     void* ReturnValue
 )
 {
+    const FProperty* ReturnProperty = nullptr;
+    for (
+        TFieldIterator<FProperty> ReturnIt(
+            &Function,
+            EFieldIteratorFlags::ExcludeSuper
+        );
+        ReturnIt;
+        ++ReturnIt
+    )
+    {
+        if (ReturnIt->HasAllPropertyFlags(CPF_Parm | CPF_ReturnParm))
+        {
+            ReturnProperty = *ReturnIt;
+            break;
+        }
+    }
+
     int32 ArgumentIndex = 0;
     for (
         TFieldIterator<FProperty> It(
@@ -362,6 +386,21 @@ ESoloASBridgeCallableDispatchResult ValidateSlots(
                 ArgumentTypeMismatch;
         }
 
+        if (
+            ReturnProperty != nullptr
+            && ReturnValue != nullptr
+            && (!IsRawObjectSlot(*Property) || IsRawObjectReferenceSlot(*Property))
+            && SlotsOverlap(
+                Arguments[ArgumentIndex],
+                Property->GetSize(),
+                ReturnValue,
+                ReturnProperty->GetSize()
+            )
+        )
+        {
+            return ESoloASBridgeCallableDispatchResult::UnsupportedSignature;
+        }
+
         for (int32 EarlierIndex = 0; EarlierIndex < ArgumentIndex;
              ++EarlierIndex)
         {
@@ -410,8 +449,17 @@ ESoloASBridgeCallableDispatchResult ValidateSlots(
                 )
             )
             {
-                return ESoloASBridgeCallableDispatchResult::
-                    UnsupportedSignature;
+                const bool bAllowedReadOnlyAlias =
+                    IsReadOnlyAliasableInput(*Property)
+                    && IsReadOnlyAliasableInput(*EarlierProperty)
+                    && Property->SameType(EarlierProperty)
+                    && Property->GetSize() == EarlierProperty->GetSize()
+                    && Arguments[ArgumentIndex] == Arguments[EarlierIndex];
+                if (!bAllowedReadOnlyAlias)
+                {
+                    return ESoloASBridgeCallableDispatchResult::
+                        UnsupportedSignature;
+                }
             }
         }
         ++ArgumentIndex;
@@ -515,6 +563,7 @@ void CopyOutputs(
             continue;
         }
         if (Property->HasAnyPropertyFlags(CPF_OutParm)
+            && !Property->HasAnyPropertyFlags(CPF_ConstParm)
             && !bBorrowedReferences)
         {
             Property->CopyCompleteValue(

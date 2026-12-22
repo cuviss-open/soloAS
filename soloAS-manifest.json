@@ -10,7 +10,7 @@
     },
     {
       "path": ".github/soloas-manifest.json",
-      "sha256": "f1d2c7590a6c73940756c6ad73947057ab2fd4631d41a587ca4ba889e55a98d2"
+      "sha256": "0996676ecea463a6e13f12580bf3653a06eec9f09e4ee6403ad4532a62ba0eb2"
     },
     {
       "path": ".github/upstream.json",
@@ -2282,7 +2282,7 @@
     },
     {
       "path": "AngelscriptRuntime/Source/AngelscriptCode/Private/Binds/Bind_BlueprintEvent.cpp",
-      "sha256": "928c0e940fc289619e3598f0c6e9e716c0a040eb8afc851eb777be8f784e7a0e"
+      "sha256": "b9d5d0adb8dd7663699187037ff3f0a663d87f3bd3aa3a181e5ca726f9ee8e8a"
     },
     {
       "path": "AngelscriptRuntime/Source/AngelscriptCode/Private/Binds/Bind_BlueprintType.cpp",
@@ -3914,7 +3914,7 @@
     },
     {
       "path": "NOTICE",
-      "sha256": "9887ef088b3341ce9ce083de3b2d4b9ed367acf652a953097dc500708084f016"
+      "sha256": "fdcfa0c2465f5416f2bf8a1a7695685299ba84b1cfd8e3a283b63374b254f8da"
     },
     {
       "path": "README.md",
@@ -4054,7 +4054,7 @@
     },
     {
       "path": "SoloASBridge/Source/SoloASBridge/Private/Runtime/SoloASBridgeCallableDispatchSupport.cpp",
-      "sha256": "1b1b297039b2166ef299fd172a46dcf746ecc67cbe351a8415c05d95f9edd26d"
+      "sha256": "e5e6766ebc08cb65d06dc20878c0302b1ecaa4da21ba53671ba257d2c0bd8002"
     },
     {
       "path": "SoloASBridge/Source/SoloASBridge/Private/Runtime/SoloASBridgeCallableDispatchSupport.h",
@@ -5942,7 +5942,7 @@
     },
     {
       "path": "SoloASCoreExtensions/Source/SoloASCoreExtensions/Private/Lambda/SoloASBridgeLambdaClosure.cpp",
-      "sha256": "283cd9357285fa1c3e5baf7c8c00a796b09391f21e0f5650959d045c446ff677"
+      "sha256": "cded3fb99a8ed76ab997ef741c6da49d03d75d267f2d340c4034e8aea19e1a56"
     },
     {
       "path": "SoloASCoreExtensions/Source/SoloASCoreExtensions/Private/Lambda/SoloASLambdaClosureObject.cpp",

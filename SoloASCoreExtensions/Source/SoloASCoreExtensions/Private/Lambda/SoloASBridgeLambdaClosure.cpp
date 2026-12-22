@@ -284,6 +284,10 @@ struct FSnapshot
 FSnapshot Observe()
 {
     FSnapshot Result;
+    if (Slots.IsEmpty())
+    {
+        return Result;
+    }
     TMap<const UObject*, TSet<FName>> Targets;
     for (const auto& Slot : Slots) if (UObject* Target = Slot.Key.Target.ResolveObjectPtr()) Targets.FindOrAdd(Target).Add(Slot.Key.Entry);
     VisitObjects([&](UObject*, FProperty*, FProperty*, void*, const FScriptDelegate* Single, const FMulticastScriptDelegate* Multi)

@@ -32,11 +32,11 @@ Source identities and retained standalone license hashes:
     },
     {
       "category": "UE-AS fork bindings",
-      "commit": "857d7820eb6e64dafa053c505b951739cca6d194",
+      "commit": "c42202e962620de75ad1af377afcaecf0a61afc8",
       "license_scope": "Plugin source and Cuviss contributions: Apache-2.0 OR MIT.",
       "name": "AngelscriptGAS",
       "path": "AngelscriptManualBindPlugins/AngelscriptGAS",
-      "tree": "797334ca2acd7f0216124485020a2a931aba9ac6"
+      "tree": "4be3052897b7e8ba0bf64d8b9991b18449b131de"
     },
     {
       "category": "extension",
@@ -54,30 +54,30 @@ Source identities and retained standalone license hashes:
     },
     {
       "category": "core",
-      "commit": "1dc588e768d5794aa2a3ac0c9dce4ba41664cb62",
+      "commit": "ff845d970d92e29823e14da1180e2b443db8dabe",
       "license_scope": "Plugin source and Cuviss contributions: MIT. Embedded AngelScript library and its modifications: zlib.",
       "name": "AngelscriptRuntime",
       "path": "AngelscriptRuntime",
-      "tree": "6836f4ae4627e966da8184e76a47cf9e1d1a7ae3"
+      "tree": "edb29674c5d82055ba965762b03ac663f9cb0f88"
     },
     {
       "category": "core",
-      "commit": "0fd66037cb97b851183eea29f424c1bf60ae847c",
+      "commit": "0502e7e7d8eed180313d1e74255fb0d1ebb25390",
       "license_scope": "Cuviss original code and modifications are under MPL-2.0.",
       "name": "SoloASBridge",
       "path": "SoloASBridge",
-      "tree": "8223028633e075fda3f8c5d56afa5a74fd3ae4a8"
+      "tree": "887e580d9ae46fc3270c68362f22ee7b6ae22d7b"
     },
     {
       "category": "extension",
-      "commit": "56d178e2273a5261586e3f6da31a9562c5a25d7b",
+      "commit": "56532f542f00b0fe56e63514d197e3ab0aa998fd",
       "name": "SoloASCoreExtensions",
       "path": "SoloASCoreExtensions",
-      "tree": "562a9641f89cc913be016e65e697b0b6a5e4e443"
+      "tree": "c4fd25ac6abee61dfd6c7c33798fb273300defee"
     },
     {
       "category": "extension",
-      "commit": "1d54cd818b7c3db3d4efb1447a4754192f71d4f7",
+      "commit": "5f4582bc94c0c555e9a0fe71cbd4c3ef8a209985",
       "name": "SoloASDeveloperTools",
       "path": "SoloASDeveloperTools",
       "tree": "876fc8beee85b0cf0f3cea7fd245bab9cfffc1d8"

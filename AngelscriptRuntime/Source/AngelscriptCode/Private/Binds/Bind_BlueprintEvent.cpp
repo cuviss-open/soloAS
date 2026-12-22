@@ -718,7 +718,11 @@ void BindDelegateEvent(FAngelscriptBinds& Delegate_, UFunction* Function, bool b
 				ArgumentNames.Last() = TEXT("in ") + ArgumentNames.Last();
                                                                                                                                
 #endif
-				ArgumentNames.Last() = TEXT("&in ") + ArgumentNames.Last();
+			{
+				ArgumentTypes.Last().bIsReference = true;
+				ArgumentTypes.Last().bIsConst = true;
+				ArgumentNames.Last() = TEXT("in ") + ArgumentNames.Last();
+			}
                                                                                                                              
 		}
 	}
