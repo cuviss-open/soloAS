@@ -2847,8 +2847,8 @@
     },
     "AngelscriptRuntime/Source/AngelscriptCode/Private/Binds/Bind_BlueprintEvent.cpp": {
       "mode": "0o644",
-      "sha256": "928c0e940fc289619e3598f0c6e9e716c0a040eb8afc851eb777be8f784e7a0e",
-      "size": 25895
+      "sha256": "b9d5d0adb8dd7663699187037ff3f0a663d87f3bd3aa3a181e5ca726f9ee8e8a",
+      "size": 25992
     },
     "AngelscriptRuntime/Source/AngelscriptCode/Private/Binds/Bind_BlueprintType.cpp": {
       "mode": "0o644",
@@ -4887,7 +4887,7 @@
     },
     "NOTICE": {
       "mode": "0o644",
-      "sha256": "9887ef088b3341ce9ce083de3b2d4b9ed367acf652a953097dc500708084f016",
+      "sha256": "fdcfa0c2465f5416f2bf8a1a7695685299ba84b1cfd8e3a283b63374b254f8da",
       "size": 6618
     },
     "README.md": {
@@ -5062,8 +5062,8 @@
     },
     "SoloASBridge/Source/SoloASBridge/Private/Runtime/SoloASBridgeCallableDispatchSupport.cpp": {
       "mode": "0o644",
-      "sha256": "1b1b297039b2166ef299fd172a46dcf746ecc67cbe351a8415c05d95f9edd26d",
-      "size": 15844
+      "sha256": "e5e6766ebc08cb65d06dc20878c0302b1ecaa4da21ba53671ba257d2c0bd8002",
+      "size": 17490
     },
     "SoloASBridge/Source/SoloASBridge/Private/Runtime/SoloASBridgeCallableDispatchSupport.h": {
       "mode": "0o644",
@@ -7422,8 +7422,8 @@
     },
     "SoloASCoreExtensions/Source/SoloASCoreExtensions/Private/Lambda/SoloASBridgeLambdaClosure.cpp": {
       "mode": "0o644",
-      "sha256": "283cd9357285fa1c3e5baf7c8c00a796b09391f21e0f5650959d045c446ff677",
-      "size": 48073
+      "sha256": "cded3fb99a8ed76ab997ef741c6da49d03d75d267f2d340c4034e8aea19e1a56",
+      "size": 48133
     },
     "SoloASCoreExtensions/Source/SoloASCoreExtensions/Private/Lambda/SoloASLambdaClosureObject.cpp": {
       "mode": "0o644",
@@ -7792,5 +7792,5 @@
     }
   },
   "schema": 1,
-  "super_commit": "1d54cd818b7c3db3d4efb1447a4754192f71d4f7"
+  "super_commit": "5f4582bc94c0c555e9a0fe71cbd4c3ef8a209985"
 }
