@@ -229,8 +229,14 @@ function Assert-SoloFilesAvailable([string]$Root) {
 function Install-SoloPackage($Request, $Manifest) {
     $Old = Read-SoloManifest $Request.installedManifestRoot
     $Symbols = Read-SoloSymbols $Request $Old
-    if ([version]$Old.version -ge [version]$Manifest.version) { throw 'This release is already installed or older than the installed version.' }
-    if ($Request.ueVersion -cnotin $Old.ueVersions -or $Request.ueVersion -cnotin $Manifest.ueVersions -or $Old.packageKind -cne $Manifest.packageKind) { throw 'UE version or package type changed.' }
+    $AllowSwitch = ($Request.PSObject.Properties['allowPackageKindSwitch'] -and ($Request.allowPackageKindSwitch -is [bool]) -and $Request.allowPackageKindSwitch)
+    $TargetKind = if ($Request.PSObject.Properties['targetPackageKind']) { [string]$Request.targetPackageKind } else { '' }
+    if ($AllowSwitch -and $TargetKind -cnotin @('win64','source')) { throw 'Package kind switch requires an explicit targetPackageKind.' }
+    if ($TargetKind -and ($TargetKind -cnotin @('win64','source') -or $Manifest.packageKind -cne $TargetKind)) { throw 'Downloaded release package kind differs.' }
+    $KindChanged = $Old.packageKind -cne $Manifest.packageKind
+    if ([version]$Old.version -gt [version]$Manifest.version) { throw 'This release is already installed or older than the installed version.' }
+    if ([version]$Old.version -eq [version]$Manifest.version -and (-not $KindChanged -or -not $AllowSwitch)) { throw 'This release is already installed or older than the installed version.' }
+    if ($Request.ueVersion -cnotin $Old.ueVersions -or $Request.ueVersion -cnotin $Manifest.ueVersions -or ($KindChanged -and -not $AllowSwitch)) { throw 'UE version or package type changed.' }
     $OldHashes = @{}; foreach ($File in $Old.files) { $Key = Get-SoloInstalledPath $File.path $Old; if ($Key) { $OldHashes[$Key] = [string]$File.sha256 } }
     $NewHashes = @{}; foreach ($File in $Manifest.files) { $Key = Get-SoloInstalledPath $File.path $Manifest; if ($Key) { $NewHashes[$Key] = [string]$File.sha256 } }
     $Names = @(@($Old.plugins.installPath) + @($Manifest.plugins.installPath) | Select-Object -Unique)
@@ -250,8 +256,10 @@ function Install-SoloPackage($Request, $Manifest) {
         Copy-SoloDirectory $Target (Join-Path $BackupRoot $Name)
         foreach ($File in Get-ChildItem -LiteralPath (Get-SoloExtendedPath ($Target)) -Recurse -Force -File) {
             $Local = (Get-SoloFullPath $File.FullName).Substring($Target.Length + 1).Replace('\','/')
-            if ($Local.Split('/')[0] -in @('Binaries','Intermediate','.vs','DerivedDataCache','Saved')) { continue }
+            $Segments = $Local.Split('/')
+            if ($Segments[0] -in @('Binaries','Intermediate','.vs','DerivedDataCache','Saved') -or ($KindChanged -and @($Segments | Where-Object { $_ -in @('Binaries','Intermediate') }).Count -gt 0)) { continue }
             $Relative = "$Name/" + $Local
+            if ($KindChanged -and -not $OldHashes.ContainsKey($Relative) -and ($Relative -match '\.(pdb|exp|obj|precompiled)\z' -or ($NewHashes.ContainsKey($Relative) -and $Relative -match '\.(dll|exe|lib)\z'))) { continue }
             if($Relative -in $Symbols.paths){continue}
             $Hash = (Get-SoloFileHash $File.FullName)
             if (-not $OldHashes.ContainsKey($Relative) -or $Hash -ine $OldHashes[$Relative]) {
@@ -408,6 +416,7 @@ function Invoke-SoloUpdate($Request) {
     $Manifest = Read-SoloManifest $Request.packageRoot
     Assert-SoloPackage $Request.packageRoot $Manifest
     if ($Manifest.version -cne $Request.version -or $Request.ueVersion -cnotin $Manifest.ueVersions) { throw 'Downloaded release identity differs.' }
+    if ($Request.PSObject.Properties['targetPackageKind'] -and $Request.targetPackageKind -and $Manifest.packageKind -cne $Request.targetPackageKind) { throw 'Downloaded release package kind differs.' }
     $Lock = Open-SoloUpdateLock $Request.installRoot
     $Child = $null; $Installed = $null
     try {
@@ -468,8 +477,10 @@ function Invoke-SoloFileWorker([string]$Root) {
     $State = Read-SoloSecureState $Root
     $Manifest = Read-SoloManifest $State.packageRoot
     Assert-SoloPackage $State.packageRoot $Manifest
-    try { $Lock = Open-SoloUpdateLock $State.installRoot }
-    catch { Write-SoloWorkerStatus $Root 'failed' $_.Exception.Message; throw }
+    try {
+        if ($State.PSObject.Properties['targetPackageKind'] -and $State.targetPackageKind -and $Manifest.packageKind -cne $State.targetPackageKind) { throw 'Downloaded release package kind differs.' }
+        $Lock = Open-SoloUpdateLock $State.installRoot
+    } catch { Write-SoloWorkerStatus $Root 'failed' $_.Exception.Message; throw }
     $Installed=$null;$UpdatedEditor=$null
     try {
         Write-SoloWorkerStatus $Root 'staged'

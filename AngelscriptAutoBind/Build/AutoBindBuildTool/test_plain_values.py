@@ -790,6 +790,40 @@ struct FActorSpawnParameters {
         pv.prepare(value)
         self.assertTrue(all(s.get('reason') != 'generated-plain-native-method' for s in [borrowed, qualified, rvalue]))
 
+    def test_plain_method_admits_const_value_reference(self):
+        queried = member('FPod', 'Query', parameters=[{'name': 'Value', 'type': {
+            'canonicalName': 'const int &', 'sourceSpelling': 'const int &', 'reference': True}}])
+        rec = record('FPod')
+        rec['disposition'] = 'curated'
+        value = report(rec, queried)
+        pv.prepare(value)
+        self.assertEqual(queried['reason'], 'generated-plain-native-method')
+        self.assertEqual(queried['disposition'], 'direct')
+        self.assertEqual(queried['nativeSignature'],
+                         {'backend': 'static', 'arguments': {'0': {'abi': 'in', 'native': 'int', 'storage': 'scalar'}}})
+        import generate_tests as gt
+        with tempfile.TemporaryDirectory() as directory:
+            out_file = pathlib.Path(directory) / 'Bindings.cpp'
+            gt.emit_direct(SimpleNamespace(
+                project_report=value, output=out_file, module='Engine', target='Editor',
+                external_link_rejections={}, unsafe_template_headers=set(),
+                available_modules={'Engine'}, public_only=False, max_bindings=None))
+            emitted = out_file.read_text(encoding='utf-8')
+        self.assertIn('int Query(const int&in Value)', emitted)
+        self.assertIn('using FAutoBindMethodPointer = int (FPod::*)(const int&);', emitted)
+
+    def test_plain_method_rejects_non_value_or_writable_references(self):
+        unknown = member('FPod', 'Query', parameters=[{'type': {
+            'canonicalName': 'const FUnknown &', 'sourceSpelling': 'const FUnknown &', 'reference': True}}])
+        mutable = member('FPod', 'Borrow', parameters=[{'type': {
+            'canonicalName': 'int &', 'sourceSpelling': 'int &', 'reference': True}}])
+        output = member('FPod', 'Fetch', parameters=[{'name': 'Out', 'type': {
+            'canonicalName': 'int &', 'sourceSpelling': 'int &', 'reference': True}}])
+        value = report(record('FPod'), unknown, mutable, output)
+        pv.prepare(value)
+        for symbol in (unknown, mutable, output):
+            self.assertNotEqual(symbol.get('reason'), 'generated-plain-native-method')
+
     def test_emission_constructs_copies_fields_and_overloads(self):
         owner = record('FTracked')
         field = member('FTracked', 'Value', 'FieldDecl', kind='data-member')

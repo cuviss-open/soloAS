@@ -1982,6 +1982,9 @@ void FAngelscriptClassGenerator::AnalyzeEnums(FModuleData& ModuleData)
 				EnumData.bNeedReload = true;
 			}
 
+                                                                                                                             
+#if 0
+                                                                                                                           
 #if WITH_EDITOR
 			if (EnumData.NewEnum->Documentation != EnumData.OldEnum->Documentation)
 			{
@@ -2004,6 +2007,41 @@ void FAngelscriptClassGenerator::AnalyzeEnums(FModuleData& ModuleData)
 				}
 				EnumData.bNeedReload = true;
 			}
+                                                                                                                           
+#endif
+			auto HasNonToolTipMetaDiff = [](
+				const TMap<TPair<FName, int32>, FString>& NewMeta,
+				const TMap<TPair<FName, int32>, FString>& OldMeta) -> bool
+			{
+				static const FName NAME_ToolTip(TEXT("ToolTip"));
+				for (const auto& Elem : NewMeta)
+				{
+					if (Elem.Key.Key == NAME_ToolTip)
+						continue;
+					const FString* OldVal = OldMeta.Find(Elem.Key);
+					if (OldVal == nullptr || *OldVal != Elem.Value)
+						return true;
+				}
+				for (const auto& Elem : OldMeta)
+				{
+					if (Elem.Key.Key == NAME_ToolTip)
+						continue;
+					if (!NewMeta.Contains(Elem.Key))
+						return true;
+				}
+				return false;
+			};
+
+			if (HasNonToolTipMetaDiff(EnumData.NewEnum->Meta, EnumData.OldEnum->Meta))
+			{
+				if (ModuleData.ReloadReq < EReloadRequirement::FullReloadSuggested)
+				{
+					ModuleData.ReloadReq = EReloadRequirement::FullReloadSuggested;
+					ModuleData.ReloadReqLines.AddUnique(EnumDesc->LineNumber);
+				}
+				EnumData.bNeedReload = true;
+			}
+                                                                                                                         
 		}
 
 		// Check if we've added the enum
@@ -4412,6 +4450,13 @@ void FAngelscriptClassGenerator::DoFullReload(FModuleData& ModuleData, FEnumData
 		// Add documentation about the enum itself
 		Enum->SetMetaData(TEXT("ToolTip"), *EnumDesc->Documentation);
 	}
+                                                                                                                  
+	else if (bExistingEnum && EnumData.OldEnum->Documentation.Len() != 0
+		&& !EnumDesc->Meta.Contains(TPair<FName, int32>(FName(TEXT("ToolTip")), INDEX_NONE)))
+	{
+		Enum->RemoveMetaData(TEXT("ToolTip"));
+	}
+                                                                                                                
 #endif
 
 	// Set the enum on the script type
@@ -4443,6 +4488,43 @@ void FAngelscriptClassGenerator::LinkSoftReloadClasses(FModuleData& Module, FEnu
 	Enum.NewEnum->Enum = Enum.OldEnum->Enum;
 	Enum.NewEnum->ScriptType->SetUserData(Enum.NewEnum->Enum);
 	Enum.NewEnum->bPendingFullReload = Enum.bNeedReload;
+                                                                                                                    
+#if WITH_EDITOR
+	if (!Enum.bNeedReload && Enum.NewEnum->Enum != nullptr)
+	{
+		UEnum* TargetEnum = Enum.NewEnum->Enum;
+		static const FName NAME_ToolTip(TEXT("ToolTip"));
+		const int32 NumEnums = TargetEnum->NumEnums();
+		for (const auto& OldMeta : Enum.OldEnum->Meta)
+		{
+			if (OldMeta.Key.Key == NAME_ToolTip && !Enum.NewEnum->Meta.Contains(OldMeta.Key))
+			{
+				const int32 Index = OldMeta.Key.Value;
+				if (Index == INDEX_NONE || (Index >= 0 && Index < NumEnums))
+					TargetEnum->RemoveMetaData(TEXT("ToolTip"), Index);
+			}
+		}
+		for (const auto& NewMeta : Enum.NewEnum->Meta)
+		{
+			if (NewMeta.Key.Key == NAME_ToolTip)
+			{
+				const int32 Index = NewMeta.Key.Value;
+				if (Index == INDEX_NONE || (Index >= 0 && Index < NumEnums))
+					TargetEnum->SetMetaData(TEXT("ToolTip"), *NewMeta.Value, Index);
+			}
+		}
+		if (Enum.NewEnum->Documentation.Len() != 0)
+		{
+			TargetEnum->SetMetaData(TEXT("ToolTip"), *Enum.NewEnum->Documentation);
+		}
+		else if (Enum.OldEnum->Documentation.Len() != 0
+			&& !Enum.NewEnum->Meta.Contains(TPair<FName, int32>(NAME_ToolTip, INDEX_NONE)))
+		{
+			TargetEnum->RemoveMetaData(TEXT("ToolTip"));
+		}
+	}
+#endif
+                                                                                                                  
                                                                                                                       
     const auto* EnumCommitScope = AngelscriptReloadSafety::GetPreparedPayloadReloadScope();
     AngelscriptReloadSafety::NotifyPreparedScriptEnumReload({EnumCommitScope ? EnumCommitScope->Epoch : 0,

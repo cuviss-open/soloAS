@@ -123,7 +123,7 @@ function Start-SoloApply([string]$Script,[string]$RequestFile,[bool]$Elevate=$fa
 # This fixed entry comes from the installed bootstrap, never from the downloaded
 # package or Saved/request.json. Only literal command-line arguments are appended.
 $SoloSecureBootstrap={
-    param([string]$InstallRoot,[string]$Archive,[string]$ArchiveHash,[string]$ApplyHash,[string]$ManifestHash,[string]$ReadSid,[string]$Id,[int]$EditorPid,[long]$EditorTicks,[string]$Editor,[string]$Project)
+    param([string]$InstallRoot,[string]$Archive,[string]$ArchiveHash,[string]$ApplyHash,[string]$ManifestHash,[string]$ReadSid,[string]$Id,[int]$EditorPid,[long]$EditorTicks,[string]$Editor,[string]$Project,[string]$AllowSwitch='0',[string]$TargetKind='')
     $ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue'
     if ($PSVersionTable.PSEdition -eq 'Desktop') {
         $env:PSModulePath = [string]::Join(';', @(
@@ -135,7 +135,7 @@ $SoloSecureBootstrap={
     foreach ($SoloModule in @('Microsoft.PowerShell.Management', 'Microsoft.PowerShell.Utility', 'Microsoft.PowerShell.Security', 'Microsoft.PowerShell.Host')) {
         Import-Module ([IO.Path]::Combine($PSHOME, 'Modules', $SoloModule, ($SoloModule+'.psd1'))) -ErrorAction Stop
     }
-    if($Id -notmatch '^[a-f0-9]{32}\z' -or $ReadSid -notmatch '^S-1-[0-9-]+\z' -or @($ArchiveHash,$ApplyHash,$ManifestHash|Where-Object {$_ -notmatch '^[a-fA-F0-9]{64}\z'}).Count){throw 'Invalid privileged bootstrap arguments.'}
+    if($Id -notmatch '^[a-f0-9]{32}\z' -or $ReadSid -notmatch '^S-1-[0-9-]+\z' -or $AllowSwitch -cnotin @('0','1') -or ($AllowSwitch -ceq '1' -and -not $TargetKind) -or ($TargetKind -and $TargetKind -cnotin @('win64','source')) -or @($ArchiveHash,$ApplyHash,$ManifestHash|Where-Object {$_ -notmatch '^[a-fA-F0-9]{64}\z'}).Count){throw 'Invalid privileged bootstrap arguments.'}
     $Engine=Split-Path (Split-Path (Split-Path $Editor -Parent) -Parent) -Parent
     $InstallRoot=(Get-SoloFullPath $InstallRoot).TrimEnd('\','/')
     if(-not $InstallRoot.StartsWith($Engine+'\Plugins\',[StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path -LiteralPath (Get-SoloExtendedPath ((Join-Path $InstallRoot 'SoloASBridge/SoloASBridge.uplugin'))))){throw 'Privileged install root is not the installed engine SoloASBridge parent.'}
@@ -170,6 +170,9 @@ $SoloSecureBootstrap={
         $UE=('{0}.{1}.{2}' -f $Build.MajorVersion,$Build.MinorVersion,$Build.PatchVersion)
         $State=@{installRoot=$InstallRoot;installedManifestRoot=$InstallRoot;installedManifestFile=(Join-Path $InstallRoot 'soloAS-manifest.json');packageRoot=$Package;workRoot=$Root;editorPid=$EditorPid;editorStartTicks=$EditorTicks;editor=$Editor;ueVersion=$UE;version=$Manifest.version;token=$Id;deadlineTicks=[DateTime]::UtcNow.AddMinutes(90).Ticks}
         if ($Project) { $State.project=$Project }
+        if ($TargetKind -and $Manifest.packageKind -cne $TargetKind) { throw 'Downloaded release package kind differs.' }
+        if ($AllowSwitch -ceq '1') { $State.allowPackageKindSwitch=$true }
+        if ($TargetKind) { $State.targetPackageKind=$TargetKind }
         $State|ConvertTo-Json -Depth 10|Set-Content -LiteralPath (Get-SoloExtendedPath ((Join-Path $Root 'state.json'))) -Encoding UTF8
         $Decision=Join-Path $Root 'decision.txt';[IO.File]::WriteAllText((Get-SoloExtendedPath ($Decision)),'')
         $FileAcl=Get-Acl -LiteralPath (Get-SoloExtendedPath ($Decision))
@@ -186,7 +189,9 @@ function Start-SoloElevatedStage($Request,[string]$Archive) {
         (Get-SoloFileHash (Join-Path $Request.packageRoot 'SoloASBridge/Resources/Update/Apply-SoloASUpdate.ps1')),
         (Get-SoloFileHash (Join-Path $Request.packageRoot 'soloAS-manifest.json')),
         [Security.Principal.WindowsIdentity]::GetCurrent().User.Value,$Id,[string]$Request.editorPid,[string]$Request.editorStartTicks,$Request.editor,
-        $(if($Request.PSObject.Properties['project']){[string]$Request.project}else{''}))
+        $(if($Request.PSObject.Properties['project']){[string]$Request.project}else{''}),
+        $(if($Request.PSObject.Properties['allowPackageKindSwitch'] -and ($Request.allowPackageKindSwitch -is [bool]) -and $Request.allowPackageKindSwitch){'1'}else{'0'}),
+        $(if($Request.PSObject.Properties['targetPackageKind']){[string]$Request.targetPackageKind}else{''}))
     $Arguments=@($Values|ForEach-Object {"'"+([string]$_).Replace("'","''")+"'"}) -join ' '
     $Command='function Get-SoloFullPath {'+${function:Get-SoloFullPath}.ToString()+"}`nfunction Get-SoloExtendedPath {"+${function:Get-SoloExtendedPath}.ToString()+"}`nfunction Get-SoloFileHash {"+${function:Get-SoloFileHash}.ToString()+"}`nfunction Expand-SoloArchive {"+${function:Expand-SoloArchive}.ToString()+"}`nfunction Stage-SoloVerifiedPackage {"+${function:Stage-SoloVerifiedPackage}.ToString()+"}`n& {"+$SoloSecureBootstrap.ToString()+"} "+$Arguments
     $Encoded=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Command))
@@ -230,6 +235,12 @@ function Invoke-SoloPrepare([string]$RequestFile) {
     $Request.packageRoot=Expand-SoloArchive $Archive (Join-Path $Request.workRoot 'extracted')
     $Manifest=Get-Content -LiteralPath (Get-SoloExtendedPath ((Join-Path $Request.packageRoot 'soloAS-manifest.json'))) -Raw|ConvertFrom-Json
     if($Manifest.updaterProtocol -ne 1 -or $Manifest.version -cne $Request.version -or $Request.ueVersion -cnotin $Manifest.ueVersions){throw 'Unsupported updater protocol or mismatched release identity.'}
+    $AllowSwitch=($Request.PSObject.Properties['allowPackageKindSwitch'] -and ($Request.allowPackageKindSwitch -is [bool]) -and $Request.allowPackageKindSwitch)
+    $TargetKind=if($Request.PSObject.Properties['targetPackageKind']){[string]$Request.targetPackageKind}else{''}
+    if($AllowSwitch -and $TargetKind -cnotin @('win64','source')){throw 'Package kind switch requires an explicit targetPackageKind.'}
+    if($TargetKind -and ($TargetKind -cnotin @('win64','source') -or $Manifest.packageKind -cne $TargetKind)){throw 'Downloaded release package kind differs.'}
+    $InstalledManifest=Get-Content -LiteralPath (Get-SoloExtendedPath ($Request.installedManifestFile)) -Raw|ConvertFrom-Json
+    if(-not $AllowSwitch -and $InstalledManifest.packageKind -cne $Manifest.packageKind){throw 'UE version or package type changed.'}
     $Script=Join-Path $Request.packageRoot 'SoloASBridge/Resources/Update/Apply-SoloASUpdate.ps1'
     if(-not (Test-Path -LiteralPath (Get-SoloExtendedPath ($Script)) -PathType Leaf)){throw 'New package has no updater script.'}
     Copy-Item -LiteralPath (Get-SoloExtendedPath ($Request.installedManifestFile)) -Destination (Get-SoloExtendedPath ((Join-Path $Request.workRoot 'installed-manifest.json')))

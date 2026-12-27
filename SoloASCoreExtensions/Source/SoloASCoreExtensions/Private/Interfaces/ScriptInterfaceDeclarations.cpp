@@ -5,6 +5,7 @@
 #include "Shared/ExtensionRegistration.h"
 #include "Compat/SoloASRuntimeCompat.h"
 #include "BlueprintInheritance/ScriptBlueprintGeneration.h"
+#include "Core/ReloadDiagnostics.h"
 #include "Core/SoloASCoreExtensionsModule.h"
 #include "BlueprintInheritance/BlueprintQuickCallsExtension.h"
 #include "AngelscriptBinds.h"
@@ -2689,58 +2690,6 @@ bool RefreshFeatureModBlueprintPackage(const FString& ClassPath, FString& Error)
 }
 #endif
 
-bool TransferBlueprintGenerationValues(UObject* OldInstance, UObject* NewInstance, FString& Error)
-{
-    if (!IsInGameThread() || !OldInstance || !NewInstance || OldInstance == NewInstance
-        || OldInstance->IsTemplate() || NewInstance->IsTemplate())
-    {
-        Error = TEXT("Blueprint generation value transfer requires two explicit instances on the game thread.");
-        return false;
-    }
-    if (OldInstance->IsA<AActor>() || NewInstance->IsA<AActor>()
-        || OldInstance->IsA<UActorComponent>() || NewInstance->IsA<UActorComponent>())
-    {
-        Error = TEXT("Explicit Blueprint value transfer supports ordinary UObject instances; Actors and components require their lifecycle migration.");
-        return false;
-    }
-    UClass* Previous = OldInstance->GetClass();
-    UClass* Candidate = NewInstance->GetClass();
-    const FImportedBlueprintLifetime* Record = nullptr;
-    for (const auto& Entry : BlueprintClassLifetimes)
-        if (Entry.Value.Class.Get() == Candidate && Entry.Value.RetiredClasses.ContainsByPredicate(
-            [&](const auto& Class) { return Class.Get() == Previous; })) { Record = &Entry.Value; break; }
-    if (!Record)
-    {
-        Error = TEXT("The explicit instances do not belong to an admitted old/current Blueprint schema pair.");
-        return false;
-    }
-    TArray<UObject*> Children;
-    GetObjectsWithOuter(OldInstance, Children);
-    GetObjectsWithOuter(NewInstance, Children);
-    if (!Children.IsEmpty() || OldInstance->HasAnyFlags(RF_BeginDestroyed | RF_FinishDestroyed)
-        || NewInstance->HasAnyFlags(RF_BeginDestroyed | RF_FinishDestroyed))
-    {
-        Error = TEXT("Blueprint generation value transfer requires live instances without nested objects.");
-        return false;
-    }
-    TMap<UObject*, UObject*> CandidateTypes;
-    CandidateTypes.Add(Candidate, Previous);
-    FBlueprintGenerationSchema Schema;
-    if (!BuildBlueprintGenerationSchema(Previous, Candidate, CandidateTypes, Schema, Error)) return false;
-    for (const auto& Property : Schema.Properties)
-        if (!Property.Key->SameType(Property.Value))
-        {
-            Error = TEXT("A field references its previous schema; the caller must handle that reference before value transfer.");
-            return false;
-        }
-    FAngelscriptExecutionWriteScope Writer;
-    for (const auto& Property : Schema.Properties)
-        if (!Property.Key->Identical_InContainer(OldInstance, Previous->GetDefaultObject()))
-            Property.Value->CopyCompleteValue(Property.Value->ContainerPtrToValuePtr<void>(NewInstance),
-                Property.Key->ContainerPtrToValuePtr<void>(OldInstance));
-    return true;
-}
-
 UClass* FindPendingBlueprintClass(const FString& ClassPath)
 {
     return PendingBlueprintGeneration && PendingBlueprintGeneration->ClassPath == ClassPath
@@ -3352,6 +3301,9 @@ bool PrepareBlueprintReceiverMigration(FPendingBlueprintGeneration& Pending,
             {
                 Error = FString::Printf(TEXT("Receiver '%s::%s' was removed from the candidate compile closure."),
                     *Module->ModuleName, *Previous->ClassName);
+                ReloadDiagnostics::RecordRejectionItem(Module->ModuleName,
+                    FString::Printf(TEXT("%s::%s"), *Module->ModuleName, *Previous->ClassName),
+                    TEXT("ReceiverRemoved"), Error);
                 return false;
             }
             if (Previous->Class->IsChildOf(UActorComponent::StaticClass()) || Previous->bAbstract != Candidate->bAbstract
@@ -3359,6 +3311,9 @@ bool PrepareBlueprintReceiverMigration(FPendingBlueprintGeneration& Pending,
             {
                 Error = FString::Printf(TEXT("Receiver '%s::%s' requires component, abstract or hierarchy migration."),
                     *Module->ModuleName, *Previous->ClassName);
+                ReloadDiagnostics::RecordRejectionItem(Module->ModuleName,
+                    FString::Printf(TEXT("%s::%s"), *Module->ModuleName, *Previous->ClassName),
+                    TEXT("ReceiverMigrationRequired"), Error);
                 return false;
             }
             auto& Receiver = Pending.Receivers.AddDefaulted_GetRef();
@@ -3398,6 +3353,8 @@ bool PrepareBlueprintReceiverMigration(FPendingBlueprintGeneration& Pending,
                 || Property->GetUnrealPropertyName() != Candidate->GetUnrealPropertyName())
             {
                 Error = TEXT("A Blueprint receiver field has no compatible candidate before module swap.");
+                ReloadDiagnostics::RecordRejectionItem({}, Receiver.PreviousDesc->ClassName,
+                    TEXT("ReceiverFieldIncompatible"), Error);
                 return false;
             }
         }
@@ -3423,6 +3380,8 @@ bool PrepareBlueprintReceiverMigration(FPendingBlueprintGeneration& Pending,
                 || !Type.CanCopy() || !Type.CanCompareForHotReload() || Type.HasReferences())
             {
                 Error = TEXT("An unreflected receiver field has no safe value-copy contract before module swap.");
+                ReloadDiagnostics::RecordRejectionItem({}, Receiver.PreviousDesc->ClassName,
+                    TEXT("UnsafeFieldCopy"), Error);
                 return false;
             }
             Receiver.Values.Add({Type, Offset, CandidateOffset});
@@ -3448,7 +3407,9 @@ bool PrepareBlueprintReceiverMigration(FPendingBlueprintGeneration& Pending,
     for (UObject* Instance : Instances)
         if (!Instance->IsA<AActor>() && !Cast<UPackage>(Instance->GetOuter()) && !Instances.Contains(Instance->GetOuter())
             && Pending.Subclasses.ContainsByPredicate([&](const auto& Subclass) { return Subclass.Previous.Get() == Instance->GetClass(); }))
-        { Error = TEXT("A Blueprint subclass instance has an unprepared non-package Outer."); return false; }
+        { Error = TEXT("A Blueprint subclass instance has an unprepared non-package Outer.");
+          ReloadDiagnostics::RecordRejectionItem({}, Instance->GetPathName(), TEXT("UnpreparedOuter"), Error);
+          return false; }
     TArray<UObject*> InstancingRoots = Instances.Array();
     if (!GatherBlueprintChildActors(InstancingRoots, Affected, Pending.ChildActors, Error)) return false;
     for (UObject* Root : InstancingRoots)
@@ -3470,6 +3431,7 @@ bool PrepareBlueprintReceiverMigration(FPendingBlueprintGeneration& Pending,
             {
                 Error = FString::Printf(TEXT("An affected archetype is outside the prepared class/default closure. Object=%s Class=%s Outer=%s Flags=0x%08x"),
                     *It->GetPathName(), *It->GetClass()->GetPathName(), *GetPathNameSafe(It->GetOuter()), uint32(It->GetFlags()));
+                ReloadDiagnostics::RecordRejectionItem({}, It->GetPathName(), TEXT("ArchetypeOutsideClosure"), Error);
                 return false;
             }
         }
@@ -3511,6 +3473,8 @@ bool PrepareBlueprintReceiverMigration(FPendingBlueprintGeneration& Pending,
                 if (!Pending.Instancing->Contains(Child))
                 {
                     Error = TEXT("A Blueprint generation receiver or instance owns nested objects requiring owner migration.");
+                    ReloadDiagnostics::RecordRejectionItem({}, Instance->GetPathName(),
+                        TEXT("NestedObjectsUnsupported"), Error);
                     return false;
                 }
         }
@@ -3575,6 +3539,8 @@ bool PrepareBlueprintReceiverMigration(FPendingBlueprintGeneration& Pending,
             if (!Valid)
             {
                 Error = TEXT("A current native reference requires retired type metadata; no receiver generation was swapped.");
+                ReloadDiagnostics::RecordRejectionItem({}, GetPathNameSafe(Owner),
+                    TEXT("RetiredTypeMetadata"), Error);
                 return false;
             }
             if (bCurrent) Pending.CurrentReferences.Add({Owner, *Field});
@@ -3722,10 +3688,27 @@ EAngelscriptExtensionResult CompleteBlueprintImports(FAngelscriptTypeGenerationC
         auto Candidate = MakeUnique<FPendingBlueprintGeneration>();
         Candidate->bScriptParentOnly = true;
         Candidate->UnitId = Unit;
+        ReloadDiagnostics::BeginAdmission(Unit);
         FString AdmissionError;
-        if (Context.bHasExternalModuleConsumers
-            || !PrepareBlueprintReceiverMigration(*Candidate, *Context.Modules, AdmissionError)
-            || Candidate->Subclasses.IsEmpty()) return EAngelscriptExtensionResult::NotHandled;
+        if (Context.bHasExternalModuleConsumers)
+        {
+            ReloadDiagnostics::RecordRejectionItem({}, {}, TEXT("ExternalModuleConsumers"),
+                TEXT("The compiled closure contains external VM consumers outside the Blueprint import closure."));
+            ReloadDiagnostics::PublishAdmissionRejection({});
+            return EAngelscriptExtensionResult::NotHandled;
+        }
+        if (!PrepareBlueprintReceiverMigration(*Candidate, *Context.Modules, AdmissionError))
+        {
+            ReloadDiagnostics::PublishAdmissionRejection(AdmissionError);
+            return EAngelscriptExtensionResult::NotHandled;
+        }
+        if (Candidate->Subclasses.IsEmpty())
+        {
+            // No Blueprint descendant is affected; the stock path is unchanged.
+            ReloadDiagnostics::EndAdmission();
+            return EAngelscriptExtensionResult::NotHandled;
+        }
+        ReloadDiagnostics::EndAdmission();
         Candidate->bPrepared = true;
         PendingBlueprintGeneration = MoveTemp(Candidate);
         Context.bPrepareClassGeneration = true;
@@ -3805,25 +3788,37 @@ EAngelscriptExtensionResult CompleteBlueprintImports(FAngelscriptTypeGenerationC
     }
     if (Context.Point == EAngelscriptTypeGenerationPoint::PrepareModuleCommit)
     {
+        ReloadDiagnostics::BeginAdmission(Pending.UnitId);
         if (Context.bHasExternalModuleConsumers)
         {
             Context.Error = TEXT("A real VM consumer is outside the Blueprint generation compile closure; the current generation is unchanged.");
+            ReloadDiagnostics::RecordRejectionItem({}, {}, TEXT("ExternalModuleConsumers"), Context.Error);
+            ReloadDiagnostics::PublishAdmissionRejection({});
             return EAngelscriptExtensionResult::Error;
         }
         for (const FString& Name : Pending.RequiredModules)
             if (!Context.Modules->ContainsByPredicate([&](const auto& Module) { return Module->ModuleName == Name; }))
             {
                 Context.Error = TEXT("The Blueprint generation did not recompile its complete source unit.");
+                ReloadDiagnostics::RecordRejectionItem({}, Pending.UnitId, TEXT("IncompleteSourceUnit"), Context.Error);
+                ReloadDiagnostics::PublishAdmissionRejection({});
                 return EAngelscriptExtensionResult::Error;
             }
         if (BlueprintPackageHash(Pending.Filename) != Pending.Hash)
         {
             Context.Error = TEXT("The Blueprint package changed after schema preparation.");
+            ReloadDiagnostics::RecordRejectionItem({}, Pending.Filename, TEXT("BlueprintPackageChanged"), Context.Error);
+            ReloadDiagnostics::PublishAdmissionRejection({});
             return EAngelscriptExtensionResult::Error;
         }
         if (Pending.InPlaceUpdate)
         {
-            if (!ValidateBlueprintInPlaceUpdate(Pending, Context.Error)) return EAngelscriptExtensionResult::Error;
+            if (!ValidateBlueprintInPlaceUpdate(Pending, Context.Error))
+            {
+                ReloadDiagnostics::PublishAdmissionRejection(Context.Error);
+                return EAngelscriptExtensionResult::Error;
+            }
+            ReloadDiagnostics::EndAdmission();
             Pending.bPrepared = true;
             return EAngelscriptExtensionResult::Handled;
         }
@@ -3832,13 +3827,17 @@ EAngelscriptExtensionResult CompleteBlueprintImports(FAngelscriptTypeGenerationC
             REN_DontCreateRedirectors | REN_NonTransactional | REN_ForceNoResetLoaders | REN_Test))
         {
             Context.Error = TEXT("The previous Blueprint generation cannot enter a retained namespace.");
+            ReloadDiagnostics::RecordRejectionItem({}, Pending.ClassPath, TEXT("RetiredNamespaceRejected"), Context.Error);
+            ReloadDiagnostics::PublishAdmissionRejection({});
             return EAngelscriptExtensionResult::Error;
         }
         if (!PrepareBlueprintReceiverMigration(Pending, *Context.Modules, Context.Error))
         {
             if (!Pending.DelegateError.IsEmpty()) Context.Error = Pending.DelegateError;
+            ReloadDiagnostics::PublishAdmissionRejection(Context.Error);
             return EAngelscriptExtensionResult::Error;
         }
+        ReloadDiagnostics::EndAdmission();
         Pending.bPrepared = true;
         Context.bPrepareClassGeneration = true;
         return EAngelscriptExtensionResult::Handled;
@@ -3866,6 +3865,13 @@ EAngelscriptExtensionResult CompleteBlueprintImports(FAngelscriptTypeGenerationC
     if (Pending.InPlaceUpdate)
     {
         if (!CommitBlueprintInPlaceUpdate(Pending, Context.Error)) return EAngelscriptExtensionResult::Error;
+        ReloadDiagnostics::FSReloadSummaryReport Summary;
+        Summary.ModuleCount = Context.Modules ? Context.Modules->Num() : 0;
+        Summary.ClassCount = Pending.InPlaceUpdate->Classes.Num();
+        Summary.BlueprintCount = Pending.InPlaceUpdate->Graphs.Num();
+        Summary.bInPlace = true;
+        Summary.Status = TEXT("Committed");
+        ReloadDiagnostics::RecordReloadSummary(Summary);
         PendingBlueprintGeneration.Reset();
         return EAngelscriptExtensionResult::Handled;
     }
@@ -3901,6 +3907,13 @@ EAngelscriptExtensionResult CompleteBlueprintImports(FAngelscriptTypeGenerationC
         Record.Abi = BlueprintImportAbi(Pending.Candidate.Get());
         BlueprintImportSchemas = MoveTemp(Pending.ImportSchemas);
     }
+    ReloadDiagnostics::FSReloadSummaryReport Summary;
+    Summary.ModuleCount = Context.Modules ? Context.Modules->Num() : 0;
+    Summary.ClassCount = Pending.Receivers.Num() + (Pending.bScriptParentOnly ? 0 : 1);
+    Summary.BlueprintCount = Pending.Subclasses.Num();
+    Summary.MigratedInstanceCount = Pending.PreviousInstances.Num();
+    Summary.Status = TEXT("Committed");
+    ReloadDiagnostics::RecordReloadSummary(Summary);
     PendingBlueprintGeneration.Reset();
     return EAngelscriptExtensionResult::Handled;
 }

@@ -146,22 +146,56 @@ bool IsSourceInstallation()
     return false;
 }
 
-void InstallUpdate(const FUpdate& Update)
+bool ConfirmPackageKindSwitch(const FString& TargetKind)
 {
+    if (TargetKind == TEXT("source"))
+    {
+        return FMessageDialog::Open(
+            EAppMsgType::YesNo,
+            NSLOCTEXT(
+                "SoloAS",
+                "ConfirmSwitchToSource",
+                "Switch soloAS from precompiled Win64 binaries to the source package? "
+                "This requires a C++ project with a local Visual Studio (MSVC) toolchain to compile on restart "
+                "(and AutoBind bundled libffi if AutoBind is enabled). Existing precompiled binaries and debug symbols "
+                "will be backed up and replaced; if compilation or startup fails, soloAS will roll back automatically. Continue?"))
+            == EAppReturnType::Yes;
+    }
+    return FMessageDialog::Open(
+        EAppMsgType::YesNo,
+        NSLOCTEXT(
+            "SoloAS",
+            "ConfirmSwitchToWin64",
+            "Switch soloAS from the source package to the precompiled Win64 package? "
+            "Locally compiled plugin binaries will be backed up and replaced with official precompiled binaries, "
+            "while user-modified config/source files are preserved. If startup fails, soloAS will roll back automatically. Continue?"))
+        == EAppReturnType::Yes;
+}
+
+void InstallUpdate(const FUpdate& Update, bool bSwitchPackageKind = false)
+{
+    const FString& TargetUrl = bSwitchPackageKind ? Update.AlternateDownloadUrl : Update.DownloadUrl;
+    const FString& TargetAsset = bSwitchPackageKind ? Update.AlternateAssetName : Update.AssetName;
+    const FString& TargetKind = bSwitchPackageKind ? Update.AlternatePackageKind : Update.PackageKind;
+    if (TargetUrl.IsEmpty() || TargetAsset.IsEmpty()) return;
 #if PLATFORM_WINDOWS
     if (UpdatePending) return;
     const auto Bridge = IPluginManager::Get().FindPlugin(TEXT("SoloASBridge"));
     if (!Bridge.IsValid() || Update.ChecksumsUrl.IsEmpty() || !FPaths::FileExists(InstalledManifestPath()) || FPaths::GetProjectFilePath().IsEmpty())
     {
-        Show(NSLOCTEXT("SoloAS", "UpdateManifestMissing", "Automatic update requires a release installation with soloAS-manifest.json beside the plugin directories and an open project. Download and install this release manually first."));
+        Show(NSLOCTEXT("SoloAS", "UpdateManifestMissing",
+            "Automatic update requires a release installation with soloAS-manifest.json beside the plugin directories and an open project. "
+            "Download and install this release manually first."));
         return;
     }
-    const FString Work = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("SoloASUpdates"), FGuid::NewGuid().ToString(EGuidFormats::Digits)));
+    if (bSwitchPackageKind && !ConfirmPackageKindSwitch(TargetKind)) return;
+    const FString Work = FPaths::ConvertRelativePathToFull(
+        FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("SoloASUpdates"), FGuid::NewGuid().ToString(EGuidFormats::Digits)));
     if (!IFileManager::Get().MakeDirectory(*Work, true)) return;
     const auto Object = MakeShared<FJsonObject>();
-    Object->SetStringField(TEXT("downloadUrl"), Update.DownloadUrl);
+    Object->SetStringField(TEXT("downloadUrl"), TargetUrl);
     Object->SetStringField(TEXT("checksumsUrl"), Update.ChecksumsUrl);
-    Object->SetStringField(TEXT("assetName"), Update.AssetName);
+    Object->SetStringField(TEXT("assetName"), TargetAsset);
     Object->SetStringField(TEXT("version"), Update.Version.StartsWith(TEXT("v")) ? Update.Version.Mid(1) : Update.Version);
     Object->SetStringField(TEXT("ueVersion"), EngineVersion());
     Object->SetStringField(TEXT("workRoot"), Work);
@@ -174,19 +208,34 @@ void InstallUpdate(const FUpdate& Update)
     Object->SetNumberField(TEXT("editorPid"), FPlatformProcess::GetCurrentProcessId());
     Object->SetNumberField(TEXT("editorStartTicks"), 0);
     Object->SetStringField(TEXT("token"), FGuid::NewGuid().ToString(EGuidFormats::Digits));
+    Object->SetBoolField(TEXT("allowPackageKindSwitch"), bSwitchPackageKind);
+    if (!TargetKind.IsEmpty())
+    {
+        Object->SetStringField(TEXT("targetPackageKind"), TargetKind);
+    }
     FString Json;
     FJsonSerializer::Serialize(Object, TJsonWriterFactory<>::Create(&Json));
     const FString RequestFile = FPaths::Combine(Work, TEXT("request.json"));
     if (!FFileHelper::SaveStringToFile(Json, *RequestFile, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)) return;
     const FString Script = FPaths::ConvertRelativePathToFull(FPaths::Combine(Bridge->GetBaseDir(), TEXT("Resources/Update/Prepare-SoloASUpdate.ps1")));
     const FString Arguments = FString::Printf(TEXT("-NoProfile -ExecutionPolicy Bypass -File \"%s\" -RequestFile \"%s\""), *Script, *RequestFile);
-    const FString PowerShell = FPaths::Combine(FPlatformMisc::GetEnvironmentVariable(TEXT("SystemRoot")), TEXT("System32/WindowsPowerShell/v1.0/powershell.exe"));
+    const FString PowerShell = FPaths::Combine(
+        FPlatformMisc::GetEnvironmentVariable(TEXT("SystemRoot")),
+        TEXT("System32/WindowsPowerShell/v1.0/powershell.exe"));
     UpdateProcess = FPlatformProcess::CreateProc(*PowerShell, *Arguments, true, true, true, nullptr, 0, nullptr, nullptr);
-    if (!UpdateProcess.IsValid()) Show(NSLOCTEXT("SoloAS", "UpdaterStartFailed", "Could not start the soloAS updater. Download and install the package manually."));
-    else { UpdateWork = Work; UpdatePending = true; }
+    if (!UpdateProcess.IsValid())
+    {
+        Show(NSLOCTEXT("SoloAS", "UpdaterStartFailed", "Could not start the soloAS updater. Download and install the package manually."));
+    }
+    else
+    {
+        UpdateWork = Work;
+        UpdatePending = true;
+    }
 #else
-    Show(NSLOCTEXT("SoloAS", "ManualUpdate", "On macOS, download and install the matching source package manually. Save your work and close the editor before replacing plugins."));
-    FPlatformProcess::LaunchURL(*Update.DownloadUrl, nullptr, nullptr);
+    Show(NSLOCTEXT("SoloAS", "ManualUpdate",
+        "On macOS, download and install the matching source package manually. Save your work and close the editor before replacing plugins."));
+    FPlatformProcess::LaunchURL(*TargetUrl, nullptr, nullptr);
 #endif
 }
 
@@ -200,7 +249,9 @@ bool PollUpdate(float)
     if (Code != 0)
     {
         UpdatePending = false;
-        Show(FText::Format(NSLOCTEXT("SoloAS", "UpdatePreparationFailed", "The update was cancelled or could not be prepared. Nothing was installed. See {0} for details."),
+        Show(FText::Format(
+            NSLOCTEXT("SoloAS", "UpdatePreparationFailed",
+                "The update was cancelled or could not be prepared. Nothing was installed. See {0} for details."),
             FText::FromString(FPaths::Combine(UpdateWork, TEXT("download.log")))));
     }
     return true;
@@ -218,6 +269,68 @@ void ConfirmLoaded()
         FFileHelper::SaveStringToFile(Token, *Receipt, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 }
 
+void ShowUpdateWindow(const FUpdate& Update, const FText& Header)
+{
+    const bool bCanPrimary = Update.State == EUpdateState::Available && !Update.DownloadUrl.IsEmpty();
+    const bool bCanSwitch = !Update.AlternateDownloadUrl.IsEmpty() && !Update.AlternatePackageKind.IsEmpty();
+    const FText SwitchLabel = Update.AlternatePackageKind == TEXT("source")
+        ? NSLOCTEXT("SoloAS", "SwitchToSource", "Switch to source package (requires C++ / MSVC)")
+        : NSLOCTEXT("SoloAS", "SwitchToWin64", "Switch to precompiled Win64 package");
+
+    const TSharedRef<SVerticalBox> Box = SNew(SVerticalBox)
+        + SVerticalBox::Slot().AutoHeight().Padding(16)
+        [SNew(STextBlock).Text(Header).AutoWrapText(true)]
+        + SVerticalBox::Slot().AutoHeight().Padding(16, 0)
+        [SNew(SHyperlink).Text(NSLOCTEXT("SoloAS", "ReleaseNotes", "Read release notes"))
+            .OnNavigate_Lambda([Url = Update.ReleaseUrl] { FPlatformProcess::LaunchURL(*Url, nullptr, nullptr); })];
+
+    if (bCanPrimary)
+    {
+        Box->AddSlot().AutoHeight().Padding(16, 12, 16, 0)
+        [
+            SNew(SButton).Text(NSLOCTEXT("SoloAS", "InstallUpdate", "Update (restart editor to finish)"))
+            .IsEnabled_Lambda([] { return !UpdatePending; })
+            .OnClicked_Lambda([Update]
+            {
+                InstallUpdate(Update, false);
+                return FReply::Handled();
+            })
+        ];
+    }
+
+    if (bCanSwitch)
+    {
+        Box->AddSlot().AutoHeight().Padding(16, 10, 16, 0)
+        [
+            SNew(SButton).Text(SwitchLabel)
+            .IsEnabled_Lambda([] { return !UpdatePending; })
+            .OnClicked_Lambda([Update]
+            {
+                InstallUpdate(Update, true);
+                return FReply::Handled();
+            })
+        ];
+    }
+
+    Box->AddSlot().AutoHeight().Padding(16, 10, 16, 16)
+    [
+        SNew(SButton).Text(NSLOCTEXT("SoloAS", "CancelDownload", "Cancel download"))
+        .IsEnabled_Lambda([] { return UpdateProcess.IsValid(); })
+        .OnClicked_Lambda([]
+        {
+            FFileHelper::SaveStringToFile(TEXT("cancel"), *FPaths::Combine(UpdateWork, TEXT("cancel.request")));
+            return FReply::Handled();
+        })
+    ];
+
+    const float Height = (bCanPrimary && bCanSwitch) ? 260.0f : 220.0f;
+    const TSharedRef<SWindow> Window = SNew(SWindow)
+        .Title(NSLOCTEXT("SoloAS", "UpdateTitle", "soloAS update"))
+        .ClientSize(FVector2D(480, Height)).SupportsMaximize(false).SupportsMinimize(false)
+        [Box];
+    FSlateApplication::Get().AddModalWindow(Window, FSlateApplication::Get().GetActiveTopLevelWindow());
+}
+
 void CheckUpdates()
 {
     if (Request.IsValid()) return;
@@ -232,51 +345,58 @@ void CheckUpdates()
     Request->OnProcessRequestComplete().BindLambda([Installed](FHttpRequestPtr, FHttpResponsePtr Response, bool Connected)
     {
         Request.Reset();
-        const FUpdate Update = ParseRelease(Connected && Response.IsValid(), Response.IsValid() ? Response->GetResponseCode() : 0,
-            Response.IsValid() ? Response->GetContentAsString() : FString(), Installed, EngineVersion(), IsSourceInstallation());
+        const FUpdate Update = ParseRelease(
+            Connected && Response.IsValid(),
+            Response.IsValid() ? Response->GetResponseCode() : 0,
+            Response.IsValid() ? Response->GetContentAsString() : FString(),
+            Installed, EngineVersion(), IsSourceInstallation());
         switch (Update.State)
         {
         case EUpdateState::Available:
-        {
-            const TSharedRef<SWindow> Window = SNew(SWindow)
-                .Title(NSLOCTEXT("SoloAS", "UpdateTitle", "soloAS update"))
-                .ClientSize(FVector2D(460, 210)).SupportsMaximize(false).SupportsMinimize(false)
-                [
-                    SNew(SVerticalBox)
-                    + SVerticalBox::Slot().AutoHeight().Padding(16)
-                    [SNew(STextBlock).Text(FText::Format(NSLOCTEXT("SoloAS", "NewVersion", "soloAS {0} is available."), FText::FromString(Update.Version)))]
-                    + SVerticalBox::Slot().AutoHeight().Padding(16, 0)
-                    [SNew(SHyperlink).Text(NSLOCTEXT("SoloAS", "ReleaseNotes", "Read release notes"))
-                        .OnNavigate_Lambda([Url = Update.ReleaseUrl] { FPlatformProcess::LaunchURL(*Url, nullptr, nullptr); })]
-                    + SVerticalBox::Slot().AutoHeight().Padding(16)
-                    [SNew(SButton).Text(NSLOCTEXT("SoloAS", "InstallUpdate", "Update (restart editor to finish)"))
-                        .IsEnabled_Lambda([] { return !UpdatePending; })
-                        .OnClicked_Lambda([Update]
-                        {
-                            InstallUpdate(Update);
-                            return FReply::Handled();
-                        })]
-                    + SVerticalBox::Slot().AutoHeight().Padding(16, 0)
-                    [SNew(SButton).Text(NSLOCTEXT("SoloAS", "CancelDownload", "Cancel download"))
-                        .IsEnabled_Lambda([] { return UpdateProcess.IsValid(); })
-                        .OnClicked_Lambda([]
-                        {
-                            FFileHelper::SaveStringToFile(TEXT("cancel"), *FPaths::Combine(UpdateWork, TEXT("cancel.request")));
-                            return FReply::Handled();
-                        })]
-                ];
-            FSlateApplication::Get().AddModalWindow(Window, FSlateApplication::Get().GetActiveTopLevelWindow());
+            ShowUpdateWindow(Update, FText::Format(
+                NSLOCTEXT("SoloAS", "NewVersion", "soloAS {0} is available."), FText::FromString(Update.Version)));
             break;
-        }
         case EUpdateState::NoCompatiblePackage:
-            if (FMessageDialog::Open(EAppMsgType::YesNo, FText::Format(NSLOCTEXT("SoloAS", "NoPackage", "soloAS {0} is available, but has no package for UE {1}. Open release notes?"),
+#if PLATFORM_WINDOWS
+            if (!Update.AlternateDownloadUrl.IsEmpty())
+            {
+                ShowUpdateWindow(Update, FText::Format(
+                    NSLOCTEXT("SoloAS", "NoPackageCanSwitch",
+                        "soloAS {0} is available, but has no matching {1} package for UE {2}. You can switch package type below."),
+                    FText::FromString(Update.Version),
+                    FText::FromString(Update.bInstalledIsSource ? TEXT("source") : TEXT("precompiled Win64")),
+                    FText::FromString(EngineVersion())));
+                break;
+            }
+#endif
+            if (FMessageDialog::Open(EAppMsgType::YesNo, FText::Format(
+                NSLOCTEXT("SoloAS", "NoPackage", "soloAS {0} is available, but has no package for UE {1}. Open release notes?"),
                 FText::FromString(Update.Version), FText::FromString(EngineVersion()))) == EAppReturnType::Yes)
+            {
                 FPlatformProcess::LaunchURL(*Update.ReleaseUrl, nullptr, nullptr);
+            }
             break;
-        case EUpdateState::Current: Show(NSLOCTEXT("SoloAS", "UpToDate", "soloAS is up to date.")); break;
-        case EUpdateState::Ignored: Show(NSLOCTEXT("SoloAS", "NoStableRelease", "No newer stable soloAS release is available.")); break;
-        case EUpdateState::RateLimited: Show(NSLOCTEXT("SoloAS", "RateLimited", "GitHub has temporarily limited update checks. Please try again later.")); break;
-        default: Show(NSLOCTEXT("SoloAS", "UpdateFailed", "Could not check for soloAS updates. Check your connection and try again later.")); break;
+        case EUpdateState::Current:
+#if PLATFORM_WINDOWS
+            if (!Update.AlternateDownloadUrl.IsEmpty())
+            {
+                ShowUpdateWindow(Update, FText::Format(
+                    NSLOCTEXT("SoloAS", "UpToDateCanSwitch", "soloAS {0} is up to date. You can switch package type below."),
+                    FText::FromString(Update.Version)));
+                break;
+            }
+#endif
+            Show(NSLOCTEXT("SoloAS", "UpToDate", "soloAS is up to date."));
+            break;
+        case EUpdateState::Ignored:
+            Show(NSLOCTEXT("SoloAS", "NoStableRelease", "No newer stable soloAS release is available."));
+            break;
+        case EUpdateState::RateLimited:
+            Show(NSLOCTEXT("SoloAS", "RateLimited", "GitHub has temporarily limited update checks. Please try again later."));
+            break;
+        default:
+            Show(NSLOCTEXT("SoloAS", "UpdateFailed", "Could not check for soloAS updates. Check your connection and try again later."));
+            break;
         }
     });
     if (!Request->ProcessRequest())
@@ -317,27 +437,33 @@ bool SupportsEngine(const TSharedPtr<FJsonObject>& Profile, const FString& Engin
     return Parts[2] == Latest;
 }
 
-FUpdate ParseRelease(bool Connected, int32 Status, const FString& Json, const FString& Installed, const FString& Engine, bool SourcePackage)
+FUpdate ParseRelease(
+    bool Connected, int32 Status, const FString& Json,
+    const FString& Installed, const FString& Engine, bool SourcePackage)
 {
     FUpdate Result;
+    Result.bInstalledIsSource = SourcePackage;
     if (!Connected) return Result;
     if (Status == 403 || Status == 429) { Result.State = EUpdateState::RateLimited; return Result; }
     if (Status != 200) return Result;
     const auto Object = ReadJson(Json);
     bool Draft = false, Prerelease = false;
-    if (!Object.IsValid() || !Object->TryGetBoolField(TEXT("draft"), Draft) || !Object->TryGetBoolField(TEXT("prerelease"), Prerelease)) return Result;
+    if (!Object.IsValid() || !Object->TryGetBoolField(TEXT("draft"), Draft) ||
+        !Object->TryGetBoolField(TEXT("prerelease"), Prerelease)) return Result;
     if (Draft || Prerelease) { Result.State = EUpdateState::Ignored; return Result; }
     if (!Object->TryGetStringField(TEXT("tag_name"), Result.Version) ||
         !Object->TryGetStringField(TEXT("html_url"), Result.ReleaseUrl) || !IsReleaseUrl(Result.ReleaseUrl)) return Result;
     TArray<int32> Current, Latest;
     if (!VersionParts(Installed, Current) || !VersionParts(Result.Version, Latest)) return Result;
-    bool Newer = false;
+    int32 Cmp = 0;
     for (int32 Index = 0; Index < 3; ++Index)
     {
-        if (Latest[Index] != Current[Index]) { Newer = Latest[Index] > Current[Index]; break; }
+        if (Latest[Index] != Current[Index]) { Cmp = Latest[Index] > Current[Index] ? 1 : -1; break; }
     }
-    if (!Newer) { Result.State = EUpdateState::Current; return Result; }
-    Result.State = EUpdateState::NoCompatiblePackage;
+    if (Cmp < 0) { Result.State = EUpdateState::Current; return Result; }
+    const bool bIsNewer = Cmp > 0;
+    Result.bIsNewer = bIsNewer;
+    Result.State = bIsNewer ? EUpdateState::NoCompatiblePackage : EUpdateState::Current;
     const TArray<TSharedPtr<FJsonValue>>* Assets = nullptr;
     if (!Object->TryGetArrayField(TEXT("assets"), Assets)) return Result;
     for (const auto& Asset : *Assets)
@@ -347,6 +473,14 @@ FUpdate ParseRelease(bool Connected, int32 Status, const FString& Json, const FS
         if (Entry.IsValid() && Entry->TryGetStringField(TEXT("name"), Name) && Name == TEXT("SHA256SUMS") &&
             Entry->TryGetStringField(TEXT("browser_download_url"), Url) && IsReleaseUrl(Url)) Result.ChecksumsUrl = Url;
     }
+
+    const FString CleanVersion = Result.Version.RightChop(Result.Version.StartsWith(TEXT("v")) ? 1 : 0);
+    const FString ReleasePrefix = TEXT("soloAS-") + CleanVersion;
+    const FString Prefix = ReleasePrefix + TEXT("-ue") + Engine;
+    FString BinaryUrl, BinaryName;
+    FString SourceUrl, SourceName;
+    bool bExactSource = false;
+
     for (const auto& Asset : *Assets)
     {
         const auto Entry = Asset->AsObject();
@@ -354,22 +488,87 @@ FUpdate ParseRelease(bool Connected, int32 Status, const FString& Json, const FS
         if (!Entry.IsValid() || !Entry->TryGetStringField(TEXT("name"), Name) ||
             !Entry->TryGetStringField(TEXT("browser_download_url"), Url) || !IsReleaseUrl(Url)) continue;
         // Exact UE patch token; never offer symbols or an unrelated platform binary.
-        const FString Prefix = TEXT("soloAS-") + Result.Version.RightChop(Result.Version.StartsWith(TEXT("v")) ? 1 : 0) + TEXT("-ue") + Engine;
 #if PLATFORM_WINDOWS
-        const bool Binary = !SourcePackage && (Name == Prefix + TEXT("-win64.7z") || Name == Prefix + TEXT("-win64.zip"));
-#else
-        const bool Binary = false;
-#endif
-        const FString ReleasePrefix = TEXT("soloAS-") + Result.Version.RightChop(Result.Version.StartsWith(TEXT("v")) ? 1 : 0);
-        const bool Source = Name == ReleasePrefix + TEXT("-source.zip") ||
-            (Name.StartsWith(ReleasePrefix + TEXT("-ue")) && Name.EndsWith(TEXT("-source.zip")));
-        if (Binary || (Result.DownloadUrl.IsEmpty() && Source) || Name == Prefix + TEXT("-source.zip"))
+        if (BinaryUrl.IsEmpty() && (Name == Prefix + TEXT("-win64.7z") || Name == Prefix + TEXT("-win64.zip")))
         {
-            Result.DownloadUrl = Url;
-            Result.AssetName = Name;
-            Result.State = EUpdateState::Available;
-            if (Binary) break;
+            BinaryUrl = Url;
+            BinaryName = Name;
+            continue;
         }
+#endif
+        const bool bExactEngineSource = Name == Prefix + TEXT("-source.zip");
+        const bool bUniversalSource = Name == ReleasePrefix + TEXT("-source.zip");
+        const bool bLegacySource = Name.StartsWith(ReleasePrefix + TEXT("-ue")) && Name.EndsWith(TEXT("-source.zip"));
+        if (bExactEngineSource || (bUniversalSource && !bExactSource) || (SourceUrl.IsEmpty() && bLegacySource))
+        {
+            SourceUrl = Url;
+            SourceName = Name;
+            if (bExactEngineSource || bUniversalSource) bExactSource = true;
+        }
+    }
+
+    if (bIsNewer)
+    {
+        if (SourcePackage)
+        {
+            if (!SourceUrl.IsEmpty())
+            {
+                Result.DownloadUrl = SourceUrl;
+                Result.AssetName = SourceName;
+                Result.PackageKind = TEXT("source");
+                Result.State = EUpdateState::Available;
+            }
+            if (!BinaryUrl.IsEmpty())
+            {
+                Result.AlternateDownloadUrl = BinaryUrl;
+                Result.AlternateAssetName = BinaryName;
+                Result.AlternatePackageKind = TEXT("win64");
+            }
+        }
+        else
+        {
+#if PLATFORM_WINDOWS
+            if (!BinaryUrl.IsEmpty())
+            {
+                Result.DownloadUrl = BinaryUrl;
+                Result.AssetName = BinaryName;
+                Result.PackageKind = TEXT("win64");
+                Result.State = EUpdateState::Available;
+            }
+            if (!SourceUrl.IsEmpty())
+            {
+                Result.AlternateDownloadUrl = SourceUrl;
+                Result.AlternateAssetName = SourceName;
+                Result.AlternatePackageKind = TEXT("source");
+            }
+#else
+            if (!SourceUrl.IsEmpty())
+            {
+                Result.DownloadUrl = SourceUrl;
+                Result.AssetName = SourceName;
+                Result.PackageKind = TEXT("source");
+                Result.State = EUpdateState::Available;
+            }
+#endif
+        }
+    }
+    else
+    {
+        // Same version: keep State == Current, and on Windows expose opposite package kind for explicit switching.
+#if PLATFORM_WINDOWS
+        if (SourcePackage && !BinaryUrl.IsEmpty())
+        {
+            Result.AlternateDownloadUrl = BinaryUrl;
+            Result.AlternateAssetName = BinaryName;
+            Result.AlternatePackageKind = TEXT("win64");
+        }
+        else if (!SourcePackage && !SourceUrl.IsEmpty())
+        {
+            Result.AlternateDownloadUrl = SourceUrl;
+            Result.AlternateAssetName = SourceName;
+            Result.AlternatePackageKind = TEXT("source");
+        }
+#endif
     }
     return Result;
 }
@@ -393,6 +592,8 @@ void RegisterMenus()
             {TEXT("Maintenance"), TEXT("soloAS maintenance"), TEXT("soloAS 维护")},
             {TEXT("About"), TEXT("About soloAS"), TEXT("关于 soloAS")},
             {TEXT("CheckUpdates"), TEXT("Check for updates"), TEXT("检查更新")},
+            {TEXT("SwitchToSource"), TEXT("Switch to source package (requires C++ / MSVC)"), TEXT("切换为源码包更新（需 C++ / MSVC）")},
+            {TEXT("SwitchToWin64"), TEXT("Switch to precompiled Win64 package"), TEXT("切换为 Win64 预编译包")},
         };
         TArray<FPolyglotTextData> Translations;
         for (const auto& Text : Texts)

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright Cuviss Studio.
 #include "BlueprintQuickCallsExtension.h"
+#include "Core/ReloadDiagnostics.h"
 #include "Shared/CoreExtensionsSettings.h"
 #include "BlueprintQuickCallShared.h"
 #include "BlueprintInheritance/SoloASBlueprintImportEditor.h"
@@ -231,6 +232,12 @@ UClass* Resolve(const FString& Filename, const FString& Name, FString& Error)
 }
 
 enum class EViewRefreshResult { Ready, Busy, Rejected };
+void RecordViewRejection(const FBlueprintView& View, const FString& Code, const FString& Reason)
+{
+    ReloadDiagnostics::BeginAdmission(View.Name);
+    ReloadDiagnostics::RecordRejectionItem({}, View.Path, Code, Reason);
+    ReloadDiagnostics::PublishAdmissionRejection({});
+}
 EViewRefreshResult RefreshView(FBlueprintView& View, UClass* Class, FString& Error)
 {
     if (View.Class.Get() == Class)
@@ -239,6 +246,7 @@ EViewRefreshResult RefreshView(FBlueprintView& View, UClass* Class, FString& Err
             && Class->GetPropertiesSize() == View.PropertiesSize && BlueprintLayout(Class) == View.Layout)
             return EViewRefreshResult::Ready;
         Error = TEXT("Blueprint replacement identity or frozen layout changed; restart the script VM.");
+        RecordViewRejection(View, TEXT("ViewRefreshRejected"), Error);
         return EViewRefreshResult::Rejected;
     }
     // Try also rejects a reentrant script callback: never upgrade its reader.
@@ -250,12 +258,17 @@ EViewRefreshResult RefreshView(FBlueprintView& View, UClass* Class, FString& Err
     const auto Type = FAngelscriptType::GetByAngelscriptTypeName(View.Name);
     if (!Class || Class->GetPathName() != View.Path || Type.Get() != &View
         || Class->GetSuperClass() != View.Parent.Get() || Class->GetPropertiesSize() != View.PropertiesSize || BlueprintLayout(Class) != View.Layout)
-    { Error = TEXT("Blueprint replacement identity or frozen layout changed; restart the script VM."); return EViewRefreshResult::Rejected; }
+    {
+        Error = TEXT("Blueprint replacement identity or frozen layout changed; restart the script VM.");
+        RecordViewRejection(View, TEXT("ViewRefreshRejected"), Error);
+        return EViewRefreshResult::Rejected;
+    }
     bool bBusy = false;
     if (!FAngelscriptType::ReindexBlueprintCarrierView(Type.ToSharedRef(), View.Class.Get(), Class, Error, bBusy))
     {
         if (bBusy)
         { View.PendingClass.Reset(Class); PendingViews.Add(&View); Error.Reset(); return EViewRefreshResult::Busy; }
+        RecordViewRejection(View, TEXT("CarrierReindexRejected"), Error);
         return EViewRefreshResult::Rejected;
     }
     View.Class.Reset(Class);
@@ -300,6 +313,10 @@ void PrepareBlueprintChildren(UBlueprint* Blueprint)
     {
         UE_LOG(LogTemp, Error, TEXT("CE-BLUEPRINT-LAYOUT-REJECTED: imported parent layout changed; "
             "public compile notifications cannot cancel this edit. Restart the editor before resuming scripts."));
+        ReloadDiagnostics::BeginAdmission(FString::Join(Modules.Array(), TEXT(",")));
+        ReloadDiagnostics::RecordRejectionItem({}, Blueprint->GetPathName(), TEXT("ParentLayoutChanged"),
+            TEXT("Imported parent layout changed; the generated child is retained unchanged."));
+        ReloadDiagnostics::PublishAdmissionRejection({});
         return;
     }
     if (!BlueprintCompileWriter)
@@ -379,14 +396,44 @@ void ReloadBlueprintConsumers()
             }
     }
     if (Request.Files.IsEmpty()) { PendingReloadModules.Reset(); return; }
+    int32 ClassCount = 0, BlueprintCount = 0;
+    {
+        TSet<UClass*> Parents;
+        for (const FString& Name : PendingReloadModules)
+        {
+            auto Module = FAngelscriptManager::Get().GetModule(Name);
+            if (!Module) continue;
+            ClassCount += Module->Classes.Num();
+            if (const auto* Imported = ImportedParents.Find(Name))
+                for (const auto& Pair : *Imported)
+                    if (UClass* ParentClass = Pair.Value.Get()) Parents.Add(ParentClass);
+        }
+        BlueprintCount = Parents.Num();
+    }
     FString Error;
     FReloadResultView Result;
     const auto Admission = TryExplicitReload(ReloadClient, Request,
         [&Result](const FReloadResultView& View) { Result = View; }, Error);
     if (Admission == EReloadAdmission::Busy) return;
+    const FString Unit = FString::Join(PendingReloadModules.Array(), TEXT(","));
     PendingReloadModules.Reset();
     if (Admission != EReloadAdmission::Accepted || Result.Terminal != EReloadTerminal::Committed)
+    {
         UE_LOG(LogTemp, Error, TEXT("CE Blueprint child reload failed: %s"), *Error);
+        ReloadDiagnostics::BeginAdmission(Unit);
+        ReloadDiagnostics::RecordRejectionItem({}, Unit, TEXT("ConsumerReloadFailed"),
+            Error.IsEmpty() ? TEXT("Runtime did not accept the consumer reload.") : Error);
+        ReloadDiagnostics::PublishAdmissionRejection({});
+    }
+    else
+    {
+        ReloadDiagnostics::FSReloadSummaryReport Summary;
+        Summary.ModuleCount = Result.CommittedModules.Num() > 0 ? Result.CommittedModules.Num() : Request.Files.Num();
+        Summary.ClassCount = ClassCount;
+        Summary.BlueprintCount = BlueprintCount;
+        Summary.Status = TEXT("Committed");
+        ReloadDiagnostics::RecordReloadSummary(Summary);
+    }
 }
 #endif
 bool CanRegisterAlias(const FString& Name, UClass* Class, FString& Error)

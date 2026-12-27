@@ -10,11 +10,11 @@
     },
     {
       "path": ".github/soloas-manifest.json",
-      "sha256": "0996676ecea463a6e13f12580bf3653a06eec9f09e4ee6403ad4532a62ba0eb2"
+      "sha256": "05227ec11790cd59ef2c0d59468f1376d90c47950b2f9fda6a33cb0af23a96fa"
     },
     {
       "path": ".github/upstream.json",
-      "sha256": "856ccc4cfa41e1d9d12ef63c0878e375d8ecd4bd59122bac5e6a0cb1a69aa3f7"
+      "sha256": "6e282fe1a72867026618eee4f6b595a4ecc8cbd02756cbe4ceba40d234509df7"
     },
     {
       "path": ".github/workflows/checks.yml",
@@ -22,7 +22,7 @@
     },
     {
       "path": "AngelscriptAutoBind/AngelscriptAutoBind.uplugin",
-      "sha256": "446257899813625555a9ee31e55359ccea93cfd1b1b3687a24021283ba7eef5b"
+      "sha256": "81150db2d2e7f366e0331dc0318c55f6de023abd3b09e72d07edf7c08fa6d1b9"
     },
     {
       "path": "AngelscriptAutoBind/Build/AutoBindBuildTool/AutoBindBuildTool.cmd",
@@ -250,7 +250,7 @@
     },
     {
       "path": "AngelscriptAutoBind/Build/AutoBindBuildTool/test_plain_values.py",
-      "sha256": "91038e74ac0c97266fd3fa0bfc7a5a8c40fbff36347a5c120363b624aaba7212"
+      "sha256": "66dade83910cfecdf13ed11169277f0d2e40d5700e6cb3e3787e2d4dc9e81999"
     },
     {
       "path": "AngelscriptAutoBind/Build/build-headercollector-win64.ps1",
@@ -474,7 +474,7 @@
     },
     {
       "path": "AngelscriptAutoBind/Tools/HeaderCollector/generate_tests.py",
-      "sha256": "457565e8ca091b43fab12e07a7e3118f1ea310468f5f11aed2d7bdc95b77e797"
+      "sha256": "a796c5705a9f3c7618d7eacb9a4d5d2c37731bb7d619468c18445e73875cf6f8"
     },
     {
       "path": "AngelscriptAutoBind/Tools/HeaderCollector/header_cache.py",
@@ -490,7 +490,7 @@
     },
     {
       "path": "AngelscriptAutoBind/Tools/HeaderCollector/module_collect.py",
-      "sha256": "5229713f11018f0d5f580cdc02bd203baca05027aca4288e143348b39957f515"
+      "sha256": "7a1da9fb86b28252385882ce62a1be4b9d4a3ab07eb466e18ae5d76f506d0c64"
     },
     {
       "path": "AngelscriptAutoBind/Tools/HeaderCollector/module_exports.py",
@@ -498,7 +498,7 @@
     },
     {
       "path": "AngelscriptAutoBind/Tools/HeaderCollector/plain_values.py",
-      "sha256": "507c21b1f133f526e34e302647df3f2a3bfcbba37e44d7b0a67de58d95a43eca"
+      "sha256": "04114d46f3e3db972fbdd2c7e2373fe7b92e3b482b351cbf73a210743a43d7ee"
     },
     {
       "path": "AngelscriptAutoBind/Tools/HeaderCollector/plugin_coverage.py",
@@ -514,7 +514,7 @@
     },
     {
       "path": "AngelscriptManualBindCore/AngelscriptManualBindCore.uplugin",
-      "sha256": "860aa95815140c1471a4efa445a2378e97b3c1f4d9936baa12151e04986f7c41"
+      "sha256": "6f2e07398568b20e4dd3415654b2162ae079f6f44fa66bd747f93b104f9dc026"
     },
     {
       "path": "AngelscriptManualBindCore/Config/DefaultAngelscriptManualBindCore.ini",
@@ -1126,7 +1126,7 @@
     },
     {
       "path": "AngelscriptManualBindPlugins/AngelscriptEnhancedInput/AngelscriptEnhancedInput.uplugin",
-      "sha256": "f4a6357b5ffb8533443a32e54b6383d509a1b8d74bf9e485bff2f787965ad1f5"
+      "sha256": "5b0a559e70a64b47bb76daedbc559f6d02e035ec391e95d15b5ca9b92531da70"
     },
     {
       "path": "AngelscriptManualBindPlugins/AngelscriptEnhancedInput/LICENSE-MIT",
@@ -1170,7 +1170,7 @@
     },
     {
       "path": "AngelscriptManualBindPlugins/AngelscriptGAS/AngelscriptGAS.uplugin",
-      "sha256": "57da23bd3127366eeacfd0de6608722a684064bcbccb19107144de1454b52ce4"
+      "sha256": "f9530adac59feb645b4dbb230584beba7083ef1c0068caa2e7763d67f7c701c9"
     },
     {
       "path": "AngelscriptManualBindPlugins/AngelscriptGAS/Config/FilterPlugin.ini",
@@ -1398,7 +1398,7 @@
     },
     {
       "path": "AngelscriptManualBindPlugins/SoloASPacks/CommonUI/AngelscriptCommonUIBindings.uplugin",
-      "sha256": "b51992bbe451144402cd324f4774f8e31f929951c00265ed8e7f83f081ea3d4f"
+      "sha256": "9ee8fe5784e614e43ef628569ecf4ceed7ad6e686dae43988af20063f1bf3ab4"
     },
     {
       "path": "AngelscriptManualBindPlugins/SoloASPacks/CommonUI/Config/DefaultAngelscriptCommonUIBindings.ini",
@@ -1418,7 +1418,7 @@
     },
     {
       "path": "AngelscriptManualBindPlugins/SoloASPacks/EnhancedInput/AngelscriptEnhancedInputBindings.uplugin",
-      "sha256": "b13424cad3b0271afee357ea135c9f53a4baff734c800be1f5681f324d4721c4"
+      "sha256": "503f4481e7009c2fdeb9ea3afabbd725861696615fabda328252574c09d5a4c7"
     },
     {
       "path": "AngelscriptManualBindPlugins/SoloASPacks/EnhancedInput/Source/AngelscriptEnhancedInputBindings/AngelscriptEnhancedInputBindings.Build.cs",
@@ -1442,7 +1442,7 @@
     },
     {
       "path": "AngelscriptManualBindPlugins/SoloASPacks/GameFeatures/AngelscriptGameFeaturesBindings.uplugin",
-      "sha256": "1b306fecc1b98fa16ca33e9f31b9065d74dc0d7d3908fc5156ec8dcd73074243"
+      "sha256": "fac953fcac88b549e7239c126f61aa7f60b5e051920d7d3d42b53b9ede72c5d3"
     },
     {
       "path": "AngelscriptManualBindPlugins/SoloASPacks/GameFeatures/Config/DefaultAngelscriptGameFeaturesBindings.ini",
@@ -1462,7 +1462,7 @@
     },
     {
       "path": "AngelscriptManualBindPlugins/SoloASPacks/GameplayAbilities/AngelscriptGameplayAbilitiesBindings.uplugin",
-      "sha256": "7edec19bdab46cde742f8e0b9854f5852a8dd59d82ab33ecc677bfe9db8ef45b"
+      "sha256": "f182a74b9ff13a6e6d3a14c234c2006856b6873524c6e213217d57d3c0a24b02"
     },
     {
       "path": "AngelscriptManualBindPlugins/SoloASPacks/GameplayAbilities/Config/DefaultAngelscriptGameplayAbilitiesBindings.ini",
@@ -1626,7 +1626,7 @@
     },
     {
       "path": "AngelscriptManualBindPlugins/SoloASPacks/GameplayGraph/AngelscriptGameplayGraphBindings.uplugin",
-      "sha256": "3993e79719490d413b3d805b9e05972fa6b2344f136d35d6562f31d8217b1970"
+      "sha256": "8b8671631d55106d35008491d5832e225b7b5bf717b7a6703e6e47f0ed03b65d"
     },
     {
       "path": "AngelscriptManualBindPlugins/SoloASPacks/GameplayGraph/Source/AngelscriptGameplayGraphBindings/AngelscriptGameplayGraphBindings.Build.cs",
@@ -1650,7 +1650,7 @@
     },
     {
       "path": "AngelscriptManualBindPlugins/SoloASPacks/ModularGameplay/AngelscriptModularGameplayBindings.uplugin",
-      "sha256": "af68addd98ee036dd4d90ac9890472122a74eaf310fefdd91e1d180b568f72e6"
+      "sha256": "4602348f017d16de42b05ae182a58a1e7e9bbc66a934572ff6af0758335fdb29"
     },
     {
       "path": "AngelscriptManualBindPlugins/SoloASPacks/ModularGameplay/Source/AngelscriptModularGameplayBindings/AngelscriptModularGameplayBindings.Build.cs",
@@ -1690,7 +1690,7 @@
     },
     {
       "path": "AngelscriptManualBindPlugins/SoloASPacks/Niagara/AngelscriptNiagaraBindings.uplugin",
-      "sha256": "c1dac70c1d1b93df083212b1a81457f1600221e703ce99eabf3ce0384546fe5a"
+      "sha256": "35ea453337a544bb5a5baec0189d0278eca8db45f5fc019f97c048f6a9de0d44"
     },
     {
       "path": "AngelscriptManualBindPlugins/SoloASPacks/Niagara/Config/DefaultAngelscriptNiagaraBindings.ini",
@@ -1714,7 +1714,7 @@
     },
     {
       "path": "AngelscriptManualBindPlugins/SoloASPacks/PCG/AngelscriptPCGBindings.uplugin",
-      "sha256": "71ae14764e6b7ee54d9e456077e5207cc7d85b8ca06594abb954bd1da0e975a0"
+      "sha256": "d3270f489950de7813af7d54b4b6510bfa832859ad56a325c725f534d5e69732"
     },
     {
       "path": "AngelscriptManualBindPlugins/SoloASPacks/PCG/Config/DefaultAngelscriptPCGBindings.ini",
@@ -1738,7 +1738,7 @@
     },
     {
       "path": "AngelscriptManualBindPlugins/SoloASPacks/PropertyBindingUtils/AngelscriptPropertyBindingUtilsBindings.uplugin",
-      "sha256": "e5899a3def84fd1b450873fcafad47dcee813bd10e93cfa40ed81c42a72a93fe"
+      "sha256": "ffea72ed5ef7f61e204767baf33d7bd1cb5a2eeccccbfa10a348bbba5b555d1b"
     },
     {
       "path": "AngelscriptManualBindPlugins/SoloASPacks/PropertyBindingUtils/Source/AngelscriptPropertyBindingUtilsBindings/AngelscriptPropertyBindingUtilsBindings.Build.cs",
@@ -1762,7 +1762,7 @@
     },
     {
       "path": "AngelscriptModKit/AngelscriptModKit.uplugin",
-      "sha256": "037fff76e2154ae35dc3ef9c522f107c95f3ea5d082393a8ad93c8a6d6767b76"
+      "sha256": "9503b9588e0371bf6e8cbe98b5e70f25f598d1dd1d639a98130cd6ff37d3d913"
     },
     {
       "path": "AngelscriptModKit/Config/ApiClassification.json",
@@ -2122,7 +2122,7 @@
     },
     {
       "path": "AngelscriptRuntime/Angelscript.uplugin",
-      "sha256": "e4836434efc1451cfcc53d279c0886593aef80fa615159b730d278bd5771b458"
+      "sha256": "9b73993d1bb22ca35a8e83e3b39da982a97e96a2851830dfce2619df3b5d3429"
     },
     {
       "path": "AngelscriptRuntime/Config/BaseEditor.ini",
@@ -2794,7 +2794,7 @@
     },
     {
       "path": "AngelscriptRuntime/Source/AngelscriptCode/Private/ClassGenerator/AngelscriptClassGenerator.cpp",
-      "sha256": "3d9a228a6b8ab5523c049c5c5ac9572221ffc7ead42fa3176d090a3d23080ae7"
+      "sha256": "bac72565b551bbfb568b159b220fa8dfeb0a31f0762fee223bc3db93357e215d"
     },
     {
       "path": "AngelscriptRuntime/Source/AngelscriptCode/Private/ClassGenerator/AngelscriptClassLifecycleAdapter.cpp",
@@ -3914,7 +3914,7 @@
     },
     {
       "path": "NOTICE",
-      "sha256": "fdcfa0c2465f5416f2bf8a1a7695685299ba84b1cfd8e3a283b63374b254f8da"
+      "sha256": "0d312e7cdc4ad20e2a62937a0dad7c339445228218d95db046f06e2b44103c63"
     },
     {
       "path": "README.md",
@@ -3974,15 +3974,15 @@
     },
     {
       "path": "SoloASBridge/Resources/Update/Apply-SoloASUpdate.ps1",
-      "sha256": "4c64e9b3e45d085fd6cd406271b4e438809a8df66b0b190846197d21555a7572"
+      "sha256": "f92c536106992fa915f0397772123c8568d92436df37865a188d5d1d1becc785"
     },
     {
       "path": "SoloASBridge/Resources/Update/Prepare-SoloASUpdate.ps1",
-      "sha256": "b826f9b236c06392f449019f0c26b335eacdb8dd5c1c485cad9bef88cd7d4166"
+      "sha256": "037640436f37115da41c4ac7edb2415cb04671304a02d0bb0e6b12db37da92d9"
     },
     {
       "path": "SoloASBridge/SoloASBridge.uplugin",
-      "sha256": "ed22873de2b49eed3116a29551371957f618cabfdc3eeb0534fb9b82dd4d1ac8"
+      "sha256": "caaa73f755a5d0aaf36e34c2ac71d32bfe925804e4075ece20bd2c6356965f1d"
     },
     {
       "path": "SoloASBridge/Source/SoloASBridge/Private/Compat/SoloASRuntimeCompat.cpp",
@@ -4390,11 +4390,11 @@
     },
     {
       "path": "SoloASBridge/Source/SoloASBridgeEditor/Private/Editor/SoloASMaintenance.cpp",
-      "sha256": "9a77da64aff068e45d0f0f70f5b705ebfdaf6315545633b1092ee8e34bb2f221"
+      "sha256": "328829365e68d14eb13b46f739141ee2cf372b64df9144436c7a97bbc446c71f"
     },
     {
       "path": "SoloASBridge/Source/SoloASBridgeEditor/Private/Editor/SoloASMaintenanceInternal.h",
-      "sha256": "f7c9257e3d8f2b0728d7332441d94f0e0ea14d639e878bdaf6e6874e61aca23f"
+      "sha256": "ae2a703517b53e1407ab12a77bf9c755289b54c5333694e5f17189b5d087d137"
     },
     {
       "path": "SoloASBridge/Source/SoloASBridgeEditor/Private/Editor/SoloASScriptBlueprintCompiler.cpp",
@@ -5798,7 +5798,7 @@
     },
     {
       "path": "SoloASCoreExtensions/SoloASCoreExtensions.uplugin",
-      "sha256": "9edf6c40aa30e83a854e989eed53d69347a053ee3632388bd980995bbeea9e12"
+      "sha256": "d69c87da81ee470db4632dc1346b7cae496899b92a2eed45522a92e47fec0f1f"
     },
     {
       "path": "SoloASCoreExtensions/Source/SoloASCoreExtensions/Private/BlueprintInheritance/Bind_BlueprintQuickCalls.cpp",
@@ -5806,7 +5806,7 @@
     },
     {
       "path": "SoloASCoreExtensions/Source/SoloASCoreExtensions/Private/BlueprintInheritance/BlueprintImportsExtension.cpp",
-      "sha256": "dc91e47772b99864f44abf5635967ef34261dfe976844ee63d6887f54a45d657"
+      "sha256": "f3768addd955e125571d2feae03f62eb0f905766ea8d2f33088682b93355cfb2"
     },
     {
       "path": "SoloASCoreExtensions/Source/SoloASCoreExtensions/Private/BlueprintInheritance/BlueprintQuickCallEditor.cpp",
@@ -5861,6 +5861,14 @@
       "sha256": "6c5ddb68aeb37c50d4c5dc2d2669879cbe7c89f0aeeea36860e0f1e2fd1bf780"
     },
     {
+      "path": "SoloASCoreExtensions/Source/SoloASCoreExtensions/Private/Core/ReloadDiagnostics.cpp",
+      "sha256": "65d1d1e12fc153fdb81c88e62c2fa77e5e31296b3ad5d8bfea9e5aaf54c3cedf"
+    },
+    {
+      "path": "SoloASCoreExtensions/Source/SoloASCoreExtensions/Private/Core/ReloadDiagnostics.h",
+      "sha256": "5532247c3c2065a9497a22dd941b9cd645fbe981e2485e72d2f3850957f77273"
+    },
+    {
       "path": "SoloASCoreExtensions/Source/SoloASCoreExtensions/Private/Core/RemovedScriptClassReclamation.cpp",
       "sha256": "7ed55dcdc4787fe79711aef4ad2e14f67a682b61d4c067c477182a22186128ca"
     },
@@ -5906,7 +5914,7 @@
     },
     {
       "path": "SoloASCoreExtensions/Source/SoloASCoreExtensions/Private/Interfaces/ScriptInterfaceDeclarations.cpp",
-      "sha256": "0bb2246b49f7e2a642e80f620f992d311a9beee3a2650e6c2cbc180899680bb2"
+      "sha256": "f126d1a5bd158c90dcae60bb6a3ea1e7db2726ed18ba8a8b4dd4dc4142939438"
     },
     {
       "path": "SoloASCoreExtensions/Source/SoloASCoreExtensions/Private/Interfaces/ScriptInterfacesExtension.cpp",
@@ -5990,7 +5998,7 @@
     },
     {
       "path": "SoloASCoreExtensions/Source/SoloASCoreExtensions/Public/Core/SoloASCoreExtensionsModule.h",
-      "sha256": "38ab98c7b686488a37b0a5fbb91b24798b8cf59a2a95cecc7c738644ff2298c9"
+      "sha256": "054d93102fd58de54fab3ff293ef759a5f94a7d083c700d944a1de08e4f30c04"
     },
     {
       "path": "SoloASCoreExtensions/Source/SoloASCoreExtensions/Public/Lambda/SoloASBridgeLambdaClosure.h",
@@ -6110,7 +6118,7 @@
     },
     {
       "path": "SoloASDeveloperTools/SoloASDeveloperTools.uplugin",
-      "sha256": "22036703b093158c933c86cd0a21f139e645c6b43bb9940e04c006eb4eb40cfd"
+      "sha256": "3d1139c3b5c660530f250bd0f9a95d1a27b1e7b05859e8eb9b92ebc709a8990b"
     },
     {
       "path": "SoloASDeveloperTools/Source/SoloASDeveloperToolsEditor/Private/Commandlets/SoloASProvidersCommandlet.cpp",
@@ -6335,5 +6343,5 @@
     "5.8.4"
   ],
   "updaterProtocol": 1,
-  "version": "0.4.1"
+  "version": "0.4.2"
 }

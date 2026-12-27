@@ -628,6 +628,12 @@ def script_type(value, scope='', runtime_types=frozenset()):
         if name.startswith(('U', 'A')):
             return name
         raise ValueError('raw pointer has no proven lease owner mapping: ' + name)
+    # An enum whose registered script name differs from its native spelling (for
+    # example the scoped EFoo::Type bound as EFoo) must be declared with the name
+    # the runtime actually registered. The native thunk keeps the source spelling.
+    resolved_enum = mc.resolved_enum_script_name(value, runtime_types)
+    if resolved_enum is not None:
+        name = resolved_enum
     if scope and scope + '::' + name in runtime_types:
         name = scope + '::' + name
     return ALIASES.get(name, name)
@@ -686,6 +692,10 @@ def reference_storage_check(position, argument, identity_name, indent):
     elif argument['storage'] in {'native-string', 'registered-value'}:
         identity_check = usage + '.Type == FAngelscriptType::GetByAngelscriptTypeName(TEXT("' + identity_name + '")) && '
     elif argument['storage'] == 'array':
+        identity_check = usage + '.SubTypes.Num() == 1 && '
+    elif argument['storage'] == 'object-handle-template':
+        # One template subtype (the registered object class); the declaration resolves the family and
+        # the size/alignment guard below re-proves the native handle layout before the row can bind.
         identity_check = usage + '.SubTypes.Num() == 1 && '
     return [indent + 'const auto ' + usage + ' = FAngelscriptTypeUsage::FromTypeId(Engine->GetTypeIdByDecl("'
             + identity_name + '"));',
@@ -4991,7 +5001,10 @@ def emit_direct(args):
         if any(symbol.get('nativeSignature') or symbol.get('plainDependencies') for symbol in shard):
             # Leave the released policy bytes unchanged in old-only shards.
             # The new route uses a conservative call-identity guard: defaults and
-            # reference modifiers cannot make an occupied lvalue call safe.
+            # reference modifiers cannot make an occupied lvalue call safe. Parameter
+            # identity masks asTYPEID_HANDLETOCONST, so an object handle registered as
+            # `const ULocalPlayer` shares one signature with `ULocalPlayer` while
+            # distinct object handles (ULocalPlayer vs APlayerController) still differ.
             lines += ['#include "UObject/Class.h"']
             for source in (METHOD_OWNER_IDENTITY_SOURCE, NATIVE_DESCENDANT_METHOD_SOURCE,
                            method_policy_source('NATIVE_INHERITED_METHOD_SOURCE')):
@@ -4999,6 +5012,10 @@ def emit_direct(args):
                 for name in ('HasMethodIdentity', 'HasNativeInheritedMethod', 'HasNativeDescendantMethod'):
                     text = text.replace('AutoBind' + name, 'AutoBindExact' + name)
                 text = text.replace('GetParamCount() != Parameters.size()', 'GetParamCount() < Parameters.size()')
+                text = text.replace('&& ActualParameterTypeId == ExpectedParameterTypeId;',
+                    '&& ActualParameterTypeId >= 0'
+                    ' && (ActualParameterTypeId & ~asTYPEID_HANDLETOCONST)'
+                    ' == (ExpectedParameterTypeId & ~asTYPEID_HANDLETOCONST);')
                 text = text.replace('            if (bMatches) return true;',
                     '            for (; bMatches && ParameterIndex < Function->GetParamCount(); ++ParameterIndex) {\n'
                     '                const char* Default = nullptr;\n'
@@ -5015,7 +5032,8 @@ def emit_direct(args):
                       '        asUINT P = 0; bool bMatch = true;',
                       '        for (const char* Parameter : Parameters) {',
                       '            const int Expected = Engine->GetTypeIdByDecl(Parameter); int Actual = -1;',
-                      '            bMatch &= Expected >= 0 && Function->GetParam(P++, &Actual) >= 0 && Actual == Expected;',
+                      '            bMatch &= Expected >= 0 && Function->GetParam(P++, &Actual) >= 0 && Actual >= 0',
+                      '                && (Actual & ~asTYPEID_HANDLETOCONST) == (Expected & ~asTYPEID_HANDLETOCONST);',
                       '        }',
                       '        for (; bMatch && P < Function->GetParamCount(); ++P) {',
                       '            const char* Default = nullptr;',
@@ -5740,6 +5758,22 @@ def report_shadowed_script_virtual_slots(report, slots):
     return len(shadowed)
 
 
+def coverage_scope(symbol):
+    """The registry coverage tool's eligible function scope.
+
+    Mirrors the coverage tool's scope rules: exported API-macro functions that
+    are not deleted, template-dependent, UHT-generated, inline or virtual. The
+    ledger names the reason of every such symbol without an Editor registration
+    so coverage recomputation reports not-emitted:<reason> instead of an
+    evidence-less bucket.
+    """
+    return (symbol.get('declarationKind') in {'CXXMethod', 'FunctionDecl', 'ConversionFunction', 'CXXConversion'}
+            and symbol.get('exported')
+            and re.fullmatch(r'\w+_API', symbol.get('exportMacro') or '')
+            and not (symbol.get('deleted') or symbol.get('templateDependent') or symbol.get('countingExclusion')
+                     or symbol.get('generated') or symbol.get('inline') or symbol.get('virtual')))
+
+
 def emit_project(args):
     """Use the existing emitters with one selected native owner/target per TU."""
     started = time.perf_counter()
@@ -5764,6 +5798,7 @@ def emit_project(args):
     dependency_headers = {target: {h['header']: h for h in dependency_headers.get(target, [])}
                           for target in ('Editor', 'Game')}
     dependency_rejections = []
+    accepted_dependencies = set()
     planned_candidates = {mc.identity(s) for s in mc.binding_candidates(reports['normal'])}
     if getattr(args, 'script_virtual_slots', None):
         exclude_script_virtual_slots(reports['normal'], args.script_virtual_slots)
@@ -5772,7 +5807,16 @@ def emit_project(args):
             continue
         accepted = []
         for target in symbol['targetAvailability']:
-            facts, rejection = project_selection.binding_dependencies(symbol, dependency_headers[target], owners, target)
+            dependency_key = (target, symbol['declaringModule'], symbol.get('declarationKind'),
+                              symbol['headerPath'], symbol.get('returnHeaderPath'),
+                              symbol.get('definitionIncludeHeader'))
+            if dependency_key not in accepted_dependencies:
+                _, rejection = project_selection.binding_dependencies(
+                    symbol, dependency_headers[target], owners, target)
+                if rejection is None:
+                    accepted_dependencies.add(dependency_key)
+            else:
+                rejection = None
             if rejection is None:
                 accepted.append(target)
             else:
@@ -5874,14 +5918,20 @@ def emit_project(args):
         'registrations': registration_ledger,
         'notEmitted': [{'id': mc.identity(s), 'reason': reasons.get(mc.identity(s),
             s['reason'] if s.get('reason') in unregistered_types else
+            s.get('reason', 'not-emitted') if (s.get('disposition') != 'direct' and mc.identity(s) not in planned_candidates) else
             'not-registered-in-editor-build' if 'Editor' not in (s.get('targetAvailability') or []) else
             s.get('reason', 'not-emitted') if s.get('disposition') != 'direct' else 'registration-expectation-not-produced'),
+            # Backfilled coverage-scope entries also carry the classifier disposition;
+            # the pre-existing entry shapes stay unchanged.
+            **({'disposition': s.get('disposition')}
+               if not (mc.identity(s) in planned_candidates or s.get('reason') in unregistered_types) else {}),
             **({key: skips_by_id[mc.identity(s)][key] for key in
                 ('nativeFieldType', 'manualType', 'manualBinding', 'manualModule', 'manualDeclaration')}
                if reasons.get(mc.identity(s)) in {'manual-readonly', 'manual-ref-accessor',
                                                    'manual-type-mismatch', 'manual-accessor'} else {})}
             for s in reports['normal']['symbols'] if (mc.identity(s) in planned_candidates
-                or s.get('reason') in unregistered_types)
+                or s.get('reason') in unregistered_types
+                or (coverage_scope(s) and s.get('disposition') != 'direct'))
                 and mc.identity(s) not in emitted_keys]}
     mc.write(output / 'registration-expectations.json', ledger)
     print('Project emission after ledger process lifetime peak RSS: %d bytes' % _process_peak_rss(), flush=True)
