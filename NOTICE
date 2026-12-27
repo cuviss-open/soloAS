@@ -17,10 +17,10 @@ Source identities and retained standalone license hashes:
   "products": [
     {
       "category": "extension",
-      "commit": "1a5333c7ca86c0f5d018a412c652e1ac0d80e668",
+      "commit": "b130a148d159b005901461d71fc05dbe84708bb9",
       "name": "AngelscriptAutoBind",
       "path": "AngelscriptAutoBind",
-      "tree": "7d287b424c385917fdbf8acac20a67f9e523a258"
+      "tree": "792b6249958f9770f304f37464722d45f4c7eed2"
     },
     {
       "category": "UE-AS fork bindings",
@@ -54,30 +54,30 @@ Source identities and retained standalone license hashes:
     },
     {
       "category": "core",
-      "commit": "ff845d970d92e29823e14da1180e2b443db8dabe",
+      "commit": "0b28e2f98ca9876cc07fe5980f5518fdfa6faf59",
       "license_scope": "Plugin source and Cuviss contributions: MIT. Embedded AngelScript library and its modifications: zlib.",
       "name": "AngelscriptRuntime",
       "path": "AngelscriptRuntime",
-      "tree": "edb29674c5d82055ba965762b03ac663f9cb0f88"
+      "tree": "69900f2dec17847c56a18df0c92f0c7003f5317b"
     },
     {
       "category": "core",
-      "commit": "0502e7e7d8eed180313d1e74255fb0d1ebb25390",
+      "commit": "7b61e27022c0facffa40fa1716b3fade325af507",
       "license_scope": "Cuviss original code and modifications are under MPL-2.0.",
       "name": "SoloASBridge",
       "path": "SoloASBridge",
-      "tree": "887e580d9ae46fc3270c68362f22ee7b6ae22d7b"
+      "tree": "820574f27744f7d71a08314c29cba014d8fb7bf0"
     },
     {
       "category": "extension",
-      "commit": "56532f542f00b0fe56e63514d197e3ab0aa998fd",
+      "commit": "79d6ed79f2885daa0f0751ae9f43665179a04ed1",
       "name": "SoloASCoreExtensions",
       "path": "SoloASCoreExtensions",
-      "tree": "c4fd25ac6abee61dfd6c7c33798fb273300defee"
+      "tree": "367f85e04337c35a18771d4cc9334018c990e00d"
     },
     {
       "category": "extension",
-      "commit": "5f4582bc94c0c555e9a0fe71cbd4c3ef8a209985",
+      "commit": "f232e52d79ff03844633b997e386a7e7b3bc7001",
       "name": "SoloASDeveloperTools",
       "path": "SoloASDeveloperTools",
       "tree": "876fc8beee85b0cf0f3cea7fd245bab9cfffc1d8"

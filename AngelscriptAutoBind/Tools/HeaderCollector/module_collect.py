@@ -2642,6 +2642,11 @@ KNOWN_VALUE_REFERENCE_REASON = 'known-value-reference-signature'
 # UE output-parameter naming convention: OutFoo, outFoo, Out_Foo, Out0 and exactly Out.
 OUT_PARAMETER_NAME = re.compile(r'(?:[Oo]ut[A-Z_0-9]|Out\Z)')
 VALUE_REFERENCE_NAMED_STRINGS = {'FString': 'native-string', 'FText': 'native-string', 'FName': 'native-name'}
+# Read-only referent families whose script storage is the native handle template itself: the Runtime
+# registers them as value classes over the UObject template argument (TWeakObjectPtr<T>, TSubclassOf<T>),
+# so script storage equals native storage for every registered object subtype. A const borrow reads the
+# handle and transfers no ownership; mutable references to these families keep their lifecycle blocker.
+VALUE_REFERENCE_HANDLE_TEMPLATES = frozenset({'TWeakObjectPtr', 'TSubclassOf'})
 
 
 def extended_signatures_enabled(config):
@@ -2686,9 +2691,11 @@ def object_like_name(name):
 def value_reference_referent(value, runtime_types, owned_value_types, native_object_types, native_array_types):
     """Referent of a value-type reference whose script storage equals native storage by address.
 
-    Scalars, registered USTRUCT/value types, FString/FName/FText and TArray<E> with a runtime-proven
-    element lifecycle. Enums (width is not proven), UObjects, other templates, plain/unregistered
-    types, pointers and rvalue references are not value references.
+    Scalars, registered USTRUCT/value types, FString/FName/FText, TArray<E> with a runtime-proven
+    element lifecycle, and read-only const references to the native handle-template families in
+    VALUE_REFERENCE_HANDLE_TEMPLATES over a registered object subtype. Enums (width is not proven),
+    UObjects, other templates, plain/unregistered types, pointers and rvalue references are not
+    value references.
     """
     parts = lvalue_reference_parts(value)
     if not parts or value.get('enumUnderlyingBytes'):
@@ -2699,6 +2706,19 @@ def value_reference_referent(value, runtime_types, owned_value_types, native_obj
     template = _template_parts(source)
     if template:
         family_name, arguments = template
+        if len(arguments) == 1 and readonly and family_name in VALUE_REFERENCE_HANDLE_TEMPLATES:
+            # The Runtime registers the family as a native value class over the object template
+            # argument; a registered object subtype keeps the native handle layout, and the
+            # registration-time size/alignment guard re-proves it before the row can bind.
+            element = re.sub(r'\b(?:struct|class)\s+', '', arguments[0]).strip()
+            if (not element or any(token in element for token in '<>*&')
+                    or re.search(r'\b(?:const|volatile|enum)\b', element)
+                    or not object_like_name(element)
+                    or element not in native_object_types
+                    or script_template_failure(family_name, 1, runtime_types)):
+                return None
+            return dict(native=family_name + '<' + element + '>',
+                        storage='object-handle-template', readonly=True)
         if family_name != 'TArray' or len(arguments) != 1:
             return None
         element = re.sub(r'\b(?:struct|class)\s+', '', arguments[0]).strip()
@@ -3100,6 +3120,82 @@ def existing_script_type(value, runtime_types=frozenset(), equality_types=frozen
                                         runtime_types, equality_types)
                    for argument in arguments)
     return base_type(value) in (SCALARS | runtime_types)
+
+
+def scalar_typedef_scalar(value):
+    """Return the standard scalar spelling when a by-value source typedef alias resolves to it.
+
+    The canonical type name comes from the target's own headers, so mapping the alias
+    to its canonical scalar keeps native and script widths identical on every platform;
+    a hard-coded per-platform spelling table never would. Only plain by-value aliases
+    qualify: pointers, references, template spellings and sized enums are excluded, and
+    an enum's canonical name stays the enum type, never a scalar. A source spelling that
+    already is the canonical scalar is not an alias and returns None.
+    """
+    if not isinstance(value, dict) or value.get('pointer') or value.get('reference'):
+        return None
+    if value.get('enumUnderlyingBytes'):
+        return None
+    canonical = (value.get('canonicalName') or '').strip()
+    if not canonical:
+        return None
+    canonical_base = base_type({'canonicalName': canonical, 'sourceSpelling': canonical})
+    if canonical_base not in SCALARS:
+        return None
+    source_base = base_type(value)
+    if source_base == canonical_base:
+        return None
+    if not re.fullmatch(r'[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*', source_base):
+        return None
+    return canonical_base
+
+# AngelScript enums are int32-backed in VM stack slots and valueRegister.
+# On little-endian targets, by-value parameters of width 1, 2, or 4 bytes read
+# the low bytes accurately from the 32-bit VM slot; return values are written via
+# placement-new into valueRegister and read back as 32-bit DWORDs, so only 4-byte
+# enums overwrite all 32 bits without leaving uninitialized upper-byte garbage.
+ENUM_PARAM_ALLOWED_BYTES = frozenset({1, 2, 4})
+ENUM_RETURN_REQUIRED_BYTES = 4
+
+
+def resolved_enum_script_name(value, runtime_types=frozenset(), *, for_return=False, non_enum_types=frozenset()):
+    """Map a by-value enum parameter/result type onto an already registered script name.
+
+    Native scoped spellings (``EFoo::Type``) and plain spellings (``EFoo``)
+    collapse onto the registered name when that exact name exists in the runtime
+    directory and is not a known non-enum object/value type. Parameters allow
+    1/2/4-byte enums; return values strictly require 4-byte enums so 32-bit
+    valueRegister reads never observe uninitialized upper bytes.
+    """
+    if not isinstance(value, dict) or value.get('pointer') or value.get('reference'):
+        return None
+    underlying = value.get('enumUnderlyingBytes') or 0
+    if for_return:
+        if underlying != ENUM_RETURN_REQUIRED_BYTES:
+            return None
+    elif underlying not in ENUM_PARAM_ALLOWED_BYTES:
+        return None
+    name = base_type(value)
+    if not name:
+        return None
+    if name in runtime_types and name not in non_enum_types:
+        return name
+    if name.endswith('::Type'):
+        outer = name[:-len('::Type')]
+        if outer in runtime_types and outer not in non_enum_types:
+            return outer
+    return None
+
+
+def script_type_is_bindable(value, runtime_types, equality_types=frozenset(), *,
+                            for_return=False, non_enum_types=frozenset()):
+    """A by-value result/argument type is bindable when it has an existing script
+    representation, or when it is an enum whose registered script name is already
+    known and satisfies the direction-specific ABI width contract."""
+    if existing_script_type(value, runtime_types, equality_types):
+        return True
+    return resolved_enum_script_name(
+        value, runtime_types, for_return=for_return, non_enum_types=non_enum_types) is not None
 
 
 def normalized_type(value, runtime_types=frozenset()):
@@ -3628,7 +3724,11 @@ def _classify_route(symbol, exceptions, runtime_types=frozenset(), value_owners=
             return 'curated', reference_blocker if value_references else reason
     if any(not weak_object_pointer_shape_supported(t, runtime_types) for t in types):
         return 'curated', reference_blocker if value_references else 'weak-object-pointer-type-registration-required'
-    if not all(existing_script_type(t, runtime_types, equality_types) for t in types):
+    non_enum_types = native_object_types | owned_value_types
+    if not all(script_type_is_bindable(t, runtime_types, equality_types,
+                                       for_return=(index == 0), non_enum_types=non_enum_types)
+               or scalar_typedef_scalar(t)
+               for index, t in enumerate(types)):
         if value_references:
             return 'curated', reference_blocker
         if has_template_type:

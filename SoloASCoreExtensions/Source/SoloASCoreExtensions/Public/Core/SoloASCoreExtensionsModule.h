@@ -35,17 +35,6 @@ private:
 
 };
 
-namespace SoloASCoreExtensions::ScriptInterfaces
-{
-/** Copies overrides into a caller-created current-generation instance. Both
- * objects must be ordinary, childless UObject Blueprint instances. Validation
- * failure leaves NewInstance untouched; references and holder replacement remain
- * the caller's responsibility. New fields/defaults retain the new CDO values.
- */
-SOLOASCOREEXTENSIONS_API bool TransferBlueprintGenerationValues(
-    UObject* OldInstance, UObject* NewInstance, FString& Error);
-}
-
 #else
 #pragma once
 #include "CoreMinimal.h"

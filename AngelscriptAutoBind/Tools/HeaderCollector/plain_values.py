@@ -217,11 +217,16 @@ def prepare_dependency_calls(report, pending, check_dependencies):
             if not flags[0] or (roles - {'owner'} and not all(flags)):
                 reject(symbol, name, 'plain-dependency-lifecycle-unavailable')
                 break
-            if name in bases or any(
+            # Only return/parameter transport moves values, so only those roles need
+            # the owned-storage field proof; the owner role merely receives values the
+            # script already holds and keeps the default-constructible gate above.
+            # A one-byte enum field is a trivially copyable owned scalar.
+            if set(roles) - {'owner'} and (name in bases or any(
                     not (shape := field.get('returnType')) or shape.get('pointer') or shape.get('reference')
-                    or mc.base_type(dependency_shape(shape)) not in (mc.SCALARS - {'void'}) | {'FName', 'FString'}
+                    or (shape.get('enumUnderlyingBytes') != 1
+                        and mc.base_type(dependency_shape(shape)) not in (mc.SCALARS - {'void'}) | {'FName', 'FString'})
                     or any(c in shape['canonicalName'] for c in '*&<>()[]')
-                    for field in members.get(name, []) if field.get('declarationKind') == 'FieldDecl'):
+                    for field in members.get(name, []) if field.get('declarationKind') == 'FieldDecl')):
                 # Plain metadata has no reference traversal or borrow owner. Do not
                 # extend methods or value transport to native graphs or view records.
                 reject(symbol, name, 'plain-dependency-owned-storage-unproved')
@@ -492,12 +497,30 @@ def prepare(report):
             returnType=canonical_scalar_shape(symbol['returnType']),
             parameters=[dict(p, type=canonical_scalar_shape(p['type'])) for p in symbol.get('parameters', [])])
         directory = report.get('runtimeTypeDirectory', {})
-        disposition, _ = mc.classify(probe, {}, runtime, value_owners=names,
-            owned_value_types=names | set(directory.get('ownedValueTypeNames', [])),
-            native_object_types=set(directory.get('nativeObjectTypeNames', [])),
-            native_array_types=set(directory.get('nativeArrayTypeNames', [])),
-            # Generated plain methods keep their own admission; extended signatures are not part of it.
+        owned_values = names | set(directory.get('ownedValueTypeNames', []))
+        object_types = set(directory.get('nativeObjectTypeNames', []))
+        array_types = set(directory.get('nativeArrayTypeNames', []))
+        disposition, reason = mc.classify(probe, {}, runtime, value_owners=names,
+            owned_value_types=owned_values, native_object_types=object_types,
+            native_array_types=array_types,
+            # Generated plain methods keep their own admission; extended signatures
+            # are not part of it except for the value-reference retry below.
             extended_signatures=False)
+        references = (mc.known_value_reference_arguments(symbol, runtime, owned_values, object_types, array_types)
+                      if any(p['type'].get('reference') for p in symbol.get('parameters', [])) else None)
+        if (disposition != 'direct' and references
+                and all(plan['abi'] == 'in' for plan in references.values())):
+            # Every reference parameter is a const value-type reference (scalar,
+            # named string or registered value type) and keeps its caller-owned
+            # address; retry the audited extended proof and accept only that route.
+            # Mutable and output-named references keep their existing policy.
+            disposition, reason = mc.classify(probe, {}, runtime, value_owners=names,
+                owned_value_types=owned_values, native_object_types=object_types,
+                native_array_types=array_types, extended_signatures=True)
+            if disposition == 'direct' and reason != mc.KNOWN_VALUE_REFERENCE_REASON:
+                disposition = 'curated'
+            elif disposition == 'direct':
+                symbol['nativeSignature'] = dict(backend='static', arguments=references)
         if disposition == 'direct':
             symbol['disposition'], symbol['reason'] = 'direct', 'generated-plain-native-method'
     return records
