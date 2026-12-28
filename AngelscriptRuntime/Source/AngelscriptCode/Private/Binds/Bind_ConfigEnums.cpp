@@ -4,7 +4,7 @@
 #include "Engine/CollisionProfile.h"
 #include "PhysicsEngine/PhysicsSettings.h"
 
-AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_ConfigEnums((int32)FAngelscriptBinds::EOrder::Early - 1, []
+AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_ConfigEnums((int32)FAngelscriptBinds::EOrder::Early, []
 {
 	auto ETraceTypeQuery_ = FAngelscriptBinds::Enum("ETraceTypeQuery");
 	auto ECollisionChannel_ = FAngelscriptBinds::Enum("ECollisionChannel");

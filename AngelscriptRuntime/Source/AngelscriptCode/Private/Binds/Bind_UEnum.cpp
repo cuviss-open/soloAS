@@ -21,46 +21,30 @@
 static const FName NAME_ENUM_UnderlyingType("UnderlyingType");
 struct FEnumType : FAngelscriptType
 {
-	UEnum* Enum;
-
-	FEnumType(UEnum* InEnum)
-		: Enum(InEnum)
-	{}
-
 	bool IsPrimitive() const override
 	{
 		return true;
 	}
 
-	FString GetAngelscriptTypeName() const override
+	UEnum* GetUnrealEnum(const FAngelscriptTypeUsage& Usage) const
 	{
-		if (Enum == nullptr)
-		{
-			ensure(false); // Should not happen
-			return "int";
-		}
-		return Enum->GetName();
+		if (Usage.ScriptType == nullptr)
+			return nullptr;
+		return (UEnum*)Usage.ScriptType->GetUserData();
 	}
 
 	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
-		if (Enum != nullptr)
-			return Enum->GetName();
-		else if (Usage.ScriptClass != nullptr)
-			return ANSI_TO_TCHAR(Usage.ScriptClass->GetName());
+		if (Usage.ScriptType != nullptr)
+			return ANSI_TO_TCHAR(Usage.ScriptType->GetName());
 
 		ensure(false);
 		return TEXT("");
 	}
 
-	void* GetData() const override
-	{
-		return Enum;
-	}
-
 	bool CanCreateProperty(const FAngelscriptTypeUsage& Usage) const override
 	{
-		return Enum != nullptr || Usage.ScriptClass != nullptr;
+		return Usage.ScriptType != nullptr;
 	}
 
 	bool CanQueryPropertyType() const override
@@ -93,16 +77,16 @@ struct FEnumType : FAngelscriptType
 		if (PropertyEnum == nullptr)
 			return false;
 
-		auto* UsedEnum = Enum != nullptr ? Enum : (UEnum*)Usage.ScriptClass->GetUserData();
+		auto* UsedEnum = GetUnrealEnum(Usage);
 		return PropertyEnum == UsedEnum;
 	}
 
 	FProperty* CreateProperty(const FAngelscriptTypeUsage& Usage, const FPropertyParams& Params) const override
 	{
-		auto* UsedEnum = Enum != nullptr ? Enum : (UEnum*)Usage.ScriptClass->GetUserData();
+		auto* UsedEnum = GetUnrealEnum(Usage);
 		check(UsedEnum);
                                                                                                
-		if (Enum == nullptr)
+		if (IsScriptDeclaredEnum(Usage))
 		{
 			auto* EnumProp = CastFieldChecked<FEnumProperty>(
 				FEnumProperty::StaticClass()->Construct(Params.Outer, Params.PropertyName));
@@ -158,20 +142,16 @@ struct FEnumType : FAngelscriptType
 
 	bool IsTypeEquivalent(const FAngelscriptTypeUsage& Usage, const FAngelscriptTypeUsage& Other) const override
 	{
-		// C++ enums have individual type instances, so we don't need to check this
-		if (Enum != nullptr)
-			return true;
-
 		// If the scriptclass is identical we don't need to check it
-		if (Usage.ScriptClass == Other.ScriptClass)
+		if (Usage.ScriptType == Other.ScriptType)
 			return true;
 
 		// Shouldn't happen, safety check
-		if (Usage.ScriptClass == nullptr || Other.ScriptClass == nullptr)
+		if (Usage.ScriptType == nullptr || Other.ScriptType == nullptr)
 			return false;
 
 		// Compare script enums by name, because we are likely comparing for changes during a compile
-		if (((asCTypeInfo*)Usage.ScriptClass)->name == ((asCTypeInfo*)Other.ScriptClass)->name)
+		if (((asCTypeInfo*)Usage.ScriptType)->name == ((asCTypeInfo*)Other.ScriptType)->name)
 			return true;
 
 		return false;
@@ -272,7 +252,8 @@ struct FEnumType : FAngelscriptType
 		OutValue = InValue;
 		if (!OutValue.Contains(TEXT("::")))
 		{
-			FString EnumName = Enum != nullptr ? Enum->GetName() : ANSI_TO_TCHAR(Usage.ScriptClass->GetName());
+			UEnum* Enum = GetUnrealEnum(Usage);
+			FString EnumName = Enum != nullptr ? Enum->GetName() : ANSI_TO_TCHAR(Usage.ScriptType->GetName());
 			if (OutValue.Len() == 0)
 			{
 				if (Enum == nullptr)
@@ -326,7 +307,7 @@ struct FEnumType : FAngelscriptType
 
 	bool GetDebuggerValue(const FAngelscriptTypeUsage& Usage, void* Address, struct FDebuggerValue& Value) const override
 	{
-		auto* UsedEnum = Enum != nullptr ? Enum : (UEnum*)Usage.ScriptClass->GetUserData();
+		auto* UsedEnum = GetUnrealEnum(Usage);
 		int32 EnumValue = 0;
 
                                                                                                       
@@ -347,9 +328,15 @@ struct FEnumType : FAngelscriptType
 		return true;
 	}
 
+	bool IsScriptDeclaredEnum(const FAngelscriptTypeUsage& Usage) const
+	{
+		return Usage.ScriptType != nullptr && Usage.ScriptType->module != nullptr;
+	}
+
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		if (Enum == nullptr)
+		UEnum* Enum = GetUnrealEnum(Usage);
+		if (IsScriptDeclaredEnum(Usage))
 		{
 			// Script enums are _always_ 1 byte
 			check(GetValueSize(Usage) == 1);
@@ -395,8 +382,8 @@ struct FEnumType : FAngelscriptType
 
 	bool GetStringIdentifier(const FAngelscriptTypeUsage& Usage, void* Address, FString& OutString) const override
 	{
-		auto* UsedEnum = Enum != nullptr ? Enum : (UEnum*)Usage.ScriptClass->GetUserData();
-		if (UsedEnum == nullptr)
+		UEnum* Enum = GetUnrealEnum(Usage);
+		if (Enum == nullptr)
 			return false;
 
 		int32 EnumValue = 0;
@@ -409,7 +396,7 @@ struct FEnumType : FAngelscriptType
 		EnumValue = Usage.ResolvePrimitive<int8>(Address);
                                                                                                         
 
-		FString EnumName = UsedEnum->GetNameByValue(EnumValue).ToString();
+		FString EnumName = Enum->GetNameByValue(EnumValue).ToString();
 		OutString = EnumName;
 
 		return !EnumName.IsEmpty();
@@ -417,14 +404,14 @@ struct FEnumType : FAngelscriptType
 
 	bool FromStringIdentifier(const FAngelscriptTypeUsage& Usage, const FString& InString, void* BufferPtr) const override
 	{
-		auto* UsedEnum = Enum != nullptr ? Enum : (UEnum*)Usage.ScriptClass->GetUserData();
-		if (UsedEnum == nullptr)
+		UEnum* Enum = GetUnrealEnum(Usage);
+		if (Enum == nullptr)
 			return false;
 
                                                                                                    
 #if 0
                                                                                                  
-		int EnumValue = UsedEnum->GetValueByName(*InString);
+		int EnumValue = Enum->GetValueByName(*InString);
 		if (EnumValue != -1)
 		{
 			*(uint8*)BufferPtr = EnumValue;
@@ -437,10 +424,10 @@ struct FEnumType : FAngelscriptType
                                                                                                
 #endif
 		int64 EnumValue = 0;
-		const int32 EnumIndex = UsedEnum->GetIndexByName(FName(*InString));
+		const int32 EnumIndex = Enum->GetIndexByName(FName(*InString));
 		if (EnumIndex != INDEX_NONE)
 		{
-			EnumValue = UsedEnum->GetValueByIndex(EnumIndex);
+			EnumValue = Enum->GetValueByIndex(EnumIndex);
 		}
 		else if (!LexTryParseString(EnumValue, *InString))
 		{
@@ -484,6 +471,7 @@ bool ShouldBindEngineType(UEnum* Enum)
 AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_Enums((int32)FAngelscriptBinds::EOrder::Early-1, []
 {
 	auto& BindDB = FAngelscriptBindDatabase::Get();
+	FAngelscriptType::TYPE_UEnum = new FEnumType();
 
 	// Register each BlueprintType UEnum
 	for (UEnum* Enum : TObjectRange<UEnum>())
@@ -513,7 +501,6 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_Enums((int32)FAngelscriptBinds
 		}
 
 		// We need to create a type for it so we can use it
-		FAngelscriptType::Register(MakeShared<FEnumType>(Enum));
 		BindDB.BoundEnums.Add(Enum);
 
 #if WITH_EDITOR
@@ -524,7 +511,10 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_Enums((int32)FAngelscriptBinds
 #endif
 
 		if (auto* EnumScriptType = EnumBind.GetTypeInfo())
+		{
+			FAngelscriptManager::Get().BoundTypesForUnrealReflection.Add(Enum, (asCTypeInfo*)EnumScriptType);
 			EnumScriptType->SetUserData(Enum);
+		}
 	}
 
 	// Register a type finder into the type system that
@@ -537,105 +527,23 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_Enums((int32)FAngelscriptBinds
                                                                                                                 
 #if 0
                                                                                                               
-			Usage.Type = FAngelscriptType::GetByData(EnumProperty->Enum);
+			Usage = FAngelscriptTypeUsage::FromEnum(EnumProperty->Enum);
                                                                                                          
 #endif
-			Usage.Type = FAngelscriptType::GetByData(EnumProperty->GetEnum());
+			Usage = FAngelscriptTypeUsage::FromEnum(EnumProperty->GetEnum());
                                                                                                        
-			if (!Usage.Type.IsValid())
-			{
-                                                                                                                      
-#if 0
-                                                                                                                    
-				if (EnumProperty->Enum != nullptr && EnumProperty->Enum->GetOutermost() == FAngelscriptManager::GetPackage())
-                                                                                                               
-#endif
-				if (EnumProperty->GetEnum() != nullptr
-					&& EnumProperty->GetEnum()->GetOutermost() == FAngelscriptManager::GetPackage())
-                                                                                                             
-				{
-					// TODO: Right now this is never triggered from a context where performance matters,
-					// so we just look up the enum by name. If this changes we might want to do this mapping
-					// in a more optimized way.
-					auto* ScriptEnum = FAngelscriptManager::Get().Engine->allScriptDeclaredTypes.FindFirst(
-                                                                                                                     
-#if 0
-                                                                                                                   
-						TCHAR_TO_ANSI(*EnumProperty->Enum->GetName())
-                                                                                                              
-#endif
-						TCHAR_TO_ANSI(*EnumProperty->GetEnum()->GetName())
-                                                                                                            
-					);
-					if (ScriptEnum != nullptr)
-					{
-						Usage.Type = FAngelscriptType::GetScriptEnum();
-						Usage.ScriptClass = ScriptEnum;
-						return true;
-					}
-				}
-
-				return false;
-			}
-			else if (EnumProperty->GetUnderlyingProperty()->IsA<FByteProperty>())
-			{
-				Usage.TypeIndex = 1;
-				return true;
-			}
-                                                                                        
-			else if (EnumProperty->GetUnderlyingProperty()->IsA<FInt8Property>())
-			{
-				Usage.TypeIndex = 1;
-				return true;
-			}
-                                                                                      
-			else if (EnumProperty->GetUnderlyingProperty()->IsA<FIntProperty>())
-			{
-				Usage.TypeIndex = 4;
-				return true;
-			}
-			else
-			{
-				return false;
-			}
+			return Usage.IsValid();
 		}
 
 		FByteProperty* ByteProperty = CastField<FByteProperty>(Property);
 		if (ByteProperty != nullptr && ByteProperty->Enum != nullptr)
 		{
-			Usage.Type = FAngelscriptType::GetByData(ByteProperty->Enum);
-			if (!Usage.Type.IsValid())
-			{
-				if (ByteProperty->Enum != nullptr && ByteProperty->Enum->GetOutermost() == FAngelscriptManager::GetPackage())
-				{
-					// TODO: Right now this is never triggered from a context where performance matters,
-					// so we just look up the enum by name. If this changes we might want to do this mapping
-					// in a more optimized way.
-					auto* ScriptEnum = FAngelscriptManager::Get().Engine->allScriptDeclaredTypes.FindFirst(
-						TCHAR_TO_ANSI(*ByteProperty->Enum->GetName())
-					);
-					if (ScriptEnum != nullptr)
-					{
-						Usage.Type = FAngelscriptType::GetScriptEnum();
-						Usage.ScriptClass = ScriptEnum;
-						return true;
-					}
-				}
-
-				return false;
-			}
-			else
-			{
-				Usage.TypeIndex = 1;
-				return true;
-			}
+			Usage = FAngelscriptTypeUsage::FromEnum(ByteProperty->Enum);
+			return Usage.IsValid();
 		}
+
 		return false;
 	});
-
-	// Register a type that handles script enums generically
-	auto ScriptEnumType = MakeShared<FEnumType>(nullptr);
-	FAngelscriptType::SetScriptEnum(ScriptEnumType);
 });
 
 AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_EGetByNameFlags(FAngelscriptBinds::EOrder::Early, []

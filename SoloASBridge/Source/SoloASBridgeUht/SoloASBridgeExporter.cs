@@ -412,7 +412,11 @@ public static class SoloASBridgeExporter
         ushort functionBits = scriptCallable ? GetNativeFunctionTraitBits(worldContext != null) : (ushort)0;
         if (function.FunctionExportFlags.HasAnyFlags(UhtFunctionExportFlags.CustomThunk)
             || function.FunctionFlags.HasAnyFlags(EFunctionFlags.NetRequest)
+#if SOLOAS_UHT_SELF_OR_NATIVE_INTERFACE
+            || ownerStruct is UhtClass { ClassType: UhtClassType.NativeInterface or UhtClassType.Interface }
+#else
             || ownerStruct is UhtClass { NativeInterface: not null }
+#endif
             || ownerStruct is UhtClass nativeClass && nativeClass.ClassExportFlags.HasAnyFlags(UhtClassExportFlags.NoExport)
             || function.ParameterProperties.Span.ToArray().Any(parameter =>
                 parameter is UhtProperty property && (property.IsStaticArray || property is UhtInterfaceProperty)))
@@ -972,7 +976,9 @@ public static class SoloASBridgeExporter
         return false;
     }
     private static string NativeClassName(UhtClass owner) =>
-#if SOLOAS_UHT_NAMESPACES
+#if SOLOAS_UHT_SELF_OR_NATIVE_INTERFACE
+        owner.SelfOrNativeInterface.FullyQualifiedSourceName;
+#elif SOLOAS_UHT_NAMESPACES
         owner.Namespace.FullSourceName + owner.SourceName;
 #else
         owner.SourceName;

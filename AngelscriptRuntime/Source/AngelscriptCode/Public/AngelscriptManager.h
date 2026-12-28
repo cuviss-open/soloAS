@@ -12,6 +12,11 @@
                                                                                                           
 #include "UObject/CoreNetTypes.h"
 #include "Misc/CoreDelegates.h"
+                                                                                                       
+                                                                                                             
+#include "Misc/EngineVersionComparison.h"
+// SOLOAS-COMPAT-END
+                                                                                                     
 #include "ClassGenerator/AngelscriptAdditionalCompileChecks.h"
 
 #include "AngelscriptType.h"
@@ -151,6 +156,7 @@ private:
         FDelegateHandle, const AngelscriptCoreExtensionPoints::FExplicitReloadRequest&,
         TFunctionRef<void(const AngelscriptCoreExtensionPoints::FReloadResultView&)>, FString&);
     friend AngelscriptCoreExtensionPoints::ERemoveResult AngelscriptCoreExtensionPoints::UnregisterExplicitReloadClient(FDelegateHandle);
+    friend class FCoreExecutionBudgetAdmissionOrderTest;
     AngelscriptCoreExtensionPoints::EReloadAdmission TryExplicitReloadRequest(
         const AngelscriptCoreExtensionPoints::FExplicitReloadRequest& Request,
         TFunctionRef<void(const AngelscriptCoreExtensionPoints::FReloadResultView&)> Complete,
@@ -324,6 +330,16 @@ public:
 	// Can be filled by the game module to provide additional compile checks in editor
 	// depending on what code class is being compiled.
 	TMap<UClass*, TSharedPtr<FAngelscriptAdditionalCompileChecks>> AdditionalCompileChecks;
+
+                                                                                                                      
+                                                                                                               
+#if UE_VERSION_OLDER_THAN(5, 8, 0)
+	TMap<UObject*, class asCTypeInfo*> BoundTypesForUnrealReflection;
+#else
+	TCompactMap<UObject*, class asCTypeInfo*> BoundTypesForUnrealReflection;
+#endif
+// SOLOAS-COMPAT-END
+                                                                                                                    
 
 	struct FFilenamePair
 	{

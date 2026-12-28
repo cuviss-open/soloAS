@@ -19,14 +19,14 @@ UScriptStruct* FGetBoxSphereBounds3f::Get()
 
 struct FBoxSphereBounds3fType : TAngelscriptCoreStructType<FBoxSphereBounds3f, FGetBoxSphereBounds3f>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("FBoxSphereBounds3f");
 	}
 
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		return true;
 	}
 };
@@ -38,7 +38,8 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FBoxSphereBounds3f(FAngelscrip
 	Flags.ExtraFlags |= asOBJ_BASICMATHTYPE;
 
 	auto FBoxSphereBounds3f_ = FAngelscriptBinds::ValueClass<FBoxSphereBounds3f>("FBoxSphereBounds3f", Flags);
-	FAngelscriptType::Register(MakeShared<FBoxSphereBounds3fType>());
+	FAngelscriptType::Register(FBoxSphereBounds3f_, new FBoxSphereBounds3fType());
+	FBoxSphereBounds3f_.SetTypeUserData(FGetBoxSphereBounds3f::Get());
 
 	FBoxSphereBounds3f_.Constructor("void f()", [](FBoxSphereBounds3f* Address)
 	{

@@ -26,7 +26,11 @@
 #include "Engine/EngineBaseTypes.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
+// SOLOAS-COMPAT-BEGIN(<5.9) UE 5.9 moves Cascade ParticleSystemManager out of Engine [test: Editor build] [id: CS.Compatibility.ManualBindCore.Bind_FTickFunction.ParticleSystemManager]
+#if ENGINE_MAJOR_VERSION < 5 || (ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION < 9)
 #include "Particles/ParticleSystemManager.h"
+#endif
+// SOLOAS-COMPAT-END
 #include "Components/SkeletalMeshComponent.h"
 
 template<typename T>
@@ -99,7 +103,11 @@ MANUAL_BIND_TICK_FUNCTION(FEndPhysicsTickFunction)
 // MANUAL_BIND_TICK_FUNCTION(FMassProcessingPhase)
 // MANUAL_BIND_TICK_FUNCTION(FMoverDynamicBasedMovementTickFunction)
 // MANUAL_BIND_TICK_FUNCTION(FNiagaraWorldManagerTickFunction)
+// SOLOAS-COMPAT-BEGIN(<5.9) UE 5.9 moves Cascade ParticleSystemManager out of Engine [test: Editor build] [id: CS.Compatibility.ManualBindCore.Bind_FTickFunction.ParticleSystemManager]
+#if ENGINE_MAJOR_VERSION < 5 || (ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION < 9)
 MANUAL_BIND_TICK_FUNCTION(FParticleSystemWorldManagerTickFunction)
+#endif
+// SOLOAS-COMPAT-END
 // MANUAL_BIND_TICK_FUNCTION(FScheduleBeginTickFunction)
 // MANUAL_BIND_TICK_FUNCTION(FScheduleEndTickFunction)
 // MANUAL_BIND_TICK_FUNCTION(FScheduleTickFunction)

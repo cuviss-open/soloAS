@@ -3,6 +3,7 @@
 #include "Compat/SoloASRuntimeCompat.h"
                                                                                                        
 #include "AngelscriptManager.h"
+#include "AngelscriptSettings.h"
 #include "AngelscriptType.h"
 
                                                                                                                      
@@ -242,21 +243,22 @@ ANGELSCRIPTCODE_API void ReturnAngelscriptEventCallParms(void* EventCall, void* 
 	((FScriptCall*)EventCall)->ExecuteCleanup();
 }
 
-void BindPushArgument(FAngelscriptManager& Manager, const FString& PushTypeName, TSharedPtr<FAngelscriptType> Type)
+void BindPushArgument(FAngelscriptManager& Manager, const FString& PushTypeName, const FAngelscriptTypeUsage& Type)
 {
 	Manager.BoundBlueprintEventArgumentSpecializations.Add(PushTypeName);
 
 	// Create a 'push argument' function
-	TSharedPtr<FAngelscriptType>* TypePtr = new TSharedPtr<FAngelscriptType>(Type);
+	FAngelscriptTypeUsage* TypePtr = new FAngelscriptTypeUsage(Type);
+	TypePtr->bIsReference = false;
+	TypePtr->bIsConst = false;
+
 	FString Decl = FString::Printf(TEXT("void __Evt_PushArgument__%s(const %s& if_handle_then_const Value)"),
 		*PushTypeName,
-		*Type->GetAngelscriptDeclaration(FAngelscriptTypeUsage::DefaultUsage, FAngelscriptType::FunctionArgument));
+		*Type.GetAngelscriptDeclaration(FAngelscriptType::FunctionArgument));
 
 	FAngelscriptBinds::BindGlobalFunction(Decl, [](void* ArgumentRef)
 	{
-		FAngelscriptTypeUsage Type;
-		Type.Type = *FAngelscriptManager::GetCurrentFunctionUserData<TSharedPtr<FAngelscriptType>>();
-
+		FAngelscriptTypeUsage Type = *FAngelscriptManager::GetCurrentFunctionUserData<FAngelscriptTypeUsage>();
 		CurrentCall().PushArgument(Type, ArgumentRef);
 	}, TypePtr);
 	SCRIPT_NATIVE_PUSH_ARG();
@@ -264,69 +266,56 @@ void BindPushArgument(FAngelscriptManager& Manager, const FString& PushTypeName,
 	// Create a 'push argument ref' function
 	Decl = FString::Printf(TEXT("void __Evt_PushArgumentRef__%s(%s& Value)"),
 		*PushTypeName,
-		*Type->GetAngelscriptDeclaration(FAngelscriptTypeUsage::DefaultUsage, FAngelscriptType::FunctionArgument));
+		*Type.GetAngelscriptDeclaration(FAngelscriptType::FunctionArgument));
 
 	FAngelscriptBinds::BindGlobalFunction(Decl, [](void* ArgumentRef)
 	{
-		FAngelscriptTypeUsage Type;
-		Type.Type = *FAngelscriptManager::GetCurrentFunctionUserData<TSharedPtr<FAngelscriptType>>();
+		FAngelscriptTypeUsage Type = *FAngelscriptManager::GetCurrentFunctionUserData<FAngelscriptTypeUsage>();
 		Type.bIsReference = true;
-		Type.bIsConst = false;
 
 		CurrentCall().PushArgument(Type, &ArgumentRef);
 	}, TypePtr);
 	SCRIPT_NATIVE_PUSH_ARG_REF();
 }
 
-void BindAliasedPushArgument(FAngelscriptManager& Manager, const FString& Alias, const FString& RealType)
+void BindAliasedPushArgument(FAngelscriptManager& Manager, const FString& PushTypeName, const FAngelscriptType* Type)
 {
-	if (Manager.BoundBlueprintEventArgumentSpecializations.Contains(Alias))
+	if (Manager.BoundBlueprintEventArgumentSpecializations.Contains(PushTypeName))
 		return;
 
-	auto Type = FAngelscriptType::GetByAngelscriptTypeName(RealType);
-	BindPushArgument(Manager, Alias, Type);
+	FAngelscriptTypeUsage Usage;
+	Usage.Type = Type;
+	BindPushArgument(Manager, PushTypeName, Usage);
 }
 
 AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_BlueprintEvents(FAngelscriptBinds::EOrder::Late, []
 {
 	auto& Manager = FAngelscriptManager::Get();
-	auto& Types = FAngelscriptType::GetTypes();
-	for (auto Type : Types)
-	{
-		if (!Type->DescribesCompleteType(FAngelscriptTypeUsage::DefaultUsage))
-			continue;
-
-		// We need specific operations to be able to use this as an event argument
-		if (!Type->CanConstruct(FAngelscriptTypeUsage::DefaultUsage))
-			continue;
-		if (!Type->CanCopy(FAngelscriptTypeUsage::DefaultUsage))
-			continue;
-		if (!Type->CanDestruct(FAngelscriptTypeUsage::DefaultUsage))
-			continue;
-
-		FString PushTypeName = Type->GetAngelscriptTypeName();
-		BindPushArgument(Manager, PushTypeName, Type);
-	}
 
 	// Make sure aliased arguments are bound
-	BindAliasedPushArgument(Manager, TEXT("int32"), TEXT("int32"));
-	BindAliasedPushArgument(Manager, TEXT("uint32"), TEXT("uint32"));
-	BindAliasedPushArgument(Manager, TEXT("float32"), TEXT("float32"));
-	BindAliasedPushArgument(Manager, TEXT("float64"), TEXT("float64"));
+	BindAliasedPushArgument(Manager, TEXT("int"), FAngelscriptType::TYPE_int32);
+	BindAliasedPushArgument(Manager, TEXT("int64"), FAngelscriptType::TYPE_int64);
+	BindAliasedPushArgument(Manager, TEXT("int16"), FAngelscriptType::TYPE_int16);
+	BindAliasedPushArgument(Manager, TEXT("int8"), FAngelscriptType::TYPE_int8);
+	BindAliasedPushArgument(Manager, TEXT("int32"), FAngelscriptType::TYPE_int32);
+	BindAliasedPushArgument(Manager, TEXT("uint"), FAngelscriptType::TYPE_uint32);
+	BindAliasedPushArgument(Manager, TEXT("uint64"), FAngelscriptType::TYPE_uint64);
+	BindAliasedPushArgument(Manager, TEXT("uint16"), FAngelscriptType::TYPE_uint16);
+	BindAliasedPushArgument(Manager, TEXT("uint8"), FAngelscriptType::TYPE_uint8);
+	BindAliasedPushArgument(Manager, TEXT("uint32"), FAngelscriptType::TYPE_uint32);
+	BindAliasedPushArgument(Manager, TEXT("bool"), FAngelscriptType::TYPE_bool);
+	BindAliasedPushArgument(Manager, TEXT("float32"), FAngelscriptType::TYPE_float32);
+	BindAliasedPushArgument(Manager, TEXT("float64"), FAngelscriptType::TYPE_float64);
+
+	if (FAngelscriptManager::ConfigSettings->bScriptFloatIsFloat64)
+		BindAliasedPushArgument(Manager, TEXT("float"), FAngelscriptType::TYPE_float64);
+	else
+		BindAliasedPushArgument(Manager, TEXT("float"), FAngelscriptType::TYPE_float32);
 
 	// Bind a generic 'push argument' function that does a runtime type lookup
 	FAngelscriptBinds::BindGlobalFunction("void __Evt_PushArgument(const ?& Value)", [](void* ArgumentRef, int ArgumentType)
 	{
 		FAngelscriptTypeUsage Type = FAngelscriptTypeUsage::FromTypeId(ArgumentType);
-
-		if (!Type.CanConstruct() || !Type.CanCopy() || !Type.CanDestruct())
-		{
-			ensure(false);
-			CurrentCall().ResetArguments();
-			FAngelscriptManager::Throw("Attempted to push invalid event argument type.");
-			return;
-		}
-
 		CurrentCall().PushArgument(Type, ArgumentRef);
 	});
 	SCRIPT_NATIVE_PUSH_ARG();
@@ -336,14 +325,6 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_BlueprintEvents(FAngelscriptBi
 	[](void* ArgumentRef, int ArgumentType)
 	{
 		FAngelscriptTypeUsage Type = FAngelscriptTypeUsage::FromTypeId(ArgumentType);
-		if (!Type.CanConstruct() || !Type.CanCopy() || !Type.CanDestruct())
-		{
-			ensure(false);
-			CurrentCall().ResetArguments();
-			FAngelscriptManager::Throw("Attempted to push invalid event argument type.");
-			return;
-		}
-
 		Type.bIsReference = true;
 		Type.bIsConst = false;
 
@@ -472,7 +453,7 @@ static const FName NAME_Event_AllowAngelscriptOverride("AllowAngelscriptOverride
 static const FName NAME_Event_ScriptCallable("ScriptCallable");
 
 void BindBlueprintEvent(
-	TSharedRef<FAngelscriptType> InType,
+	const FAngelscriptTypeUsage& InType,
 	UFunction* Function,
 	FAngelscriptMethodBind& DBBind
 #if !AS_USE_BIND_DB
@@ -530,7 +511,7 @@ void BindBlueprintEvent(
 
 	if (Signature.TargetType == FAngelscriptFunctionSignature::EBindTargetType::GlobalFunction)
 	{
-		Sig->StaticObject = InType->GetClass(FAngelscriptTypeUsage::DefaultUsage)->GetDefaultObject(false);
+		Sig->StaticObject = InType.GetClass()->GetDefaultObject(false);
 
 		FAngelscriptBinds::FNamespace Namespace(Signature.ClassName);
 		int32 FunctionId = FAngelscriptBinds::BindGlobalFunctionDirect(Signature.Declaration,
@@ -539,10 +520,8 @@ void BindBlueprintEvent(
 	}
 	else if (Signature.TargetType == FAngelscriptFunctionSignature::EBindTargetType::MixinMethod)
 	{
-		Sig->StaticObject = InType->GetClass(FAngelscriptTypeUsage::DefaultUsage)->GetDefaultObject(false);
-
-		Sig->MixinType = FAngelscriptTypeUsage();
-		Sig->MixinType.Type = InType;
+		Sig->StaticObject = InType.GetClass()->GetDefaultObject(false);
+		Sig->MixinType = InType;
 
 		int32 FunctionId = FAngelscriptBinds::BindMethodDirect(
 			Signature.ClassName,
@@ -552,7 +531,7 @@ void BindBlueprintEvent(
 	}
 	else if (Signature.TargetType == FAngelscriptFunctionSignature::EBindTargetType::Method)
 	{
-		int32 FunctionId = FAngelscriptBinds::BindMethodDirect(InType->GetAngelscriptTypeName(),
+		int32 FunctionId = FAngelscriptBinds::BindMethodDirect(InType.GetAngelscriptTypeName(),
 			Signature.Declaration,
 			asFUNCTION(CallEventWithSignature), asCALL_GENERIC, FASBindFunctionPointers{}, Sig);
 		Signature.ModifyScriptFunction(FunctionId);
@@ -677,8 +656,21 @@ void CallSparseDelegate(asIScriptGeneric* InGeneric)
 	}
 }
 
-void BindDelegateEvent(FAngelscriptBinds& Delegate_, UFunction* Function, bool bIsMulticast, bool bIsSparse)
+void BindDelegateEvent(
+	FAngelscriptBinds& Delegate_,
+	UFunction* Function,
+#if AS_USE_BIND_DB
+	const FAngelscriptDelegateBind& DBBind,
+#else
+	FAngelscriptDelegateBind& DBBind,
+#endif
+	bool bIsMulticast, bool bIsSparse)
 {
+#if AS_USE_BIND_DB
+	if (DBBind.Declaration.IsEmpty())
+		return;
+#endif
+
 	FAngelscriptTypeUsage ReturnType;
 	TArray<FAngelscriptTypeUsage> ArgumentTypes;
 	TArray<FString> ArgumentNames;
@@ -706,6 +698,8 @@ void BindDelegateEvent(FAngelscriptBinds& Delegate_, UFunction* Function, bool b
 		else
 		{
 			ArgumentTypes.Add(Type);
+
+#if !AS_USE_BIND_DB
 			ArgumentNames.Add(Property->GetName());
 
 			// This is a hack!
@@ -724,6 +718,15 @@ void BindDelegateEvent(FAngelscriptBinds& Delegate_, UFunction* Function, bool b
 				ArgumentNames.Last() = TEXT("in ") + ArgumentNames.Last();
 			}
                                                                                                                              
+#else
+                                                                                                                             
+			if ((Property->PropertyFlags & CPF_OutParm) && (Property->PropertyFlags & CPF_ConstParm))
+			{
+				ArgumentTypes.Last().bIsReference = true;
+				ArgumentTypes.Last().bIsConst = true;
+			}
+                                                                                                                           
+#endif
 		}
 	}
 
@@ -751,27 +754,47 @@ void BindDelegateEvent(FAngelscriptBinds& Delegate_, UFunction* Function, bool b
 
 	if (bIsSparse)
 	{
+#if !AS_USE_BIND_DB
+		DBBind.Declaration = FAngelscriptType::BuildFunctionDeclaration(ReturnType, TEXT("Broadcast"), ArgumentTypes, ArgumentNames, ArgumentDefaults, true);
+#endif
+
 		Delegate_.GenericMethod(
-			FAngelscriptType::BuildFunctionDeclaration(ReturnType, TEXT("Broadcast"), ArgumentTypes, ArgumentNames, ArgumentDefaults, true),
+			DBBind.Declaration,
 			&CallSparseDelegate, Sig);
 		FAngelscriptBinds::SetPreviousBindUnsafeDuringConstruction(true);
 	}
 	else if (bIsMulticast)
 	{
+#if !AS_USE_BIND_DB
+		DBBind.Declaration = FAngelscriptType::BuildFunctionDeclaration(ReturnType, TEXT("Broadcast"), ArgumentTypes, ArgumentNames, ArgumentDefaults, true);
+#endif
+
 		Delegate_.GenericMethod(
-			FAngelscriptType::BuildFunctionDeclaration(ReturnType, TEXT("Broadcast"), ArgumentTypes, ArgumentNames, ArgumentDefaults, true),
+			DBBind.Declaration,
 			&CallDelegateEvent<true,false>, Sig);
 		FAngelscriptBinds::SetPreviousBindUnsafeDuringConstruction(true);
 	}
 	else
 	{
+#if !AS_USE_BIND_DB
+		DBBind.Declaration = FAngelscriptType::BuildFunctionDeclaration(FAngelscriptTypeUsage(), TEXT(""), ArgumentTypes, ArgumentNames, ArgumentDefaults, true);
+		bool bRemovedReturnType = DBBind.Declaration.RemoveFromStart(TEXT("void ("));
+		check(bRemovedReturnType);
+#endif
+
+		FString ReturnDecl;
+		if (ReturnType.IsValid())
+			ReturnDecl = ReturnType.GetAngelscriptDeclaration(FAngelscriptType::EAngelscriptDeclarationMode::FunctionReturnValue);
+		else
+			ReturnDecl = TEXT("void");
+
 		Delegate_.GenericMethod(
-			FAngelscriptType::BuildFunctionDeclaration(ReturnType, TEXT("Execute"), ArgumentTypes, ArgumentNames, ArgumentDefaults, true) + TEXT(" allow_discard"),
+			ReturnDecl + TEXT(" Execute(") + DBBind.Declaration,
 			&CallDelegateEvent<false,true>, Sig);
 		FAngelscriptBinds::SetPreviousBindUnsafeDuringConstruction(true);
 
 		Delegate_.GenericMethod(
-			FAngelscriptType::BuildFunctionDeclaration(ReturnType, TEXT("ExecuteIfBound"), ArgumentTypes, ArgumentNames, ArgumentDefaults, true) + TEXT(" allow_discard"),
+			ReturnDecl + TEXT(" ExecuteIfBound(") + DBBind.Declaration,
 			&CallDelegateEvent<false,false>, Sig);
 		FAngelscriptBinds::SetPreviousBindUnsafeDuringConstruction(true);
 	}

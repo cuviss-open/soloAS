@@ -2611,31 +2611,6 @@ void asCContext::ExecuteNext()
 					m_regs.programPointer += 2;
 					CallScriptFunction(func);
 				}
-				else if( func->funcType == asFUNC_DELEGATE )
-				{
-					// Push the object pointer on the stack. There is always a reserved space for this so
-					// we don't don't need to worry about overflowing the allocated memory buffer
-					asASSERT( m_regs.stackPointer - AS_PTR_SIZE >= m_stackBlocks[m_stackIndex] );
-					m_regs.stackPointer -= AS_PTR_SIZE;
-					*(asPWORD*)m_regs.stackPointer = asPWORD(func->objForDelegate);
-
-					// Call the delegated method
-					if( func->funcForDelegate->funcType == asFUNC_SYSTEM )
-					{
-						m_regs.stackPointer += CallSystemFunction(func->funcForDelegate->id, this);
-
-						// Update program position after the call so the line number
-						// is correct in case the system function queries it
-						m_regs.programPointer += 2;
-					}
-					else
-					{
-						m_regs.programPointer += 2;
-
-						// TODO: run-time optimize: The true method could be figured out when creating the delegate
-						CallInterfaceMethod(func->funcForDelegate);
-					}
-				}
 				else
 				{
 					asASSERT( func->funcType == asFUNC_SYSTEM );
@@ -3887,31 +3862,6 @@ void asCContext::ExecuteNext()
 				{
 					m_regs.programPointer++;
 					CallScriptFunction(func);
-				}
-				else if( func->funcType == asFUNC_DELEGATE )
-				{
-					// Push the object pointer on the stack. There is always a reserved space for this so
-					// we don't don't need to worry about overflowing the allocated memory buffer
-					asASSERT( m_regs.stackPointer - AS_PTR_SIZE >= m_stackBlocks[m_stackIndex] );
-					m_regs.stackPointer -= AS_PTR_SIZE;
-					*(asPWORD*)m_regs.stackPointer = asPWORD(func->objForDelegate);
-
-					// Call the delegated method
-					if( func->funcForDelegate->funcType == asFUNC_SYSTEM )
-					{
-						m_regs.stackPointer += CallSystemFunction(func->funcForDelegate->id, this);
-
-						// Update program position after the call so the line number
-						// is correct in case the system function queries it
-						m_regs.programPointer++;
-					}
-					else
-					{
-						m_regs.programPointer++;
-
-						// TODO: run-time optimize: The true method could be figured out when creating the delegate
-						CallInterfaceMethod(func->funcForDelegate);
-					}
 				}
 				else
 				{
@@ -5298,7 +5248,7 @@ int asCContext::GetExceptionLineNumber(int *column, const char **sectionName)
 	if( sectionName )
 	{
 		// The section index can be -1 if the exception was raised in a generated function, e.g. $fact for templates
-		if( m_exceptionSectionIdx >= 0 )
+		if( m_exceptionSectionIdx >= 0 && asUINT(m_exceptionSectionIdx) < m_engine->scriptSectionNames.GetLength() )
 			*sectionName = m_engine->scriptSectionNames[m_exceptionSectionIdx]->AddressOf();
 		else
 			*sectionName = 0;
@@ -5715,7 +5665,7 @@ void *asCContext::GetAddressOfVar(asUINT varIndex, asUINT stackLevel)
 				if( stackPos == pos )
 				{
 					// The right argument was found. Is this a reference parameter?
-					if( func->inOutFlags[n] != asTM_NONE )
+					if( func->CompileData->inOutFlags[n] != asTM_NONE )
 						onHeap = true;
 
 					break;

@@ -19,7 +19,7 @@ struct TPrimitiveAngelscriptType : public TAngelscriptPODType<NativeType>
 		return true;
 	}
 
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("");
 	}
@@ -115,7 +115,7 @@ struct TPrimitiveAngelscriptType : public TAngelscriptPODType<NativeType>
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FAngelscriptType::FCppForm& OutCppForm) const override
 	{
 		OutCppForm.bIsPrimitive = true;
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		return true;
 	}
 #endif
@@ -160,7 +160,7 @@ struct TIntegralAngelscriptType : TNumericAngelscriptType<NativeType, PropertyTy
 
 struct FIntType : TIntegralAngelscriptType<int32, FIntProperty>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("int");
 	}
@@ -175,7 +175,7 @@ struct FIntType : TIntegralAngelscriptType<int32, FIntProperty>
 
 struct FUIntType : TIntegralAngelscriptType<uint32, FUInt32Property>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("uint");
 	}
@@ -192,7 +192,7 @@ static const FName NAME_Property_Bool_DeprecatedProperty("DeprecatedProperty");
 static const FName NAME_Property_Bool_DeprecationMessage("DeprecationMessage");
 struct FBoolType : TPrimitiveAngelscriptType<bool, FBoolProperty>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("bool");
 	}
@@ -356,7 +356,7 @@ struct FFloatType : TNumericAngelscriptType<float, FFloatProperty>
 	FString Typename;
 	FFloatType(const FString& InTypename) : Typename(InTypename) {}
 
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return Typename;
 	}
@@ -414,7 +414,7 @@ struct FDoubleType : TNumericAngelscriptType<double, FDoubleProperty>
 	FString Typename;
 	FDoubleType(const FString& InTypename) : Typename(InTypename) {}
 
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return Typename;
 	}
@@ -469,7 +469,7 @@ struct FDoubleType : TNumericAngelscriptType<double, FDoubleProperty>
 
 struct FInt64Type : TIntegralAngelscriptType<int64, FInt64Property>
 {
-	virtual FString GetAngelscriptTypeName() const
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("int64");
 	}
@@ -477,7 +477,7 @@ struct FInt64Type : TIntegralAngelscriptType<int64, FInt64Property>
 
 struct FUInt64Type : TIntegralAngelscriptType<uint64, FUInt64Property>
 {
-	virtual FString GetAngelscriptTypeName() const
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("uint64");
 	}
@@ -485,7 +485,7 @@ struct FUInt64Type : TIntegralAngelscriptType<uint64, FUInt64Property>
 
 struct FInt16Type : TIntegralAngelscriptType<int16, FInt16Property>
 {
-	virtual FString GetAngelscriptTypeName() const
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("int16");
 	}
@@ -493,7 +493,7 @@ struct FInt16Type : TIntegralAngelscriptType<int16, FInt16Property>
 
 struct FUInt16Type : TIntegralAngelscriptType<uint16, FUInt16Property>
 {
-	virtual FString GetAngelscriptTypeName() const
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("uint16");
 	}
@@ -501,7 +501,7 @@ struct FUInt16Type : TIntegralAngelscriptType<uint16, FUInt16Property>
 
 struct FInt8Type : TIntegralAngelscriptType<int8, FInt8Property>
 {
-	virtual FString GetAngelscriptTypeName() const
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("int8");
 	}
@@ -509,7 +509,7 @@ struct FInt8Type : TIntegralAngelscriptType<int8, FInt8Property>
 
 struct FUInt8Type : TIntegralAngelscriptType<uint8, FByteProperty>
 {
-	virtual FString GetAngelscriptTypeName() const
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("uint8");
 	}
@@ -532,14 +532,14 @@ struct FUnrealFloatParamExtendedToDoubleType : TNumericAngelscriptType<float, FF
 	FString Typename;
 	FUnrealFloatParamExtendedToDoubleType(const FString& InTypename) : Typename(InTypename) {}
 
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return Typename;
 	}
 
 	bool GetDebuggerValue(const FAngelscriptTypeUsage& Usage, void* Address, struct FDebuggerValue& Value) const
 	{
-		Value.Usage = FAngelscriptTypeUsage(FAngelscriptType::ScriptDoubleType());
+		Value.Usage.Type = FAngelscriptType::TYPE_float64;
 		Value.Type = Value.Usage.GetAngelscriptDeclaration();
 		Value.Value = LexToString(Usage.ResolvePrimitive<double>(Address));
 		Value.Address = Address;
@@ -660,51 +660,49 @@ static double AS_NAN_dbl = NAN;
 
 AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_PrimitiveTypes(FAngelscriptBinds::EOrder::Early, []
 {
-	auto IntType = MakeShared<FIntType>();
-	FAngelscriptType::Register(IntType);
+	FAngelscriptType::TYPE_int8 = new FInt8Type();
+	FAngelscriptType::RegisterWithoutTypeInfo(FAngelscriptType::TYPE_int8);
 
-	auto UIntType = MakeShared<FUIntType>();
-	FAngelscriptType::Register(UIntType);
+	FAngelscriptType::TYPE_int16 = new FInt16Type();
+	FAngelscriptType::RegisterWithoutTypeInfo(FAngelscriptType::TYPE_int16);
 
-	FAngelscriptType::Register(MakeShared<FInt64Type>());
-	FAngelscriptType::Register(MakeShared<FUInt64Type>());
-	FAngelscriptType::Register(MakeShared<FInt16Type>());
-	FAngelscriptType::Register(MakeShared<FUInt16Type>());
-	FAngelscriptType::Register(MakeShared<FInt8Type>());
-	FAngelscriptType::Register(MakeShared<FUInt8Type>());
+	FAngelscriptType::TYPE_int32 = new FIntType();
+	FAngelscriptType::RegisterWithoutTypeInfo(FAngelscriptType::TYPE_int32);
+
+	FAngelscriptType::TYPE_int64 = new FInt64Type();
+	FAngelscriptType::RegisterWithoutTypeInfo(FAngelscriptType::TYPE_int64);
+
+	FAngelscriptType::TYPE_uint8 = new FUInt8Type();
+	FAngelscriptType::RegisterWithoutTypeInfo(FAngelscriptType::TYPE_uint8);
+
+	FAngelscriptType::TYPE_uint16 = new FUInt16Type();
+	FAngelscriptType::RegisterWithoutTypeInfo(FAngelscriptType::TYPE_uint16);
+
+	FAngelscriptType::TYPE_uint32 = new FUIntType();
+	FAngelscriptType::RegisterWithoutTypeInfo(FAngelscriptType::TYPE_uint32);
+
+	FAngelscriptType::TYPE_uint64 = new FUInt64Type();
+	FAngelscriptType::RegisterWithoutTypeInfo(FAngelscriptType::TYPE_uint64);
 
 	auto* ConfigSettings = GetDefault<UAngelscriptSettings>();
 
-	auto BoolType = MakeShared<FBoolType>();
-	FAngelscriptType::ScriptBoolType() = BoolType;
-	FAngelscriptType::Register(BoolType);
+	FAngelscriptType::TYPE_bool = new FBoolType();
+	FAngelscriptType::RegisterWithoutTypeInfo(FAngelscriptType::TYPE_bool);
 
-	auto FloatType = MakeShared<FFloatType>(
+	FAngelscriptType::TYPE_float32 = new FFloatType(
 		ConfigSettings->bScriptFloatIsFloat64 ? TEXT("float32") : TEXT("float")
 	);
-	FAngelscriptType::ScriptFloatType() = FloatType;
-	FAngelscriptType::Register(FloatType);
+	FAngelscriptType::RegisterWithoutTypeInfo(FAngelscriptType::TYPE_float32);
 
-	auto DoubleType = MakeShared<FDoubleType>(
+	FAngelscriptType::TYPE_float64 = new FDoubleType(
 		ConfigSettings->bScriptFloatIsFloat64 ? TEXT("float") : TEXT("float64")
 	);
-	FAngelscriptType::ScriptDoubleType() = DoubleType;
-	FAngelscriptType::Register(DoubleType);
+	FAngelscriptType::RegisterWithoutTypeInfo(FAngelscriptType::TYPE_float64);
 
-	auto ExtendedType = MakeShared<FUnrealFloatParamExtendedToDoubleType>(
+	FAngelscriptType::TYPE_FloatParamExtendedToDouble = new FUnrealFloatParamExtendedToDoubleType(
 		ConfigSettings->bScriptFloatIsFloat64 ? TEXT("float") : TEXT("float64")
 	);
-	FAngelscriptType::ScriptFloatParamExtendedToDoubleType() = ExtendedType;
-
-	// Make sure all the aliased types will be found correctly
-	FAngelscriptType::RegisterAlias(TEXT("double"), DoubleType);
-	FAngelscriptType::RegisterAlias(TEXT("int32"), IntType);
-	FAngelscriptType::RegisterAlias(TEXT("uint32"), UIntType);
-
-	if (ConfigSettings->bScriptFloatIsFloat64)
-		FAngelscriptType::RegisterAlias(TEXT("float64"), DoubleType);
-	else
-		FAngelscriptType::RegisterAlias(TEXT("float32"), FloatType);
+	FAngelscriptType::RegisterWithoutTypeInfo(FAngelscriptType::TYPE_FloatParamExtendedToDouble);
 
 	FAngelscriptBinds::BindGlobalVariable("const uint8 MIN_uint8", &AS_MIN_uint8);
 	FAngelscriptBinds::SetPreviousBoundGlobalVariablePureConstant(AS_MIN_uint8);

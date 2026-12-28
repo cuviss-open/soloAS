@@ -159,11 +159,11 @@ public:
 	static bool floatIsFloat64;
 
 protected:
-	// Base object type
-	eTokenType tokenType;
-
 	// Behaviour type
 	asCTypeInfo *typeInfo;
+
+	// Base object type
+	eTokenType tokenType;
 
 	// Top level
 	bool isReference:1;

@@ -19,7 +19,7 @@ soloAS 是一个为设计而生的 Unreal 脚本系统。它以原版引擎插�
 ## 包含的插件
 
 
-支持原版 Unreal Engine 5.7.4 / 5.8.4。Windows 从源码包编译前，请先按[说明](AngelscriptAutoBind/ThirdParty/libffi/README.md)构建 libffi。
+支持原版 Unreal Engine 5.8.4 / 5.9.0。Windows 从源码包编译前，请先按[说明](AngelscriptAutoBind/ThirdParty/libffi/README.md)构建 libffi。
 
 <!-- soloas-plugins:start -->
 | 源码包中的目录 | 插件身份 | 用途 / 启用方式 |

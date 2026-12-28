@@ -160,8 +160,8 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind RegisterAliases(int32(FAngelscriptB
         {
             // EBindTargetType::Method; the public database stores its stable integral value.
             if (Method.BindTargetType != 2 || Method.WorldContextArgument >= 0) continue;
-            const auto CanonicalType = FAngelscriptType::GetByAngelscriptTypeName(Class.TypeName);
-            UClass* Owner = CanonicalType ? CanonicalType->GetClass(FAngelscriptTypeUsage::DefaultUsage) : nullptr;
+            const FAngelscriptTypeUsage CanonicalUsage = Engine ? FAngelscriptTypeUsage::FromTypeId(Engine->GetTypeIdByDecl(TCHAR_TO_ANSI(*Class.TypeName))) : FAngelscriptTypeUsage();
+            UClass* Owner = CanonicalUsage.IsValid() ? CanonicalUsage.GetClass() : nullptr;
             UFunction* Function = Owner ? Owner->FindFunctionByName(FName(*Method.UnrealPath)) : nullptr;
             if (!Function || !Function->HasAllFunctionFlags(FUNC_Native | FUNC_BlueprintEvent)
                 || Function->HasAnyFunctionFlags(FUNC_Static | FUNC_NetFuncFlags)

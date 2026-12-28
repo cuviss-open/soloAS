@@ -7,7 +7,7 @@
 
 struct FVector4Type : TAngelscriptBaseStructType<FVector4>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("FVector4");
 	}
@@ -22,7 +22,7 @@ struct FVector4Type : TAngelscriptBaseStructType<FVector4>
 
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		return true;
 	}
 };
@@ -82,8 +82,8 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FVector4(FAngelscriptBinds::EO
 		Str += ((FVector4*)Ptr)->ToString();
 	});
 
-	auto VectorType = MakeShared<FVector4Type>();
-	FAngelscriptType::Register(VectorType);
+	auto VectorType = new FVector4Type();
+	FAngelscriptType::Register(FVector4_, VectorType);
 });
 
 AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FVector4_Conversion(FAngelscriptBinds::EOrder::Late, []

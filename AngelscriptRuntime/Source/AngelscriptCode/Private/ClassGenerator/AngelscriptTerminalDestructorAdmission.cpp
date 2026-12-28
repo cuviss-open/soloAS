@@ -61,6 +61,27 @@ bool IsTerminalCapturedInt32Slot(const FInt32Slot& Slot)
 
 namespace
 {
+inline int8 GetFunctionHiddenArgumentIndex(const asCScriptFunction& Function)
+{
+    return Function.CompileData ? Function.CompileData->hiddenArgumentIndex : -1;
+}
+inline int8 GetFunctionOutputTypeArgumentIndex(const asCScriptFunction& Function)
+{
+    return Function.CompileData ? Function.CompileData->determinesOutputTypeArgumentIndex : -1;
+}
+inline asECompileOutType GetFunctionCompileOutType(const asCScriptFunction& Function)
+{
+    return Function.CompileData ? Function.CompileData->compileOutType : asECompileOutType::CompileCalls;
+}
+inline const asCArray<asETypeModifiers>& GetFunctionInOutFlags(const asCScriptFunction& Function)
+{
+    static const asCArray<asETypeModifiers> Empty;
+    return Function.CompileData ? Function.CompileData->inOutFlags : Empty;
+}
+}
+
+namespace
+{
 constexpr uint32 MaxCodeWords = 4096;
 constexpr int32 MaxInstructions = 1024;
 
@@ -294,12 +315,12 @@ struct FNativeWitness
         if (Function.funcType != asFUNC_SYSTEM || !Current || Function.engine != Engine ||
             Function.objectType != ObjectType || Function.returnType != ReturnType ||
             Function.traits.traits != Traits || Function.spaceNeededForArguments != ArgumentWords ||
-            Function.totalSpaceBeforeFunction != TotalWords || Function.hiddenArgumentIndex != HiddenArgument ||
-            Function.determinesOutputTypeArgumentIndex != OutputTypeArgument ||
-            Function.userData != Auxiliary || Function.compileOutType != CompileOut ||
+            Function.totalSpaceBeforeFunction != TotalWords || GetFunctionHiddenArgumentIndex(Function) != HiddenArgument ||
+            GetFunctionOutputTypeArgumentIndex(Function) != OutputTypeArgument ||
+            Function.userData != Auxiliary || GetFunctionCompileOutType(Function) != CompileOut ||
             Function.parameterTypes.GetLength() != static_cast<asUINT>(Parameters.Num()) ||
             Function.parameterOffsets.GetLength() != static_cast<asUINT>(Offsets.Num()) ||
-            Function.inOutFlags.GetLength() != static_cast<asUINT>(Modifiers.Num()))
+            GetFunctionInOutFlags(Function).GetLength() != static_cast<asUINT>(Modifiers.Num()))
             return false;
         if (Current->caller.type != Interface.caller.type || Current->func != Interface.func ||
             Current->method != Interface.method || Current->baseOffset != Interface.baseOffset ||
@@ -325,7 +346,7 @@ struct FNativeWitness
             if (Function.parameterOffsets[Index] != Offsets[Index])
                 return false;
         for (int32 Index = 0; Index < Modifiers.Num(); ++Index)
-            if (Function.inOutFlags[Index] != Modifiers[Index])
+            if (GetFunctionInOutFlags(Function)[Index] != Modifiers[Index])
                 return false;
         return true;
     }
@@ -406,8 +427,7 @@ struct FSourceWitness
                 ObjectType->localProperties[Int32MemberIndex] != Int32Member ||
                 ObjectType->size != Int32ReceiverSize || ObjectType->typeId != Int32ReceiverTypeId ||
                 ObjectType->flags != Int32ReceiverFlags || Int32Member->byteOffset != Int32Offset ||
-                Int32Member->type != Int32DataType || Int32Member->name != Int32MemberName || Int32Member->compositeOffset ||
-                Int32Member->isCompositeIndirect || Int32Member->bUeDelayedDestroyOwner || Int32Member->isAppBindProperty)
+                Int32Member->type != Int32DataType || Int32Member->name != Int32MemberName || Int32Member->bUeDelayedDestroyOwner || Int32Member->isAppBindProperty)
                 return false;
         }
         return true;
@@ -559,13 +579,13 @@ void CaptureNativeDiagnostic(const asCScriptFunction& Function, ENativeLeaf Leaf
     Item.ScriptReturnWords = Interface.scriptReturnSize;
     Item.ParameterCount = Function.parameterTypes.GetLength();
     Item.OffsetCount = Function.parameterOffsets.GetLength();
-    Item.ModifierCount = Function.inOutFlags.GetLength();
+    Item.ModifierCount = GetFunctionInOutFlags(Function).GetLength();
     if (Item.ModifierCount)
-        Item.FirstModifier = Function.inOutFlags[0];
+        Item.FirstModifier = GetFunctionInOutFlags(Function)[0];
     Item.bReturnOnStack = Function.DoesReturnOnStack();
     Item.bHasObjectType = Function.objectType != nullptr;
-    Item.HiddenArgument = Function.hiddenArgumentIndex;
-    Item.OutputTypeArgument = Function.determinesOutputTypeArgumentIndex;
+    Item.HiddenArgument = GetFunctionHiddenArgumentIndex(Function);
+    Item.OutputTypeArgument = GetFunctionOutputTypeArgumentIndex(Function);
     Item.FirstParameterMetadata = static_cast<uint8>(Interface.passFirstParamMetaData);
     if (Item.OffsetCount)
         Item.FirstParameterOffset = Function.parameterOffsets[0];
@@ -1245,10 +1265,10 @@ bool ValidateLeafABI(const asCScriptFunction& Function, ENativeLeaf Leaf)
 {
     const auto& Interface = *Function.sysFuncIntf;
     if (Function.funcType != asFUNC_SYSTEM || Function.jitFunction || Function.jitFunction_ParmsEntry ||
-        Function.jitFunction_Raw || Function.hiddenArgumentIndex != -1 ||
-        Function.determinesOutputTypeArgumentIndex != -1 || Function.DoesReturnOnStack() ||
+        Function.jitFunction_Raw || GetFunctionHiddenArgumentIndex(Function) != -1 ||
+        GetFunctionOutputTypeArgumentIndex(Function) != -1 || Function.DoesReturnOnStack() ||
         Function.traits.GetTrait(asTRAIT_USES_WORLDCONTEXT) ||
-        Function.compileOutType != asECompileOutType::CompileCalls || Interface.baseOffset != 0 ||
+        GetFunctionCompileOutType(Function) != asECompileOutType::CompileCalls || Interface.baseOffset != 0 ||
         Interface.passFirstParamMetaData != asEFirstParamMetaData::None || Interface.scriptReturnSize != 0 ||
         Function.totalSpaceBeforeFunction < AS_PTR_SIZE)
         return false;
@@ -1256,14 +1276,14 @@ bool ValidateLeafABI(const asCScriptFunction& Function, ENativeLeaf Leaf)
         return Interface.caller.type == 2 && Interface.caller.MethodCaller && Interface.method &&
             Interface.callConv == ICC_THISCALL && Function.objectType && Function.IsReadOnly() &&
             Function.parameterTypes.GetLength() == 0 && Function.parameterOffsets.GetLength() == 0 &&
-            Function.inOutFlags.GetLength() == 0 && Function.spaceNeededForArguments == 0 &&
+            GetFunctionInOutFlags(Function).GetLength() == 0 && Function.spaceNeededForArguments == 0 &&
             Function.returnType == asCDataType::CreatePrimitive(ttBool, false) &&
             Function.returnType.GetSizeInMemoryBytes() == 1 && Function.totalSpaceBeforeFunction == AS_PTR_SIZE;
     if (Leaf == ENativeLeaf::InstancedStructReset)
         return Interface.caller.type == 2 && Interface.caller.MethodCaller && Interface.method
             && Interface.callConv == ICC_THISCALL && Function.objectType && !Function.IsReadOnly()
             && Function.parameterTypes.GetLength() == 0 && Function.parameterOffsets.GetLength() == 0
-            && Function.inOutFlags.GetLength() == 0 && Function.spaceNeededForArguments == 0
+            && GetFunctionInOutFlags(Function).GetLength() == 0 && Function.spaceNeededForArguments == 0
             && Function.totalSpaceBeforeFunction == AS_PTR_SIZE
             && Function.returnType == asCDataType::CreatePrimitive(ttVoid, false);
     if (Leaf == ENativeLeaf::VectorConstructor || Leaf == ENativeLeaf::InstancedStructInitializeAs)
@@ -1274,16 +1294,16 @@ bool ValidateLeafABI(const asCScriptFunction& Function, ENativeLeaf Leaf)
         if (Leaf == ENativeLeaf::VectorConstructor)
         {
             if (!Function.traits.GetTrait(asTRAIT_CONSTRUCTOR) || Function.parameterTypes.GetLength() != 3
-                || Function.parameterOffsets.GetLength() != 3 || Function.inOutFlags.GetLength() != 3
+                || Function.parameterOffsets.GetLength() != 3 || GetFunctionInOutFlags(Function).GetLength() != 3
                 || Function.spaceNeededForArguments != 6 || Function.totalSpaceBeforeFunction != AS_PTR_SIZE + 6) return false;
             for (asUINT I = 0; I < 3; ++I)
                 if (Function.parameterTypes[I] != asCDataType::CreatePrimitive(ttFloat64, false)
-                    || Function.parameterOffsets[I] != AS_PTR_SIZE + int32(I) * 2 || Function.inOutFlags[I] != asTM_NONE) return false;
+                    || Function.parameterOffsets[I] != AS_PTR_SIZE + int32(I) * 2 || GetFunctionInOutFlags(Function)[I] != asTM_NONE) return false;
             return true;
         }
         if (Function.parameterTypes.GetLength() != 1 || Function.parameterOffsets.GetLength() != 1
-            || Function.inOutFlags.GetLength() != 1 || Function.parameterOffsets[0] != AS_PTR_SIZE
-            || Function.inOutFlags[0] != asTM_INREF || Function.spaceNeededForArguments != AS_PTR_SIZE + 1
+            || GetFunctionInOutFlags(Function).GetLength() != 1 || Function.parameterOffsets[0] != AS_PTR_SIZE
+            || GetFunctionInOutFlags(Function)[0] != asTM_INREF || Function.spaceNeededForArguments != AS_PTR_SIZE + 1
             || Function.totalSpaceBeforeFunction != 2 * AS_PTR_SIZE + 1) return false;
         const auto& Parameter = Function.parameterTypes[0];
         return Parameter.GetTokenType() == ttQuestion && Parameter.IsReference() && Parameter.IsReadOnly()
@@ -1293,8 +1313,8 @@ bool ValidateLeafABI(const asCScriptFunction& Function, ENativeLeaf Leaf)
         !Interface.caller.FunctionCaller || !Interface.func || Interface.callConv != ICC_CDECL ||
         Function.objectType || Function.returnType != asCDataType::CreatePrimitive(ttVoid, false) ||
         Function.parameterTypes.GetLength() != 1 || Function.parameterOffsets.GetLength() != 1 ||
-        Function.inOutFlags.GetLength() != 1 || Function.parameterOffsets[0] != 0 ||
-        Function.inOutFlags[0] != asTM_INOUTREF || Function.spaceNeededForArguments != AS_PTR_SIZE
+        GetFunctionInOutFlags(Function).GetLength() != 1 || Function.parameterOffsets[0] != 0 ||
+        GetFunctionInOutFlags(Function)[0] != asTM_INOUTREF || Function.spaceNeededForArguments != AS_PTR_SIZE
         || Function.totalSpaceBeforeFunction != AS_PTR_SIZE)
         return false;
     const auto& Parameter = Function.parameterTypes[0];
@@ -1329,7 +1349,7 @@ bool ValidateFieldIdentity(const FCompiledTerminalDestructorProof& Proof)
     return Property.byteOffset == Proof.Shape.FieldOffset && Property.type == Proof.FieldDataType &&
         Property.type.GetTypeInfo() == Proof.FieldType && Property.type.IsObject() &&
         !Property.type.IsReference() && !Property.type.IsObjectHandle() &&
-        !Property.compositeOffset && !Property.isCompositeIndirect && Property.bUeDelayedDestroyOwner &&
+        Property.bUeDelayedDestroyOwner &&
         (Proof.FieldFlags & asOBJ_VALUE) &&
         Proof.Shape.FieldOffset <= Proof.ReceiverSize &&
         sizeof(FInstancedStruct) <= static_cast<uint32>(Proof.ReceiverSize - Proof.Shape.FieldOffset) &&
@@ -1357,7 +1377,7 @@ bool ValidateSlotIdentity(const FCompiledTerminalDestructorProof& Proof)
     return Slot.Member->type == Proof.SlotDataType && Proof.SlotDataType == asCDataType::CreatePrimitive(ttInt, false)
         && Slot.Member->type.IsPrimitive() && !Slot.Member->type.IsReference() && !Slot.Member->type.IsObjectHandle()
         && Slot.Member->type.GetSizeInMemoryBytes() == sizeof(int32) && Slot.Member->byteOffset == Slot.Offset
-        && !Slot.Member->compositeOffset && !Slot.Member->isCompositeIndirect && !Slot.Member->bUeDelayedDestroyOwner
+        && !Slot.Member->bUeDelayedDestroyOwner
         && !Slot.Member->isAppBindProperty;
 }
 
@@ -1366,8 +1386,8 @@ bool QualifyTransfer(FCompiledTerminalDestructorProof& Proof, const FSourceWitne
 {
     if (AS_PTR_SIZE != 2 || sizeof(void*) != 8 || Proof.Function->spaceNeededForArguments != 0 ||
         Proof.Function->totalSpaceBeforeFunction != AS_PTR_SIZE || Proof.Function->DoesReturnOnStack() ||
-        Proof.Function->parameterOffsets.GetLength() || Proof.Function->inOutFlags.GetLength() ||
-        Proof.Function->determinesOutputTypeArgumentIndex != -1 || !ValidateLocalMetadata(Source, State))
+        Proof.Function->parameterOffsets.GetLength() || GetFunctionInOutFlags(*Proof.Function).GetLength() ||
+        GetFunctionOutputTypeArgumentIndex(*Proof.Function) != -1 || !ValidateLocalMetadata(Source, State))
         return Reject(Diagnostic, EAdmissionFailure::ObjectCleanup);
     if (!ValidateSourceResources(Source, State))
         return Reject(Diagnostic, EAdmissionFailure::RetiredSource);
@@ -1617,11 +1637,11 @@ bool ValidateDefaultParentSource(const FCompiledTerminalDestructorProof& Proof, 
         || Proof.DispatchFunction->objectType != Proof.Shape.Type
         || Proof.Shape.Type->beh.destruct != Proof.DispatchFunction->id
         || Proof.DispatchFunction->parameterTypes.GetLength() || Proof.DispatchFunction->parameterOffsets.GetLength()
-        || Proof.DispatchFunction->inOutFlags.GetLength() || Proof.DispatchFunction->hiddenArgumentIndex != -1
-        || Proof.DispatchFunction->determinesOutputTypeArgumentIndex != -1 || Proof.DispatchFunction->vfTableIdx != -1
+        || GetFunctionInOutFlags(*Proof.DispatchFunction).GetLength() || GetFunctionHiddenArgumentIndex(*Proof.DispatchFunction) != -1
+        || GetFunctionOutputTypeArgumentIndex(*Proof.DispatchFunction) != -1 || Proof.DispatchFunction->vfTableIdx != -1
         || Proof.DispatchFunction->returnType != asCDataType::CreatePrimitive(ttVoid, false)
         || Proof.DispatchFunction->DoesReturnOnStack()
-        || Proof.DispatchFunction->compileOutType != asECompileOutType::CompileCalls
+        || GetFunctionCompileOutType(*Proof.DispatchFunction) != asECompileOutType::CompileCalls
         || !IsExactDefaultParentBody(*Child, Proof.Function->id)) return false;
     // Every inherited pointer is the unique original parent declaration; no invented child member.
     for (asUINT I = 0; I != Proof.BodyType->localProperties.GetLength(); ++I)
@@ -1760,14 +1780,14 @@ bool ValidateCodeDependencies(const FCompiledTerminalDestructorProof& Proof, FAd
         Proof.BodyType->derivedFrom || Proof.Function->vfTableIdx != -1 ||
         Proof.Function->objectType != Proof.BodyType || Proof.Function->parameterTypes.GetLength() ||
         Proof.Function->returnType != asCDataType::CreatePrimitive(ttVoid, false) ||
-        Proof.Function->hiddenArgumentIndex != -1 ||
-        Proof.Function->compileOutType != asECompileOutType::CompileCalls)
+        GetFunctionHiddenArgumentIndex(*Proof.Function) != -1 ||
+        GetFunctionCompileOutType(*Proof.Function) != asECompileOutType::CompileCalls)
         return false;
     if (!Proof.bTransferProved || !ValidateSourceResources(*Source, State) ||
         Source->HeapObjects || Source->ObjectTypes != Source->ObjectPositions ||
         Proof.Function->spaceNeededForArguments != 0 || Proof.Function->totalSpaceBeforeFunction != AS_PTR_SIZE ||
-        Proof.Function->parameterOffsets.GetLength() || Proof.Function->inOutFlags.GetLength() ||
-        Proof.Function->determinesOutputTypeArgumentIndex != -1 || Proof.Function->DoesReturnOnStack() ||
+        Proof.Function->parameterOffsets.GetLength() || GetFunctionInOutFlags(*Proof.Function).GetLength() ||
+        GetFunctionOutputTypeArgumentIndex(*Proof.Function) != -1 || Proof.Function->DoesReturnOnStack() ||
         Proof.Shape.Type->module != Source->Module)
         return false;
     for (const auto& Dependency : Proof.Natives)
@@ -2248,16 +2268,16 @@ void RegisterNativeLeaf(asIScriptFunction* Function, ENativeLeaf Leaf)
     Witness.Traits = Concrete->traits.traits;
     Witness.ArgumentWords = Concrete->spaceNeededForArguments;
     Witness.TotalWords = Concrete->totalSpaceBeforeFunction;
-    Witness.HiddenArgument = Concrete->hiddenArgumentIndex;
-    Witness.OutputTypeArgument = Concrete->determinesOutputTypeArgumentIndex;
+    Witness.HiddenArgument = GetFunctionHiddenArgumentIndex(*Concrete);
+    Witness.OutputTypeArgument = GetFunctionOutputTypeArgumentIndex(*Concrete);
     Witness.Auxiliary = Concrete->userData;
-    Witness.CompileOut = Concrete->compileOutType;
+    Witness.CompileOut = GetFunctionCompileOutType(*Concrete);
     for (asUINT Index = 0; Index < Concrete->parameterTypes.GetLength(); ++Index)
         Witness.Parameters.Add(Concrete->parameterTypes[Index]);
     for (asUINT Index = 0; Index < Concrete->parameterOffsets.GetLength(); ++Index)
         Witness.Offsets.Add(Concrete->parameterOffsets[Index]);
-    for (asUINT Index = 0; Index < Concrete->inOutFlags.GetLength(); ++Index)
-        Witness.Modifiers.Add(Concrete->inOutFlags[Index]);
+    for (asUINT Index = 0; Index < GetFunctionInOutFlags(*Concrete).GetLength(); ++Index)
+        Witness.Modifiers.Add(GetFunctionInOutFlags(*Concrete)[Index]);
     auto& State = Registry();
     FScopeLock Lock(&State.Mutex);
     Witness.Generation = State.NewGeneration();
@@ -2340,7 +2360,7 @@ void RegisterVectorValueConstructor(asIScriptFunction* Function, UScriptStruct* 
         UE_LOG(LogTemp, Display, TEXT("SOLOAS_TERMINAL_VECTOR_WITNESS_REJECT type=%d size=%d align=%d expected_align=%d flags=%u")
             TEXT(" struct_flags=%u ops_flags=%u canonical_flags=%u construct_same=%d copy_same=%d zero=%d copy=%d")
             TEXT(" destructor=%d post_construct=%d references=%d clear=%d"),
-            Value.TypeId, Type->size, Type->alignment, alignof(FVector), Value.Flags,
+            Value.TypeId, Type->size, Type->alignment, static_cast<int32>(alignof(FVector)), Value.Flags,
             static_cast<uint32>(Value.StructFlags), static_cast<uint32>(Value.OpsFlags), static_cast<uint32>(Canonical->Flags),
             !!(Canonical->Flags & EOpsFlag::Construct) && Value.Construct == Canonical->GetHandlingFunc<EOpsFlag::Construct>(),
             !!(Canonical->Flags & EOpsFlag::Copy) && Value.Copy == Canonical->GetHandlingFunc<EOpsFlag::Copy>(),
@@ -2673,7 +2693,7 @@ void RegisterSourceFunction(asCScriptFunction* Function)
                     const auto* Member = Type->localProperties[Index];
                     if (!Member || Member->byteOffset != Offset) continue;
                     if (Witness.Int32Member || Member->type != asCDataType::CreatePrimitive(ttInt, false)
-                        || Member->compositeOffset || Member->isCompositeIndirect || Member->bUeDelayedDestroyOwner
+                        || Member->bUeDelayedDestroyOwner
                         || Member->isAppBindProperty)
                     {
                         Witness.Int32Member = nullptr;
@@ -2870,8 +2890,8 @@ bool PrepareCompiledTerminalDestructor(const FReceiverShape& Shape,
             return false;
         if (Function->objectType != BodyType || Function->parameterTypes.GetLength() ||
             Function->returnType != asCDataType::CreatePrimitive(ttVoid, false) ||
-            Function->hiddenArgumentIndex != -1 || Function->vfTableIdx != -1 ||
-            Function->compileOutType != asECompileOutType::CompileCalls)
+            GetFunctionHiddenArgumentIndex(*Function) != -1 || Function->vfTableIdx != -1 ||
+            GetFunctionCompileOutType(*Function) != asECompileOutType::CompileCalls)
             return Reject(Diagnostic, EAdmissionFailure::UnsupportedFunction);
         if (!ValidateLocalMetadata(*Source, State))
             return Reject(Diagnostic, EAdmissionFailure::ObjectCleanup);

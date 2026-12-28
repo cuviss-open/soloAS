@@ -44,8 +44,24 @@ const TCHAR* ProjectSection = TEXT("AngelscriptAutoBind.Project");
 FString PythonExecutable()
 {
 #if PLATFORM_WINDOWS
-    const FString Bundled = FPaths::ConvertRelativePathToFull(FPaths::EngineDir() / TEXT("Binaries/ThirdParty/Python3/Win64/python.exe"));
-    return FPaths::FileExists(Bundled) ? Bundled : FString(TEXT("python.exe"));
+    const FString PythonRoot = FPaths::ConvertRelativePathToFull(FPaths::EngineDir() / TEXT("Binaries/ThirdParty/Python3"));
+    const FString Direct = PythonRoot / TEXT("Win64/python.exe");
+    if (FPaths::FileExists(Direct))
+    {
+        return Direct;
+    }
+    TArray<FString> VersionDirs;
+    IFileManager::Get().FindFiles(VersionDirs, *(PythonRoot / TEXT("*")), false, true);
+    VersionDirs.Sort([](const FString& A, const FString& B) { return A > B; });
+    for (const FString& Dir : VersionDirs)
+    {
+        const FString Candidate = PythonRoot / Dir / TEXT("Win64/python.exe");
+        if (FPaths::FileExists(Candidate))
+        {
+            return Candidate;
+        }
+    }
+    return TEXT("python.exe");
 #else
     return TEXT("python3");
 #endif

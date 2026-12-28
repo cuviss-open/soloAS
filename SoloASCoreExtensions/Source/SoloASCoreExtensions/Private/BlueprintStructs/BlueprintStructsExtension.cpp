@@ -40,9 +40,8 @@ struct FBinding final : FAngelscriptType
     TStrongObjectPtr<UUserDefinedStruct> Asset;
     TStrongObjectPtr<UUserDefinedStruct> Layout;
     asITypeInfo* Info = nullptr;
-    FString GetAngelscriptTypeName() const override { return Name; }
+    FString GetAngelscriptTypeName(const FAngelscriptTypeUsage&) const override { return Name; }
     UStruct* GetUnrealStruct(const FAngelscriptTypeUsage&) const override { return Layout.Get(); }
-    void* GetData() const override { return Layout.Get(); }
     asITypeInfo* GetAngelscriptTypeInfo(const FAngelscriptTypeUsage&) const override { return Info; }
     bool IsUnrealStruct() const override { return true; }
     bool CanCreateProperty(const FAngelscriptTypeUsage&) const override { return true; }
@@ -323,14 +322,14 @@ bool BindBlueprintStructs(bool bDeclare, FString& Error)
     if (bDeclare)
     {
         for (const auto& Binding : Bindings)
-            if (Engine->GetTypeInfoByName(TCHAR_TO_ANSI(*Binding->Name)) || FAngelscriptType::GetByAngelscriptTypeName(Binding->Name))
+            if (Engine->GetTypeInfoByName(TCHAR_TO_ANSI(*Binding->Name)))
             { Error = TEXT("Blueprint struct script name already registered: ") + Binding->Name; return false; }
         for (const auto& Binding : Bindings)
         {
             auto Binds = FAngelscriptBinds::ValueClass(Binding->Name, Binding->Layout.Get(), FBindFlags());
             Binding->Info = Binds.GetTypeInfo();
             Binding->Info->SetUserData(Binding->Layout.Get());
-            FAngelscriptType::Register(Binding);
+            FAngelscriptType::Register(Binds, &Binding.Get());
             Binds.Constructor("void f()", [](void* Address) { FAngelscriptManager::GetCurrentFunctionUserData<UScriptStruct>()->InitializeStruct(Address); }, Binding->Layout.Get());
             Binds.Destructor("void f()", [](void* Address) { FAngelscriptManager::GetCurrentFunctionUserData<UScriptStruct>()->DestroyStruct(Address); }, Binding->Layout.Get());
             Binds.Constructor(TEXT("void f(const ") + Binding->Name + TEXT("& Other)"), [](void* Address, void* Other)

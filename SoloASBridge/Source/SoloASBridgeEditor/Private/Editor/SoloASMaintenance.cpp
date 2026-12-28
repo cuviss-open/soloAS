@@ -11,6 +11,7 @@
 #include "Interfaces/IHttpResponse.h"
 #include "Interfaces/IPluginManager.h"
 #include "Misc/EngineVersion.h"
+#include "Misc/EngineVersionComparison.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/CoreDelegates.h"
@@ -612,7 +613,14 @@ void RegisterMenus()
     if (!MainSection.FindEntry(TEXT("SoloAS")))
         MainSection.AddSubMenu(TEXT("SoloAS"), NSLOCTEXT("SoloAS", "Menu", "SoloAS"), FText(), FNewToolMenuDelegate());
     auto* Menu = UToolMenus::Get()->ExtendMenu(TEXT("LevelEditor.MainMenu.SoloAS"));
-    auto& Section = Menu->FindOrAddSection(TEXT("SoloASMaintenance"), NSLOCTEXT("SoloAS", "Maintenance", "soloAS maintenance"), FToolMenuInsert(NAME_None, EToolMenuInsertType::Last));
+                                                                                                                                                                            
+#if UE_VERSION_OLDER_THAN(5, 5, 0)
+    const FToolMenuInsert MaintenanceInsert(NAME_None, EToolMenuInsertType::Default);
+#else
+    const FToolMenuInsert MaintenanceInsert(NAME_None, EToolMenuInsertType::Last);
+#endif
+// SOLOAS-COMPAT-END
+    auto& Section = Menu->FindOrAddSection(TEXT("SoloASMaintenance"), NSLOCTEXT("SoloAS", "Maintenance", "soloAS maintenance"), MaintenanceInsert);
     Section.AddMenuEntry(TEXT("AboutSoloAS"), NSLOCTEXT("SoloAS", "About", "About soloAS"), FText(), FSlateIcon(), FUIAction(FExecuteAction::CreateStatic(&About)));
     Section.AddMenuEntry(TEXT("CheckSoloASUpdates"), NSLOCTEXT("SoloAS", "CheckUpdates", "Check for updates"), FText(), FSlateIcon(), FUIAction(FExecuteAction::CreateStatic(&CheckUpdates)));
 }

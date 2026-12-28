@@ -5,7 +5,10 @@
 #include "AngelscriptManager.h"
 #include "AngelscriptType.h"
 #include "AngelscriptBinds.h"
-
+                                                                                                                       
+// SOLOAS-COMPAT-BEGIN(<5.9) UE 5.4-5.8 lack UENUM() on EWorldType and ENetMode [test: ASRegression] [id: CS.Compatibility.Runtime.Bind_UWorld.LegacyWorldAndNetModeEnums]
+#include "SoloASEngineCompat.h"
+#if SOLOAS_UE_BEFORE(5, 9)
 AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_WorldType((int32)FAngelscriptBinds::EOrder::Early, []
 {
 	auto WorldType_ = FAngelscriptBinds::Enum("EWorldType");
@@ -28,6 +31,9 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_NetMode((int32)FAngelscriptBin
 	NetMode_["NM_Standalone"] = ENetMode::NM_Standalone;
 	NetMode_["NM_MAX"] = ENetMode::NM_MAX;
 });
+#endif
+// SOLOAS-COMPAT-END
+                                                                                                                     
 
 AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_World((int32)FAngelscriptBinds::EOrder::Late, []
 {

@@ -37,6 +37,9 @@
     <PropertyGroup Condition="Exists('$(EngineDir)\Source\Programs\Shared\EpicGames.UHT\Types\UhtNamespace.cs')">
       <DefineConstants>$(DefineConstants);SOLOAS_UHT_NAMESPACES</DefineConstants>
     </PropertyGroup>
+    <PropertyGroup Condition="Exists('$(EngineDir)\Source\Programs\Shared\EpicGames.UHT\Types\UhtClass.cs') and $([System.IO.File]::ReadAllText('$(EngineDir)\Source\Programs\Shared\EpicGames.UHT\Types\UhtClass.cs').Contains('SelfOrNativeInterface'))">
+      <DefineConstants>$(DefineConstants);SOLOAS_UHT_SELF_OR_NATIVE_INTERFACE</DefineConstants>
+    </PropertyGroup>
     <!-- UE 5.4-5.5 native codegen uses IncludeBase; 5.6+ exposes shortest-include lookup. -->
     <PropertyGroup Condition="!$([System.IO.File]::ReadAllText('$(EngineDir)\Source\Programs\Shared\EpicGames.UHT\Utils\UhtExport.cs').Contains('GetModuleShortestIncludePath'))">
       <DefineConstants>$(DefineConstants);SOLOAS_UHT_LEGACY_INCLUDE_PATH</DefineConstants>

@@ -537,8 +537,7 @@ static ECacheAdmission PreflightModuleRemoval(FAngelscriptManager& Manager,
     {
         if (Manager.GetModuleByModuleName(Module->ModuleName) != Module || !Module->ScriptModule
             || Module->CoreGenerationId != Private::GetModuleGeneration(Module->ScriptModule)) return ECacheAdmission::Invalid;
-        if (AngelscriptRetiredModules::HasModuleHolds(Module->ScriptModule)
-            || Module->ScriptModule->HasExternalReferences(false)) return ECacheAdmission::Busy;
+        if (AngelscriptRetiredModules::HasModuleHolds(Module->ScriptModule)) return ECacheAdmission::Busy;
         Scripts.Add(Module->ScriptModule);
         for (asUINT I = 0; I < Module->ScriptModule->classTypes.GetLength(); ++I)
         {
@@ -560,6 +559,15 @@ static ECacheAdmission PreflightModuleRemoval(FAngelscriptManager& Manager,
         if (!Other || Scripts.Contains(Other)) continue;
         for (const auto& Dependency : Other->moduleDependencies)
             if (Scripts.Contains(Dependency.Key)) return ECacheAdmission::Busy;
+    }
+    for (asCModule* Script : Scripts)
+    {
+        for (asUINT I = 0; I < Script->scriptFunctions.GetLength(); ++I)
+            if (asCScriptFunction* Func = Script->scriptFunctions[I])
+                if (Func->externalRefCount.get() > 0) return ECacheAdmission::Busy;
+        for (asUINT I = 0; I < Script->scriptGlobalsList.GetLength(); ++I)
+            if (auto* Init = Script->scriptGlobalsList[I] ? Script->scriptGlobalsList[I]->GetInitFunc() : nullptr)
+                if (Init->externalRefCount.get() > 0) return ECacheAdmission::Busy;
     }
     return ECacheAdmission::Completed;
 }
@@ -656,8 +664,9 @@ ECacheAdmission AcquireModuleGenerationLease(FDelegateHandle Client, const UScri
     if (Type->GetEngine() != Engine || !Module || Module->discarded
         || !Engine->scriptModules.Exists(Module)) return ECacheAdmission::Invalid;
     if (!AngelscriptRetiredModules::RetainCaptureModule(Module)) return ECacheAdmission::Busy;
+    if (Module->unsuffixedModuleName.GetLength() == 0) Module->unsuffixedModuleName = Module->name;
     Lease.Id = ++NextGenerationLease;
-    Lease.Module = {ANSI_TO_TCHAR(Module->baseModuleName.GetLength() ? Module->baseModuleName.AddressOf() : Module->GetName()),
+    Lease.Module = {ANSI_TO_TCHAR(Module->GetBaseModuleName().AddressOf()),
         Private::GetModuleGeneration(Module)};
     Owner->GenerationLeases.Add(Lease.Id, Module);
     return ECacheAdmission::Completed;
@@ -674,7 +683,7 @@ ECacheAdmission CloneModuleGenerationLease(FDelegateHandle Client,
     if (!Module || Private::GetModuleGeneration(static_cast<asCModule*>(*Module)) != Source.Module.Generation)
         return ECacheAdmission::Invalid;
     auto* Script = static_cast<asCModule*>(*Module);
-    if (Source.Module.ModuleName != ANSI_TO_TCHAR(Script->baseModuleName.GetLength() ? Script->baseModuleName.AddressOf() : Script->GetName()))
+    if (Source.Module.ModuleName != ANSI_TO_TCHAR(Script->GetBaseModuleName().AddressOf()))
         return ECacheAdmission::Invalid;
     if (Owner->bClosing || IsAngelscriptExecutionShutdownStarted() || IsGarbageCollecting()) return ECacheAdmission::Busy;
     if (!AngelscriptRetiredModules::RetainCaptureModule(*Module)) return ECacheAdmission::Busy;
@@ -692,7 +701,7 @@ ERemoveResult ReleaseModuleGenerationLease(FDelegateHandle Client, const FModule
     if (!Module || Private::GetModuleGeneration(static_cast<asCModule*>(*Module)) != Lease.Module.Generation)
         return ERemoveResult::Unknown;
     auto* Script = static_cast<asCModule*>(*Module);
-    if (Lease.Module.ModuleName != ANSI_TO_TCHAR(Script->baseModuleName.GetLength() ? Script->baseModuleName.AddressOf() : Script->GetName()))
+    if (Lease.Module.ModuleName != ANSI_TO_TCHAR(Script->GetBaseModuleName().AddressOf()))
         return ERemoveResult::Unknown;
     if (IsAngelscriptExecutionShutdownStarted()) return ERemoveResult::Busy;
     AngelscriptRetiredModules::ReleaseCaptureModule(*Module);
@@ -1172,7 +1181,8 @@ bool AllowDebugOwner(UStruct* Owner)
 {
     if (!DebugRead) return true;
     if (auto* Class = Cast<UClass>(Owner))
-        if (auto* Type = GetAngelscriptClassScriptType(Class)) return AllowDebugType(Type);
+        if (!Class->HasAnyClassFlags(CLASS_Native))
+            if (auto* Type = GetAngelscriptClassScriptType(Class)) return AllowDebugType(Type);
     if (auto* Struct = Cast<UASStruct>(Owner)) return AllowDebugType(Struct->ScriptType);
     FDebugAccessView View = DebugRead->View;
     View.Scope = Owner && ((Cast<UClass>(Owner) && Cast<UClass>(Owner)->HasAnyClassFlags(CLASS_Native))
@@ -1227,9 +1237,9 @@ bool AllowDebugUsage(const FAngelscriptTypeUsage& Usage)
     if (!DebugRead) return true;
     if (Usage.IsValid())
     {
-        if (Usage.Type == FAngelscriptType::GetScriptObject() || Usage.Type == FAngelscriptType::GetScriptEnum()
-            || Usage.Type == FAngelscriptType::GetScriptStruct() || Usage.Type == FAngelscriptType::GetScriptDelegate()
-            || Usage.Type == FAngelscriptType::GetScriptMulticastDelegate()) return AllowDebugType(Usage.ScriptClass);
+        if (Usage.Type == FAngelscriptType::TYPE_UObject || Usage.Type == FAngelscriptType::TYPE_UEnum
+            || Usage.Type == FAngelscriptType::TYPE_UStruct || Usage.Type == FAngelscriptType::TYPE_Delegate
+            || Usage.Type == FAngelscriptType::TYPE_MulticastDelegate) return AllowDebugType(Usage.ScriptType);
         if (auto* Info = Usage.Type->GetAngelscriptTypeInfo(Usage)) return AllowDebugType(Info);
         const FString Declaration = Usage.GetAngelscriptDeclaration();
         if (auto* Info = FAngelscriptManager::Get().GetScriptEngine()->GetTypeInfoByDecl(TCHAR_TO_ANSI(*Declaration)))

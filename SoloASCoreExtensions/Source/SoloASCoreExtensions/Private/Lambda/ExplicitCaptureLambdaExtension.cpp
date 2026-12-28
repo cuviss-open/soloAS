@@ -24,6 +24,9 @@
 #include "angelscript.h"
 #include "EndAngelscriptHeaders.h"
 #include "AngelscriptManager.h"
+#include "StartAngelscriptHeaders.h"
+#include "as_typeinfo.h"
+#include "EndAngelscriptHeaders.h"
 #include "Templates/SubclassOf.h"
 #include "Preprocessor/AngelscriptPreprocessor.h"
 #include "Templates/SubclassOf.h"
@@ -122,8 +125,8 @@ namespace
 USparseDelegateFunction* SparseSignature(int32 TypeId)
 {
     const auto Usage = FAngelscriptTypeUsage::FromTypeId(TypeId);
-    for (USparseDelegateFunction* Signature : TObjectRange<USparseDelegateFunction>())
-        if (FAngelscriptType::GetByData(Signature) == Usage.Type) return Signature;
+    if (Usage.Type == FAngelscriptType::TYPE_SparseDelegate && Usage.ScriptType != nullptr)
+        return Cast<USparseDelegateFunction>(static_cast<UObject*>(Usage.ScriptType->GetUserData()));
     return nullptr;
 }
 
@@ -568,17 +571,17 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_SoloASLambdaHandles((int32)FAn
     {
         if (auto* Sparse = Cast<USparseDelegateFunction>(Signature))
         {
-            auto Type = FAngelscriptType::GetByData(Signature);
-            if (!Type.IsValid()) continue;
-            auto Binds = FAngelscriptBinds::ExistingClass(Type->GetAngelscriptTypeName());
+            asITypeInfo* TypeInfo = FAngelscriptManager::Get().BoundTypesForUnrealReflection.FindRef(Signature);
+            if (TypeInfo == nullptr) continue;
+            auto Binds = FAngelscriptBinds::ExistingClass(TypeInfo->GetName());
             Binds.GenericMethod("void Remove(const FScriptLambdaHandle& Handle)", [](asIScriptGeneric* Generic)
             { SoloASBridge::RemoveLambdaHandle(Generic->GetObject(), true, *static_cast<FScriptLambdaHandle*>(Generic->GetArgAddress(0)), static_cast<USparseDelegateFunction*>(Generic->GetFunction()->GetUserData())); }, Sparse);
             Binds.GenericMethod("void RemoveAll(UObject Owner)", [](asIScriptGeneric* Generic)
             { SoloASBridge::RemoveSparseLambdaBindings(Generic->GetObject(), static_cast<USparseDelegateFunction*>(Generic->GetFunction()->GetUserData()), static_cast<UObject*>(Generic->GetArgObject(0))); }, Sparse);
             continue;
         }
-        if (auto Type = FAngelscriptType::GetByData(Signature); Type.IsValid())
-            Types.Add(Type->GetAngelscriptTypeName(), Signature->HasAnyFunctionFlags(FUNC_MulticastDelegate));
+        if (asITypeInfo* TypeInfo = FAngelscriptManager::Get().BoundTypesForUnrealReflection.FindRef(Signature))
+            Types.Add(ANSI_TO_TCHAR(TypeInfo->GetName()), Signature->HasAnyFunctionFlags(FUNC_MulticastDelegate));
     }
     for (const auto& Type : Types)
     {

@@ -173,12 +173,7 @@ namespace AngelscriptAutoBind::Foundation
 	 */
 	template<typename T, typename Base> struct TNativeStructType : Base
 	{
-		void* GetData() const override
-		{
-			if constexpr (NativeStructEnabled<T>) return NativeStruct();
-			else return Base::GetData();
-		}
-		UScriptStruct* NativeStruct() const { return GetNativeStruct<T>(*this->GetAngelscriptTypeName()); }
+		UScriptStruct* NativeStruct() const { return GetNativeStruct<T>(*this->GetAngelscriptTypeName(FAngelscriptTypeUsage())); }
 		UStruct* GetUnrealStruct(const FAngelscriptTypeUsage& Usage) const override
 		{
 			if constexpr (NativeStructEnabled<T>) return NativeStruct();

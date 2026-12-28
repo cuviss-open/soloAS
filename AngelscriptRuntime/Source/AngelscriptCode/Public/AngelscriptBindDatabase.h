@@ -65,9 +65,6 @@ struct FAngelscriptMethodBind
 	bool bNotAngelscriptProperty = false;
 	bool bTrivial = false;
 
-	// * Temporary state
-	class UFunction* ResolvedFunction = nullptr;
-
 	inline friend FArchive& operator<<(FArchive& Archive, FAngelscriptMethodBind& Data)
 	{
 		Archive << Data.Declaration;
@@ -79,6 +76,24 @@ struct FAngelscriptMethodBind
 		Archive << Data.DeterminesOutputTypeArgument;
 		Archive << Data.ClassName;
 		Archive << Data.ScriptName;
+		return Archive;
+	}
+};
+
+struct FAngelscriptDelegateBind
+{
+	FString TypeName;
+	FString UnrealPath;
+	FString Declaration;
+
+	// * Temporary state
+	class UDelegateFunction* ResolvedDelegate = nullptr;
+
+	inline friend FArchive& operator<<(FArchive& Archive, FAngelscriptDelegateBind& Data)
+	{
+		Archive << Data.TypeName;
+		Archive << Data.UnrealPath;
+		Archive << Data.Declaration;
 		return Archive;
 	}
 };
@@ -131,6 +146,7 @@ public:
 
 	TArray<FAngelscriptStructBind> Structs;
 	TArray<FAngelscriptClassBind> Classes;
+	TArray<FAngelscriptDelegateBind> Delegates;
 	TArray<UEnum*> BoundEnums;
 	TArray<class UDelegateFunction*> BoundDelegateFunctions;
 

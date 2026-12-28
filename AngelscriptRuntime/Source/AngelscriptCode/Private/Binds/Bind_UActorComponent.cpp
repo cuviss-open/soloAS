@@ -342,11 +342,11 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_Components((int32)FAngelscript
 		if (!Class->IsChildOf(UActorComponent::StaticClass()))
 			continue;
 
-		auto Type = FAngelscriptType::GetByClass(Class);
+		auto Type = FAngelscriptTypeUsage::FromClass(Class);
 		if (!Type.IsValid())
 			continue;
 
-		FString ClassName = Type->GetAngelscriptTypeName();
+		FString ClassName = Type.GetAngelscriptTypeName();
 		FAngelscriptBinds Binds = FAngelscriptBinds::ExistingClass(ClassName);
 
 		if (FAngelscriptManager::Get().ConfigSettings->bAllowRawConstructorsForComponentsAndActors)

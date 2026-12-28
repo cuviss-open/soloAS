@@ -40,6 +40,11 @@
 #define AS_MAP_H
 
 #include "CoreTypes.h"
+                                                                                                   
+                                                                                                                  
+#include "Misc/EngineVersionComparison.h"
+// SOLOAS-COMPAT-END
+                                                                                                 
 #include "as_namespace.h"
 
 template <class KEY, class VAL> struct asSMapNode;
@@ -336,7 +341,15 @@ public:
 	using TKey = uint64;
 private:
 
+                                                                                                  
+                                                                                                                    
+#if UE_VERSION_OLDER_THAN(5, 8, 0)
 	TMultiMap<TKey, OBJ> InnerMap;
+#else
+	TCompactMultiMap<TKey, OBJ> InnerMap;
+#endif
+// SOLOAS-COMPAT-END
+                                                                                                
 
 	inline bool Matches(OBJ value, const char* name, const asSNameSpace* ns) const
 	{

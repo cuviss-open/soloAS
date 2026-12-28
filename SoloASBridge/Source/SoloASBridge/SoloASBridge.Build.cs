@@ -229,6 +229,7 @@ public sealed class SoloASBridge : ModuleRules
             6 => "4efa6c1aa8a53591a8eb09956727211336ab69050e4a708b8eb43b43deff6119",
             7 => "4efa6c1aa8a53591a8eb09956727211336ab69050e4a708b8eb43b43deff6119",
             8 => "4efa6c1aa8a53591a8eb09956727211336ab69050e4a708b8eb43b43deff6119",
+            9 => "9343f6984c8e7e50a1ff4d46448b56311f01fdfbe16a9809e2cf2bb27154fea6",
             _ => throw new BuildException("FImportanceTexture copy compatibility requires a reviewed SDK source hash.")
         };
         System.Type Sha256 = System.Type.GetType("System.Security.Cryptography.SHA256, System.Security.Cryptography.Algorithms", true);

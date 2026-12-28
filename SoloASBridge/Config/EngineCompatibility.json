@@ -1,6 +1,24 @@
 {
-  "buildVersion": "5.8.4-0+UE5",
+  "buildVersion": "5.9.0-0+UE5",
   "support": {
+    "5.9": {
+      "policy": "track-all-patches",
+      "validationPolicy": "latest-patch-only",
+      "minimumPatch": 0,
+      "status": "in-progress",
+      "supported": false,
+      "patches": {
+        "0": {
+          "installedBuild": {
+            "changelist": 61469031,
+            "compatibleChangelist": 0,
+            "branch": "++UE5+Release-5.9"
+          },
+          "validated": false
+        }
+      },
+      "verificationLevel": "full"
+    },
     "5.8": {
       "policy": "track-all-patches",
       "minimumPatch": 0,

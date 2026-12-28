@@ -18,7 +18,7 @@
 
 struct ANGELSCRIPTCODE_API FAngelscriptOptionalType final : FAngelscriptType
 {
-	virtual FString GetAngelscriptTypeName() const override
+	virtual FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("TOptional");
 	}
@@ -193,11 +193,23 @@ struct ANGELSCRIPTCODE_API FAngelscriptOptionalType final : FAngelscriptType
 		return Usage.SubTypes[0].GetValueAlignment();
 	}
 
-	virtual bool CanBeArgument(const FAngelscriptTypeUsage& Usage) const override { return false; }
+	virtual bool CanBeArgument(const FAngelscriptTypeUsage& Usage) const override { return true; }
 
 	virtual void SetArgument(const FAngelscriptTypeUsage& Usage, int32 ArgumentIndex, class asIScriptContext* Context, struct FFrame& Stack, const FArgData& Data) const override
 	{
-		check(false);
+		FAngelscriptOptional* Arg = (FAngelscriptOptional*)Data.StackPtr;
+		ConstructValue(Usage, Arg);
+
+		if (Usage.bIsReference)
+		{
+			FAngelscriptOptional& Ref = Stack.StepCompiledInRef<FOptionalProperty,FAngelscriptOptional>(Arg);
+			Context->SetArgAddress(ArgumentIndex, &Ref);
+		}
+		else
+		{
+			Stack.StepCompiledIn<FOptionalProperty>(Arg);
+			Context->SetArgObject(ArgumentIndex, Arg);
+		}
 	}
 
 	virtual bool CanBeReturned(const FAngelscriptTypeUsage& Usage) const override { return true; }
@@ -605,7 +617,7 @@ void* FAngelscriptOptionalBinds::Get(FAngelscriptOptional& Optional, asCObjectTy
 void CalculateOptionalSize(asCObjectType* TemplateType)
 {
 	const FAngelscriptTypeUsage Type = FAngelscriptTypeUsage::FromTypeId(TemplateType->GetSubTypeId(0));
-	if (Type.Type.IsValid() && Type.Type->HasIntrusiveUnsetOptionalState(Type))
+	if (Type.IsValid() && Type.Type->HasIntrusiveUnsetOptionalState(Type))
 	{
 		// Intrusively unset optionals use the same size and alignment as their type
 		TemplateType->alignment = TemplateType->templateSubTypes[0].GetAlignment();
@@ -626,8 +638,7 @@ void CalculateOptionalSize(asCObjectType* TemplateType)
 
 AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_TOptional(FAngelscriptBinds::EOrder::Early, []
 {
-	auto OptionalType = MakeShared<FAngelscriptOptionalType>();
-	FAngelscriptType::Register(OptionalType);
+	auto OptionalType = new FAngelscriptOptionalType();
 	FAngelscriptType::RegisterTypeFinder([OptionalType](FProperty* Property, FAngelscriptTypeUsage& Usage) -> bool
 	{
 		FOptionalProperty* OptionalProp = CastField<FOptionalProperty>(Property);
@@ -653,6 +664,8 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_TOptional(FAngelscriptBinds::E
 	Flags.Alignment = 1;
 	auto TOptional_ = FAngelscriptBinds::ValueClass("TOptional<class T>", sizeof(bool), Flags);
 	FAngelscriptManager::Get().Engine->TemplateSizeCalculatorFunctions.Add((asCObjectType*)TOptional_.GetTypeInfo(), &CalculateOptionalSize);
+
+	FAngelscriptType::Register(TOptional_, OptionalType);
 
 	TOptional_.Constructor("void f()", FUNC_NOJIT(FAngelscriptOptionalBinds::Construct));
 	SCRIPT_NATIVE_TEMPLATED_CALL(TOptional_, "FAngelscriptOptionalBinds::Construct", false);

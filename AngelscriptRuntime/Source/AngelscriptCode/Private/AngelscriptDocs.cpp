@@ -436,7 +436,7 @@ void FAngelscriptDocs::DumpDocumentation(asIScriptEngine* Engine)
 	auto AddFunction = [&](FDocClass& Class, asIScriptFunction* ScriptFunction, bool bRecordAccessors)
 	{
 		int32 ArgCount = ScriptFunction->GetParamCount();
-		int32 HiddenParam = ((asCScriptFunction*)ScriptFunction)->hiddenArgumentIndex;
+		int32 HiddenParam = ((asCScriptFunction*)ScriptFunction)->CompileData->hiddenArgumentIndex;
 
 		asDWORD Flags;
 		FString ReturnType = GetDecl(ScriptFunction->GetReturnTypeId(&Flags), &Flags);
@@ -538,10 +538,10 @@ void FAngelscriptDocs::DumpDocumentation(asIScriptEngine* Engine)
 		FDocClass& ClassDoc = Classes.FindOrAdd(TypeName);
 		ClassDoc.ClassName = TypeName;
 
-		auto ASType = FAngelscriptType::GetByAngelscriptTypeName(TypeName);
+		auto ASType = FAngelscriptTypeUsage::FromTypeId(ScriptType->GetTypeId());
 		UClass* Class = nullptr;
 		if (ASType.IsValid())
-			Class = ASType->GetClass(FAngelscriptTypeUsage::DefaultUsage);
+			Class = ASType.GetClass();
 
 		if (Class != nullptr)
 		{

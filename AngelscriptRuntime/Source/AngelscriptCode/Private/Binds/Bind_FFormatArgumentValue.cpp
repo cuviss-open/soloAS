@@ -7,14 +7,14 @@
 
 struct FFormatArgumentValueType : TAngelscriptCppType<FFormatArgumentValue>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("FFormatArgumentValue");
 	}
 
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		return true;
 	}
 };
@@ -25,7 +25,7 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FFormatArgumentValue(FAngelscr
 	Flags.bPOD = true;
 
 	auto FFormatArgumentValue_ = FAngelscriptBinds::ValueClass<FFormatArgumentValue>("FFormatArgumentValue", Flags);
-	FAngelscriptType::Register(MakeShared<FFormatArgumentValueType>());
+	FAngelscriptType::Register(FFormatArgumentValue_, new FFormatArgumentValueType());
 
 	FFormatArgumentValue_.Constructor("void f()", [](FFormatArgumentValue* Address)
 	{

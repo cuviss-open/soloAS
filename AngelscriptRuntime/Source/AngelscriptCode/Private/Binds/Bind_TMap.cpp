@@ -59,7 +59,7 @@ static void InvalidateReferencesToMap(FScriptMap& Map, FMapOperations* Ops)
 
 struct FAngelscriptMapType : public FAngelscriptType
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("TMap");
 	}
@@ -583,7 +583,7 @@ struct FAngelscriptMapType : public FAngelscriptType
 
 struct FAngelscriptMapIteratorType : public FAngelscriptType
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("TMapIterator");
 	}
@@ -712,7 +712,7 @@ struct FAngelscriptMapIteratorType : public FAngelscriptType
 
 struct FAngelscriptMapConstIteratorType : public FAngelscriptType
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("TMapConstIterator");
 	}
@@ -1231,8 +1231,8 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_TMap((int)FAngelscriptBinds::E
 	FAngelscriptBinds::PreviousBindPassScriptObjectTypeAsFirstParam();
 	SCRIPT_BIND_DOCUMENTATION("Generates a list of the values present in the map and stores them in the given array.")
 
-	auto MapType = MakeShared<FAngelscriptMapType>();
-	FAngelscriptType::Register(MapType);
+	auto MapType = new FAngelscriptMapType();
+	FAngelscriptType::Register(TMap_, MapType);
 
 	FAngelscriptType::RegisterTypeFinder([MapType](FProperty* Property, FAngelscriptTypeUsage& Usage) -> bool
 	{
@@ -1254,15 +1254,14 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_TMap((int)FAngelscriptBinds::E
 		return true;
 	});
 
-	auto MapIteratorType = MakeShared<FAngelscriptMapIteratorType>();
-	FAngelscriptType::Register(MapIteratorType);
-
 	FBindFlags ItFlags;
 	ItFlags.bTemplate = true;
 	ItFlags.TemplateType = "<K,V>";
 
 	auto TMapIterator_ = FAngelscriptBinds::ValueClass<FMapIterator>("TMapIterator<class K, class V>", ItFlags);
 	TMapIterator_.Constructor("void f(const TMapIterator<K,V>& Other)", FUNC_TRIVIAL(FMapIterator::CopyConstruct));
+
+	FAngelscriptType::Register(TMapIterator_, new FAngelscriptMapIteratorType());
 
 #if AS_ITERATOR_DEBUGGING
 	TMapIterator_.Destructor("void f()", FUNC_NOJIT(FMapIterator::Destruct));
@@ -1284,7 +1283,8 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_TMap((int)FAngelscriptBinds::E
 	TMapConstIterator_.Constructor("void f(const TMapConstIterator<K,V>& Other)", FUNC_TRIVIAL(FMapIterator::CopyConstruct));
 
 	auto MapConstIteratorType = MakeShared<FAngelscriptMapConstIteratorType>();
-	FAngelscriptType::Register(MapConstIteratorType);
+
+	FAngelscriptType::Register(TMapConstIterator_, new FAngelscriptMapConstIteratorType());
 
 #if AS_ITERATOR_DEBUGGING
 	TMapConstIterator_.Destructor("void f()", FUNC_NOJIT(FMapIterator::Destruct));

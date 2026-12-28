@@ -1312,7 +1312,7 @@ bool ValidateTerminalInt32SlotMetadata(const FTerminalDestroyPlan& Plan)
     return Member->type == asCDataType::CreatePrimitive(ttInt, false) && Member->type.IsPrimitive()
         && !Member->type.IsReference() && !Member->type.IsObjectHandle() && Member->type.GetSizeInMemoryBytes() == sizeof(int32)
         && Member->byteOffset == Slot.Offset
-        && !Member->compositeOffset && !Member->isCompositeIndirect && !Member->bUeDelayedDestroyOwner
+        && !Member->bUeDelayedDestroyOwner
         && !Member->isAppBindProperty;
 }
 
@@ -1385,8 +1385,8 @@ bool CaptureTerminalInt32Slot(FTerminalDestroyPlan& Plan)
         const auto* Member = Type->localProperties[Index];
         if (!Member || Member->byteOffset != Offset) continue;
         if (Slot.Member || Member->type != asCDataType::CreatePrimitive(ttInt, false)
-            || Member->type.IsReference() || Member->type.IsObjectHandle() || Member->compositeOffset
-            || Member->isCompositeIndirect || Member->bUeDelayedDestroyOwner || Member->isAppBindProperty) return false;
+            || Member->type.IsReference() || Member->type.IsObjectHandle()
+            || Member->bUeDelayedDestroyOwner || Member->isAppBindProperty) return false;
         Slot.Member = Member;
         Slot.MemberIndex = Index;
         Slot.Name = FName(ANSI_TO_TCHAR(Member->name.AddressOf()));
@@ -4505,8 +4505,8 @@ static bool RegisterTerminalFinalInt32(const FAngelscriptTerminalFinalInt32Regis
         if (Member->byteOffset == Offset)
         {
             if (++ScalarMatches != 1 || Member->type != asCDataType::CreatePrimitive(ttInt, false)
-                || Member->type.IsReference() || Member->type.IsObjectHandle() || Member->compositeOffset
-                || Member->isCompositeIndirect || Member->bUeDelayedDestroyOwner || Member->isAppBindProperty
+                || Member->type.IsReference() || Member->type.IsObjectHandle()
+                || Member->bUeDelayedDestroyOwner || Member->isAppBindProperty
                 || Member->type.GetSizeInMemoryBytes() != sizeof(int32)
                 || R.Scalar->GetFName() != FName(ANSI_TO_TCHAR(Member->name.AddressOf()))) return false;
         }

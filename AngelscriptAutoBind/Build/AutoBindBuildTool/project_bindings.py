@@ -1401,7 +1401,12 @@ def generate_locked(args, project, engine, plugin, plugin_relative, intermediate
         ' --target-type "$(TargetType)" --platform "$(TargetPlatform)"'
         ' --configuration "$(TargetConfiguration)" --input-list "' + relative(args.input_list) + '"'
         ' --module "' + module + '" --output-root "' + plugin_relative + '" --prebuild')
-    python = '"$(EngineDir)/Binaries/ThirdParty/Python3/Win64/python.exe"'
+    python_rel = 'Binaries/ThirdParty/Python3/Win64/python.exe'
+    if not (engine / 'Engine' / python_rel).is_file():
+        versioned_pythons = sorted((engine / 'Engine/Binaries/ThirdParty/Python3').glob('*/Win64/python.exe'), reverse=True)
+        if versioned_pythons:
+            python_rel = versioned_pythons[0].relative_to(engine / 'Engine').as_posix()
+    python = '"$(EngineDir)/' + python_rel + '"'
     descriptor['PreBuildSteps'] = {'Win64': ['if exist ' + python + ' (' + python + ' ' + command + ') else (python ' + command + ')'], 'Mac': ['python3 ' + command], 'Linux': ['python3 ' + command]}
     files[module + '.uplugin'] = encoded(descriptor)
     inls = {}

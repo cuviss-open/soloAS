@@ -833,7 +833,7 @@ void asSAccessSpecifier::GetAllowedAccess(bool bAccessedFromDerivedType, asCScri
 				bSpecApplies = true;
 			}
 
-			if (!bSpecApplies && accessFromFunction->module != nullptr && accessFromFunction->module->baseModuleName.StartsWith_CaseInsensitive(spec.accessName))
+			if (!bSpecApplies && accessFromFunction->module != nullptr && accessFromFunction->module->GetBaseModuleName().StartsWith_CaseInsensitive(spec.accessName))
 			{
 				bSpecApplies = true;
 			}

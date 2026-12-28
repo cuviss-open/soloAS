@@ -280,6 +280,20 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FMath([]
 	SCRIPT_BIND_DOCUMENTATION("Swept-Box vs Box test");
 	
 	FAngelscriptBinds::BindGlobalFunction("FVector ClosestPointOnLine(const FVector& LineStart, const FVector& LineEnd, const FVector& Point) no_discard", FUNCPR_TRIVIAL(FVector, FMath::ClosestPointOnLine, (const FVector&, const FVector&, const FVector&)));
+	
+                                                                                                           
+                                                                                                      
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION < 6
+	FAngelscriptBinds::BindGlobalFunction("void SegmentDistToSegmentSafe(FVector A1, FVector B1, FVector A2, FVector B2, FVector&out OutP1, FVector&out OutP2)", FUNC_TRIVIAL(FMath::SegmentDistToSegmentSafe));
+#else
+	FAngelscriptBinds::BindGlobalFunction("void SegmentDistToSegmentSafe(FVector A1, FVector B1, FVector A2, FVector B2, FVector&out OutP1, FVector&out OutP2)", FUNC_TRIVIAL(FMath::SegmentDistToSegmentSafe<double>));
+#endif
+// SOLOAS-COMPAT-END
+                                                                                                         
+	FAngelscriptBinds::BindGlobalFunction("bool SegmentTriangleIntersection(const FVector& StartPoint, const FVector& EndPoint, const FVector& A, const FVector& B, const FVector& C, FVector&out OutIntersectPoint, FVector&out OutTriangleNormal)", FUNC_TRIVIAL(FMath::SegmentTriangleIntersection));
+	FAngelscriptBinds::BindGlobalFunction("FVector ComputeBaryCentric2D(const FVector& Point, const FVector& A, const FVector& B, const FVector& C) no_discard", FUNC_TRIVIAL(FMath::ComputeBaryCentric2D));
+	
+	
 	FAngelscriptBinds::BindGlobalFunction("FVector ClosestPointOnInfiniteLine(const FVector& LineStart, const FVector& LineEnd, const FVector& Point) no_discard", FUNC_TRIVIAL(FMath::ClosestPointOnInfiniteLine));
 
 	FAngelscriptBinds::BindGlobalFunction("FSphere ComputeBoundingSphereForCone(const FVector& ConeOrigin, const FVector& ConeDirection, float64 ConeRadius, float64 CosConeAngle, float64 SinConeAngle) no_discard",

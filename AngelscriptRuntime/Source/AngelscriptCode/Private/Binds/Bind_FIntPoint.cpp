@@ -6,7 +6,7 @@
 
 struct FIntPointType : TAngelscriptBaseStructType<FIntPoint>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("FIntPoint");
 	}
@@ -21,7 +21,7 @@ struct FIntPointType : TAngelscriptBaseStructType<FIntPoint>
 
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		return true;
 	}
 };
@@ -95,6 +95,5 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FIntPoint(FAngelscriptBinds::E
 		Str += ((FIntPoint*)Ptr)->ToString();
 	});
 
-	auto NewIntPointType = MakeShared<FIntPointType>();
-	FAngelscriptType::Register(NewIntPointType);
+	FAngelscriptType::Register(FIntPoint_, new FIntPointType());
 });

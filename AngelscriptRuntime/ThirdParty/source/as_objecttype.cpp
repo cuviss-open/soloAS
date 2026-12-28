@@ -435,11 +435,11 @@ int asCObjectType::GetProperty(asUINT index, const char **out_name, int *out_typ
 	if( out_isReference )
 		*out_isReference = prop->type.IsReference();
 	if( out_accessMask )
-		*out_accessMask = prop->accessMask;
+		*out_accessMask = 0xffffffff;
 	if (out_compositeOffset)
-		*out_compositeOffset = prop->compositeOffset;
+		*out_compositeOffset = 0;
 	if (out_isCompositeIndirect)
-		*out_isCompositeIndirect = prop->isCompositeIndirect;
+		*out_isCompositeIndirect = false;
 
 	return 0;
 }

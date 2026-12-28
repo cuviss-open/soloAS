@@ -1234,7 +1234,7 @@ int32 RebindWindowsImage(uint8* Base, const FString& ImageName)
             }
             if (Spec->Id == EExperienceImport::LinkerDetach && EngineSetLinker == nullptr)
             {
-                EngineSetLinker = reinterpret_cast<FSetLinkerFunction>(OriginalAddress);
+                EngineSetLinker = reinterpret_cast<FSetLinkerFunction>(reinterpret_cast<void*>(OriginalAddress));
                 if (SetLinkerEntryHook.Original == nullptr)
                 {
                     OriginalSetLinker = EngineSetLinker;
@@ -1451,7 +1451,7 @@ int32 RebindMachImage(const mach_header_64* Header, intptr_t Slide, const FStrin
                     }
                     if (Spec->Id == EExperienceImport::LinkerDetach && EngineSetLinker == nullptr)
                     {
-                        EngineSetLinker = reinterpret_cast<FSetLinkerFunction>(OriginalAddress);
+                        EngineSetLinker = reinterpret_cast<FSetLinkerFunction>(reinterpret_cast<void*>(OriginalAddress));
                         if (SetLinkerEntryHook.Original == nullptr)
                         {
                             OriginalSetLinker = EngineSetLinker;

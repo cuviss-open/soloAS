@@ -37,13 +37,13 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Force_FGraphProperties((int32)FAnge
 
 struct FAngelscriptType_FEdgeSpecifier: TManualCppType_WithoutConstruct_WithoutCopy<FEdgeSpecifier>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
-		return TEXT("""FEdgeSpecifier");
+		return TEXT("FEdgeSpecifier");
 	}
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName(); return true;
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage); return true;
 	}
 
 	bool CanCopy(const FAngelscriptTypeUsage& Usage) const override { return true; }
@@ -60,7 +60,7 @@ struct FAngelscriptType_FEdgeSpecifier: TManualCppType_WithoutConstruct_WithoutC
 		new(DestinationPtr) FEdgeSpecifier(FGraphVertexHandle::Invalid, FGraphVertexHandle::Invalid);
 	}
 };
-AS_FORCE_LINK const FAngelscriptBinds::FBind Declare_FEdgeSpecifier((int32)FAngelscriptBinds::EOrder::Early + 1, [] { FBindFlags Flags; Flags.bPOD = false; FAngelscriptBinds::ValueClass<FEdgeSpecifier>("FEdgeSpecifier", Flags); FAngelscriptType::Register(MakeShared<FAngelscriptType_FEdgeSpecifier>()); });
+AS_FORCE_LINK const FAngelscriptBinds::FBind Declare_FEdgeSpecifier((int32)FAngelscriptBinds::EOrder::Early + 1, [] { FBindFlags Flags; Flags.bPOD = false; auto Binds = FAngelscriptBinds::ValueClass<FEdgeSpecifier>("FEdgeSpecifier", Flags); FAngelscriptType::Register(Binds, new FAngelscriptType_FEdgeSpecifier()); });
 
 using FOnGraphVertexCreatedReal = FOnGraphVertexCreated;
 MANUAL_BIND_PLAIN_STRUCT_WITH_DOCUMENTATION(FOnGraphVertexCreatedReal, "C++ native multicast delegate")
