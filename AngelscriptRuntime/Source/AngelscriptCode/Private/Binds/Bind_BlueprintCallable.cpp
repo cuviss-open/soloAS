@@ -53,7 +53,7 @@ static bool IsNativeShapeSetterExcludedFromAngelscript(const UFunction* Function
                                                                                                     
 
 void BindBlueprintCallable(
-	TSharedRef<FAngelscriptType> InType,
+	const FAngelscriptTypeUsage& InType,
 	UFunction* Function,
 	FAngelscriptMethodBind& DBBind
 #if !AS_USE_BIND_DB
@@ -194,7 +194,7 @@ void BindBlueprintCallable(
 		&& Signature.TargetType == FAngelscriptFunctionSignature::EBindTargetType::Method)
 	{
 		const FASBindFunctionPointers DetachPointers = FUNC_NOJIT(AngelscriptAttachmentCaller::Detach);
-		const int FunctionId = FAngelscriptBinds::BindMethodDirect(InType->GetAngelscriptTypeName(),
+		const int FunctionId = FAngelscriptBinds::BindMethodDirect(InType.GetAngelscriptTypeName(),
 			Signature.Declaration, DetachPointers.FunctionPointer, asCALL_CDECL_OBJFIRST, DetachPointers);
 		Signature.ModifyScriptFunction(FunctionId);
 		return;
@@ -205,7 +205,7 @@ void BindBlueprintCallable(
 	{
 		// Member methods should be bound as THISCALL
 		int FunctionId = FAngelscriptBinds::BindMethodDirect(
-			InType->GetAngelscriptTypeName(),
+			InType.GetAngelscriptTypeName(),
 			Signature.Declaration, FunctionPointers.FunctionPointer, asCALL_THISCALL, FunctionPointers);
 		Signature.ModifyScriptFunction(FunctionId);
 	}

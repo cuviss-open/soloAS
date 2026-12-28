@@ -53,6 +53,7 @@ namespace AngelscriptAutoBind::Foundation
 		static uint8 GAnyBufferFoundationOwnerMarker = 0;
 		static uint8 GSharedPtrAnyFoundationOwnerMarker = 0;
 		static uint8 GAnyFoundationOwnerMarker = 0;
+		TMap<const asITypeInfo*, const void*> GManualAnyOwnerMarkers;
 
 		EAnyOwnerState ClassifyAnyOwner(
 			const char* Name,
@@ -70,7 +71,7 @@ namespace AngelscriptAutoBind::Foundation
 			{
 				return EAnyOwnerState::Absent;
 			}
-			if (TypeInfo->GetUserData() == FoundationMarker)
+			if (GManualAnyOwnerMarkers.FindRef(TypeInfo) == FoundationMarker)
 			{
 				return EAnyOwnerState::ManualFoundationOwner;
 			}
@@ -861,7 +862,7 @@ namespace AngelscriptAutoBind::Foundation
 					&& ValidateAnyTypeSurface(Buffer, BufferMethods, UE_ARRAY_COUNT(BufferMethods));
 				if (bBufferTypeRegistered)
 				{
-					Buffer.SetTypeUserData(&GAnyBufferFoundationOwnerMarker);
+					GManualAnyOwnerMarkers.Add(Buffer.GetTypeInfo(), &GAnyBufferFoundationOwnerMarker);
 				}
 				BufferCollisionDecision = TEXT("register-fallback-owner");
 			}
@@ -947,7 +948,7 @@ namespace AngelscriptAutoBind::Foundation
 					&& ValidateAnyTypeSurface(Shared, SharedMethods, UE_ARRAY_COUNT(SharedMethods));
 				if (bSharedTypeRegistered)
 				{
-					Shared.SetTypeUserData(&GSharedPtrAnyFoundationOwnerMarker);
+					GManualAnyOwnerMarkers.Add(Shared.GetTypeInfo(), &GSharedPtrAnyFoundationOwnerMarker);
 				}
 				SharedCollisionDecision = TEXT("register-fallback-owner");
 			}
@@ -1032,7 +1033,7 @@ namespace AngelscriptAutoBind::Foundation
 					&& ValidateAnyTypeSurface(Any, AnyMethods, UE_ARRAY_COUNT(AnyMethods));
 				if (bAnyTypeRegistered)
 				{
-					Any.SetTypeUserData(&GAnyFoundationOwnerMarker);
+					GManualAnyOwnerMarkers.Add(Any.GetTypeInfo(), &GAnyFoundationOwnerMarker);
 				}
 				AnyCollisionDecision = TEXT("register-fallback-owner");
 			}

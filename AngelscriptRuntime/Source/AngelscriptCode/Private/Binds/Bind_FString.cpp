@@ -29,7 +29,7 @@
 
 struct FStringType : TAngelscriptCppPropertyType<FStrProperty>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("FString");
 	}
@@ -72,7 +72,7 @@ struct FStringType : TAngelscriptCppPropertyType<FStrProperty>
 
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		return true;
 	}
 
@@ -169,7 +169,7 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FString(FAngelscriptBinds::EOr
 {
 	// Register string type
 	auto FString_ = FAngelscriptBinds::ValueClass<FString>("FString", FBindFlags());
-	FAngelscriptType::Register(MakeShared<FStringType>());
+	FAngelscriptType::Register(FString_, new FStringType());
 
 	TGetStaticTypeInfo<FString>::TypeInfo = FString_.GetTypeInfo();
 
@@ -1109,26 +1109,32 @@ static FString ApplyFormatInteger(T Number, const FString& Specifier)
 		// Fallthrough to 'd'
 	default:
 	case 'd':
-		if (sizeof(T) == 8)
+		if constexpr (sizeof(T) == 8)
 		{
 			if (IsUnsigned)
-				OutStr += FString::Printf(TEXT("%lu"), UnsignedValue);
+				OutStr += FString::Printf(TEXT("%llu"), (uint64)UnsignedValue);
 			else
-				OutStr += FString::Printf(TEXT("%ld"), AbsValue);
+				OutStr += FString::Printf(TEXT("%lld"), (int64)AbsValue);
 		}
 		else
 		{
 			if (IsUnsigned)
-				OutStr += FString::Printf(TEXT("%u"), UnsignedValue);
+				OutStr += FString::Printf(TEXT("%u"), (uint32)UnsignedValue);
 			else
-				OutStr += FString::Printf(TEXT("%d"), AbsValue);
+				OutStr += FString::Printf(TEXT("%d"), (int32)AbsValue);
 		}
 	break;
 	case 'x':
-		OutStr += FString::Printf(TEXT("%x"), UnsignedValue);
+		if constexpr (sizeof(T) == 8)
+			OutStr += FString::Printf(TEXT("%llx"), (uint64)UnsignedValue);
+		else
+			OutStr += FString::Printf(TEXT("%x"), (uint32)UnsignedValue);
 	break;
 	case 'X':
-		OutStr += FString::Printf(TEXT("%X"), UnsignedValue);
+		if constexpr (sizeof(T) == 8)
+			OutStr += FString::Printf(TEXT("%llX"), (uint64)UnsignedValue);
+		else
+			OutStr += FString::Printf(TEXT("%X"), (uint32)UnsignedValue);
 	break;
 	}
 

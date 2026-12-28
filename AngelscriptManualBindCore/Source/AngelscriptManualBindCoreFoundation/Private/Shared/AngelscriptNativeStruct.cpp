@@ -35,7 +35,7 @@ namespace AngelscriptAutoBind::Foundation
 		template<typename T> struct TNativePropertyAdapter final : TNativeStructType<T, FAngelscriptType>
 		{
 			explicit TNativePropertyAdapter(FString InName) : Name(MoveTemp(InName)) {}
-			FString GetAngelscriptTypeName() const override { return Name; }
+			FString GetAngelscriptTypeName(const FAngelscriptTypeUsage&) const override { return Name; }
 			FString Name;
 		};
 		template<typename T> void AddCompiledNativePropertyType(const TCHAR* Name)
@@ -51,20 +51,23 @@ namespace AngelscriptAutoBind::Foundation
 			static_cast<int32>(FAngelscriptBinds::EOrder::Late) + 1000, [] {
 				// Binding is serial, before script compilation. The typed registry
 				// supplies audited ops; discovery never guesses a native layout.
-				for (const auto& Type : FAngelscriptType::GetTypes())
+				asIScriptEngine* Engine = FAngelscriptManager::Get().GetScriptEngine();
+				if (!Engine) return;
+				for (const auto& Compiled : CompiledNativePropertyTypes)
 				{
-					if (Type->CanCreateProperty(FAngelscriptTypeUsage::DefaultUsage)) continue;
-					for (const auto& Compiled : CompiledNativePropertyTypes)
-					{
-						if (Type->GetAngelscriptTypeName() != Compiled.Name) continue;
-						if (Type->GetValueSize(FAngelscriptTypeUsage::DefaultUsage) != Compiled.Size
-							|| Type->GetValueAlignment(FAngelscriptTypeUsage::DefaultUsage) != Compiled.Alignment
-							|| !Type->CanConstruct(FAngelscriptTypeUsage::DefaultUsage)
-							|| !Type->CanCopy(FAngelscriptTypeUsage::DefaultUsage)
-							|| !Type->CanDestruct(FAngelscriptTypeUsage::DefaultUsage)
-							|| Type->HasReferences(FAngelscriptTypeUsage::DefaultUsage)) continue;
-						NativePropertyAdapters.Add(&Type.Get(), Compiled.MakeAdapter());
-					}
+					const int32 TypeId = Engine->GetTypeIdByDecl(TCHAR_TO_ANSI(*Compiled.Name));
+					if (TypeId < 0) continue;
+					const FAngelscriptTypeUsage Usage = FAngelscriptTypeUsage::FromTypeId(TypeId);
+					const FAngelscriptType* Type = Usage.Type;
+					if (!Type || Type->CanCreateProperty(Usage)) continue;
+					if (Type->GetAngelscriptTypeName(Usage) != Compiled.Name) continue;
+					if (Type->GetValueSize(Usage) != Compiled.Size
+						|| Type->GetValueAlignment(Usage) != Compiled.Alignment
+						|| !Type->CanConstruct(Usage)
+						|| !Type->CanCopy(Usage)
+						|| !Type->CanDestruct(Usage)
+						|| Type->HasReferences(Usage)) continue;
+					NativePropertyAdapters.Add(Type, Compiled.MakeAdapter());
 				}
 			});
 

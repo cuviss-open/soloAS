@@ -46,6 +46,13 @@
 #include "EditorSubsystem.h"
 #endif
 
+#include "StartAngelscriptHeaders.h"
+#include "as_context.h"
+#include "as_datatype.h"
+#include "as_objecttype.h"
+#include "as_scriptengine.h"
+#include "EndAngelscriptHeaders.h"
+
 static int32 GAngelscriptNewIterators = 1;
 static FAutoConsoleVariableRef CVar_AngelscriptNewIterators(TEXT("angelscript.UseNewIterators"), GAngelscriptNewIterators, TEXT(""));
 
@@ -176,72 +183,90 @@ void FAngelscriptPreprocessor::PerformAsynchronousLoads()
 {
 	FAngelscriptScopeTimer ReadTimer(TEXT("asynchronous load script files from disk"));
 
-	// Kickoff asynchronous loads for all files
-	for (FFile& File : Files)
+	// Kickoff asynchronous loads for files in batches, so we don't overstress the loading mechanism
+	const int MaxAsyncLoadsInFlight = 250;
+	int NumKickedOff = 0;
+	int NumInFlight = 0;
+	int NumLoaded = 0;
+
+	while (NumLoaded < Files.Num())
 	{
-		if (!File.bLoadAsynchronous)
-			continue;
-
-		auto* AsyncReadHandle = FPlatformFileManager::Get().GetPlatformFile().OpenAsyncRead(*File.AbsoluteFilename);
-		FAsyncFileCallBack SizeCallback = [&File, AsyncReadHandle](bool bCancelled, IAsyncReadRequest* Request)
+		while (NumInFlight < MaxAsyncLoadsInFlight && NumKickedOff < Files.Num())
 		{
-			if (bCancelled || Request->GetSizeResults() <= 0)
-			{
-				File.RawCode = TEXT("");
+			FFile& File = Files[NumKickedOff];
+			NumKickedOff += 1;
 
-				FPlatformMisc::MemoryBarrier();
-				File.bLoadAsynchronous = false;
-			}
-			else
+			if (!File.bLoadAsynchronous)
+				continue;
+
+			NumInFlight += 1;
+
+			auto* AsyncReadHandle = FPlatformFileManager::Get().GetPlatformFile().OpenAsyncRead(*File.AbsoluteFilename);
+			FAsyncFileCallBack SizeCallback = [&File, AsyncReadHandle](bool bCancelled, IAsyncReadRequest* Request)
 			{
-				int64 AsyncFileSize = Request->GetSizeResults();
-				FAsyncFileCallBack ReadCallback = [&File, AsyncReadHandle, AsyncFileSize](bool bCancelled, IAsyncReadRequest* Request)
+				if (bCancelled || Request->GetSizeResults() <= 0)
 				{
-					if (!bCancelled)
-					{
-						uint8* Buffer = Request->GetReadResults();
-						FFileHelper::BufferToString(File.RawCode, Buffer, AsyncFileSize);
-
-						FMemory::Free(Buffer);
-					}
-					else
-					{
-						File.RawCode = TEXT("");
-					}
+					File.RawCode = TEXT("");
 
 					FPlatformMisc::MemoryBarrier();
 					File.bLoadAsynchronous = false;
-				};
+				}
+				else
+				{
+					int64 AsyncFileSize = Request->GetSizeResults();
+					FAsyncFileCallBack ReadCallback = [&File, AsyncReadHandle, AsyncFileSize](bool bCancelled, IAsyncReadRequest* Request)
+					{
+						if (!bCancelled)
+						{
+							uint8* Buffer = Request->GetReadResults();
+							FFileHelper::BufferToString(File.RawCode, Buffer, AsyncFileSize);
 
-				File.AsyncReadRequest = AsyncReadHandle->ReadRequest(
-					0, AsyncFileSize,
-					EAsyncIOPriorityAndFlags::AIOP_High,
-					&ReadCallback
-				);
-			}
-		};
+							FMemory::Free(Buffer);
+						}
+						else
+						{
+							File.RawCode = TEXT("");
+						}
 
-		File.AsyncSizeRequest = AsyncReadHandle->SizeRequest(&SizeCallback);
-		File.AsyncReadHandle = AsyncReadHandle;
-	}
+						FPlatformMisc::MemoryBarrier();
+						File.bLoadAsynchronous = false;
+					};
 
-	// Wait for all files to finish loading asynchronously
-	for (FFile& File : Files)
-	{
-		while (File.bLoadAsynchronous)
-		{
-			FPlatformProcess::Sleep(0.001f);
-			FPlatformMisc::MemoryBarrier();
+					File.AsyncReadRequest = AsyncReadHandle->ReadRequest(
+						0, AsyncFileSize,
+						EAsyncIOPriorityAndFlags::AIOP_High,
+						&ReadCallback
+					);
+				}
+			};
+
+			File.AsyncSizeRequest = AsyncReadHandle->SizeRequest(&SizeCallback);
+			File.AsyncReadHandle = AsyncReadHandle;
 		}
 
-		delete File.AsyncReadRequest;
-		File.AsyncReadRequest = nullptr;
+		while (NumLoaded < Files.Num())
+		{
+			FFile& File = Files[NumLoaded];
+			if (File.bLoadAsynchronous)
+				break;
 
-		delete File.AsyncSizeRequest;
-		File.AsyncSizeRequest = nullptr;
+			if (File.AsyncSizeRequest != nullptr)
+				NumInFlight -= 1;
 
-		delete File.AsyncReadHandle;
-		File.AsyncReadHandle = nullptr;
+			delete File.AsyncReadRequest;
+			File.AsyncReadRequest = nullptr;
+
+			delete File.AsyncSizeRequest;
+			File.AsyncSizeRequest = nullptr;
+
+			delete File.AsyncReadHandle;
+			File.AsyncReadHandle = nullptr;
+
+			NumLoaded += 1;
+		}
+
+		FPlatformProcess::Sleep(0.001f);
+		FPlatformMisc::MemoryBarrier();
 	}
 }
 
@@ -3005,10 +3030,15 @@ void FAngelscriptPreprocessor::ResolveSuperClass(TSharedPtr<FAngelscriptClassDes
 	ResolvingClasses.Add(ClassDesc);
 	ClassDesc->bSuperIsCodeClass = false;
 
-	auto SuperType = FAngelscriptType::GetByAngelscriptTypeName(ClassDesc->SuperClass);
+	FAngelscriptTypeUsage SuperType;
+
+	asCTypeInfo* SuperTypeInfo = (asCTypeInfo*)FAngelscriptManager::Get().Engine->GetTypeInfoByName(TCHAR_TO_ANSI(*ClassDesc->SuperClass));
+	if (SuperTypeInfo != nullptr && (SuperTypeInfo->flags & asOBJ_SCRIPT_OBJECT) == 0)
+		SuperType = FAngelscriptTypeUsage::FromTypeId(SuperTypeInfo->GetTypeId());
+
 	if (SuperType.IsValid())
 	{
-		UClass* Class = SuperType->GetClass(FAngelscriptTypeUsage::DefaultUsage);
+		UClass* Class = SuperType.GetClass();
 		if (Class != nullptr)
 		{
 			ClassDesc->bSuperIsCodeClass = true;

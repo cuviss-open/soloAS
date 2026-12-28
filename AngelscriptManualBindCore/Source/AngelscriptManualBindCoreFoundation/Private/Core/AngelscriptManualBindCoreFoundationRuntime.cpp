@@ -64,14 +64,14 @@ namespace AngelscriptAutoBind::Foundation
 			return TypeId >= asTYPEID_VOID && TypeId <= asTYPEID_LAST_PRIMITIVE;
 		}
 
-		bool IsScriptSingleton(const TSharedPtr<FAngelscriptType>& Type)
+		bool IsScriptSingleton(const FAngelscriptType* Type)
 		{
-			return Type.IsValid()
-				&& (Type == FAngelscriptType::GetScriptObject()
-					|| Type == FAngelscriptType::GetScriptEnum()
-					|| Type == FAngelscriptType::GetScriptStruct()
-					|| Type == FAngelscriptType::GetScriptDelegate()
-					|| Type == FAngelscriptType::GetScriptMulticastDelegate());
+			return Type != nullptr
+				&& (Type == FAngelscriptType::TYPE_UObject
+					|| Type == FAngelscriptType::TYPE_UEnum
+					|| Type == FAngelscriptType::TYPE_UStruct
+					|| Type == FAngelscriptType::TYPE_Delegate
+					|| Type == FAngelscriptType::TYPE_MulticastDelegate);
 		}
 
 		FString TypeDeclaration(asIScriptEngine* Engine, int32 TypeId)
@@ -184,7 +184,7 @@ namespace AngelscriptAutoBind::Foundation
 			Snapshot.bIsPrimitive = bPrimitive;
 			FAngelscriptTypeUsage Usage = FAngelscriptTypeUsage::FromTypeId(TypeId);
 			Snapshot.bIsPOD = bPrimitive;
-			if (Usage.Type.IsValid())
+			if (Usage.Type != nullptr)
 			{
 				Snapshot.bIsPOD = bPrimitive || !Usage.NeedCopy();
 				Snapshot.bCanCreateProperty = Usage.CanCreateProperty();
@@ -193,7 +193,7 @@ namespace AngelscriptAutoBind::Foundation
 			{
 				Snapshot.bHasRuntimeTypeInfo = true;
 				Snapshot.bHasUserData = TypeInfo->GetUserData() != nullptr;
-				if (!Usage.Type.IsValid())
+				if (Usage.Type == nullptr)
 				{
 					Snapshot.Status = bPrimitive
 						? EFoundationQueryStatus::Ready
@@ -302,7 +302,7 @@ namespace AngelscriptAutoBind::Foundation
 			{
 				return;
 			}
-			if (!Usage.Type.IsValid())
+			if (Usage.Type == nullptr)
 			{
 				return;
 			}
@@ -530,7 +530,7 @@ namespace AngelscriptAutoBind::Foundation
 		{
 			Usage = FAngelscriptTypeUsage::FromStruct(const_cast<UScriptStruct*>(ScriptStruct));
 		}
-		if (!Usage.Type.IsValid())
+		if (Usage.Type == nullptr)
 		{
 			OutSnapshot.Status = EFoundationQueryStatus::NoAngelscriptType;
 			return false;
@@ -556,7 +556,7 @@ namespace AngelscriptAutoBind::Foundation
 			return false;
 		}
 		FAngelscriptTypeUsage Usage = FAngelscriptTypeUsage::FromTypeId(Token.TypeId);
-		if (!Usage.Type.IsValid())
+		if (Usage.Type == nullptr)
 		{
 			return false;
 		}
@@ -574,7 +574,7 @@ namespace AngelscriptAutoBind::Foundation
 			return false;
 		}
 		FAngelscriptTypeUsage Usage = FAngelscriptTypeUsage::FromTypeId(Token.TypeId);
-		if (!Usage.Type.IsValid())
+		if (Usage.Type == nullptr)
 		{
 			return false;
 		}
@@ -611,10 +611,10 @@ namespace AngelscriptAutoBind::Foundation
 		}
 		FAngelscriptTypeUsage LeftUsage = FAngelscriptTypeUsage::FromTypeId(Left.TypeId);
 		FAngelscriptTypeUsage RightUsage = FAngelscriptTypeUsage::FromTypeId(Right.TypeId);
-		UClass* LeftClass = LeftUsage.Type.IsValid() ? LeftUsage.GetClass() : nullptr;
-		UClass* RightClass = RightUsage.Type.IsValid() ? RightUsage.GetClass() : nullptr;
-		UStruct* LeftStruct = LeftUsage.Type.IsValid() ? LeftUsage.GetUnrealStruct() : nullptr;
-		UStruct* RightStruct = RightUsage.Type.IsValid() ? RightUsage.GetUnrealStruct() : nullptr;
+		UClass* LeftClass = LeftUsage.Type != nullptr ? LeftUsage.GetClass() : nullptr;
+		UClass* RightClass = RightUsage.Type != nullptr ? RightUsage.GetClass() : nullptr;
+		UStruct* LeftStruct = LeftUsage.Type != nullptr ? LeftUsage.GetUnrealStruct() : nullptr;
+		UStruct* RightStruct = RightUsage.Type != nullptr ? RightUsage.GetUnrealStruct() : nullptr;
 		if (LeftClass != nullptr && RightClass != nullptr)
 		{
 			if (LeftClass->IsChildOf(RightClass))
@@ -659,7 +659,7 @@ namespace AngelscriptAutoBind::Foundation
 		}
 		TSet<int32> Seen;
 		FAngelscriptTypeUsage Usage = FAngelscriptTypeUsage::FromTypeId(Token.TypeId);
-		if (Usage.Type.IsValid())
+		if (Usage.Type != nullptr)
 		{
 			if (UClass* Class = Usage.GetClass())
 			{
@@ -695,7 +695,7 @@ namespace AngelscriptAutoBind::Foundation
 		}
 		TSet<int32> Seen;
 		FAngelscriptTypeUsage ReflectionUsage = FAngelscriptTypeUsage::FromTypeId(Token.TypeId);
-		if (ReflectionUsage.Type.IsValid())
+		if (ReflectionUsage.Type != nullptr)
 		{
 			if (UClass* Class = ReflectionUsage.GetClass())
 			{
@@ -742,7 +742,7 @@ namespace AngelscriptAutoBind::Foundation
 		}
 		TSet<int32> Seen;
 		FAngelscriptTypeUsage ReflectionUsage = FAngelscriptTypeUsage::FromTypeId(Token.TypeId);
-		if (ReflectionUsage.Type.IsValid())
+		if (ReflectionUsage.Type != nullptr)
 		{
 			if (UClass* TargetClass = ReflectionUsage.GetClass())
 			{
@@ -843,7 +843,7 @@ namespace AngelscriptAutoBind::Foundation
 		OutSnapshot.bIsReference = Property->HasAnyPropertyFlags(CPF_ReferenceParm | CPF_OutParm);
 		OutSnapshot.bIsPrivate = Property->HasAnyPropertyFlags(CPF_NativeAccessSpecifierPrivate);
 		OutSnapshot.bIsProtected = Property->HasAnyPropertyFlags(CPF_NativeAccessSpecifierProtected);
-		if (!Usage.Type.IsValid())
+		if (Usage.Type == nullptr)
 		{
 			OutSnapshot.Status = EFoundationQueryStatus::NoAngelscriptType;
 			return false;

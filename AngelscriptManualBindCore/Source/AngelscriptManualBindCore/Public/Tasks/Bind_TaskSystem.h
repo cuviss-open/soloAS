@@ -60,10 +60,8 @@ struct FTaskOperations
 
 	explicit FTaskOperations(const FAngelscriptTypeUsage& SubType);
 
-	FORCEINLINE static FTaskOperations* GetTaskOperations(asITypeInfo* Meta)
-	{
-		return reinterpret_cast<FTaskOperations*>(Meta->GetUserData());
-	}
+	static FTaskOperations* GetTaskOperations(asITypeInfo* Meta);
+	static void SetTaskOperations(asITypeInfo* Meta, FTaskOperations* Ops);
 
 	FString GetSubTypeName() const
 	{

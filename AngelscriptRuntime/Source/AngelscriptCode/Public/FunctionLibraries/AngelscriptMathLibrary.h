@@ -1,6 +1,11 @@
 #pragma once
 #include "MatrixTypes.h"
 #include "AngelscriptManager.h"
+                                                                                                               
+// SOLOAS-COMPAT-BEGIN(<5.9) Include SoloASEngineCompat.h for SphereConeIntersection version guard [test: ASRegression] [id: CS.Compatibility.Runtime.AngelscriptMathLibrary.Include]
+#include "SoloASEngineCompat.h"
+// SOLOAS-COMPAT-END
+                                                                                                             
 #include "AngelscriptMathLibrary.generated.h"
 
 UCLASS(Meta = (ScriptName = "Math"))
@@ -89,11 +94,23 @@ public:
 		if (Distance > ConeLength + Sphere.W)
 			return false;
 
+                                                                                                                                  
+// SOLOAS-COMPAT-BEGIN(<5.9) UE 5.4-5.8 FMath::SphereConeIntersection accepts FVector instead of FVector3f [test: ASRegression] [id: CS.Compatibility.Runtime.AngelscriptMathLibrary.SphereConeIntersectionArgs]
+#if SOLOAS_UE_BEFORE(5, 9)
 		return FMath::SphereConeIntersection(
 			Sphere.Center - ConeCenter,
 			Sphere.W, ConeDirection,
 			FMath::Sin(ConeAngleRadians),
 			FMath::Cos(ConeAngleRadians));
+#else
+		return FMath::SphereConeIntersection(
+			FVector3f(Sphere.Center - ConeCenter),
+			Sphere.W, FVector3f(ConeDirection),
+			FMath::Sin(ConeAngleRadians),
+			FMath::Cos(ConeAngleRadians));
+#endif
+// SOLOAS-COMPAT-END
+                                                                                                                                
 	}
 
 	UFUNCTION(ScriptCallable, Meta = (ScriptTrivial, ScriptName = "Modf", ScriptNoDiscard))
@@ -330,6 +347,25 @@ public:
 			return Min + ModValue;
 		else
 			return Max + ModValue;
+	}
+
+	/**
+	 * Computes the barycentric coordinates for a given point in a triangle
+	 *
+	 * @param	Point			point to convert to barycentric coordinates (in plane of ABC)
+	 * @param	A,B,C			three non-collinear points defining a triangle in CCW
+	 * @param	OutBarycentric	Vector containing the three weights a,b,c such that Point = a*A + b*B + c*C
+	 *							                               or Point = A + b*(B-A) + c*(C-A) = (1-b-c)*A + b*B + c*C
+	 * @param	Tolerance		Tolerance for ignoring too-small triangles
+	 * 
+	 * @return false if the result could not be computed (occurs when the triangle area is too small)
+	 */
+	UFUNCTION(ScriptCallable, Meta = (ScriptTrivial))
+	static bool ComputeBarycentricTri(const FVector& Point, const FVector& A, const FVector& B, const FVector& C, FVector& OutBarycentric, double Tolerance = 0.0)
+	{
+		if (Tolerance <= 0)
+			Tolerance = UE_DOUBLE_SMALL_NUMBER;
+		return FMath::ComputeBarycentricTri(Point, A, B, C, OutBarycentric, Tolerance);
 	}
 };
 

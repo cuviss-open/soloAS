@@ -573,7 +573,7 @@ int asCCompiler::SetupParametersAndReturnVariable(asCArray<asCString> &parameter
 	{
 		// Get the parameter type
 		asCDataType &type = outFunc->parameterTypes[n];
-		asETypeModifiers inoutFlag = n < outFunc->inOutFlags.GetLength() ? outFunc->inOutFlags[n] : asTM_NONE;
+		asETypeModifiers inoutFlag = n < outFunc->CompileData->inOutFlags.GetLength() ? outFunc->CompileData->inOutFlags[n] : asTM_NONE;
 
 		// Is the data type allowed?
 		// TODO: Hasn't this been validated by the builder already?
@@ -631,7 +631,7 @@ int asCCompiler::SetupParametersAndReturnVariable(asCArray<asCString> &parameter
 					bool isValidGetter = true;
 					for (asUINT i = 0, ParamCount = getterFunc->parameterTypes.GetLength(); i < ParamCount; ++i)
 					{
-						if (i >= getterFunc->defaultArgs.GetLength() || getterFunc->defaultArgs[i] == nullptr)
+						if (i >= getterFunc->CompileData->defaultArgs.GetLength() || getterFunc->CompileData->defaultArgs[i] == nullptr)
 						{
 							isValidGetter = false;
 							break;
@@ -1065,17 +1065,17 @@ void asCCompiler::VerifyDefaultArgumentValuesForFunction(asCScriptFunction* func
 {
 	// Any parameters with default values should be compiled the way they would if the function was called
 	// This lets the compiler report errors in default values that aren't actually used by callees yet
-	for (asUINT i = 0; i < function->defaultArgs.GetLength(); i++)
+	for (asUINT i = 0; i < function->CompileData->defaultArgs.GetLength(); i++)
 	{
-		if (function->defaultArgs[i] == nullptr)
+		if (function->CompileData->defaultArgs[i] == nullptr)
 			continue;
-		if (function->defaultArgs[i]->GetLength() == 0)
+		if (function->CompileData->defaultArgs[i]->GetLength() == 0)
 			continue;
 
 		// Parse the default arg string
 		asCParser parser(builder);
 		asCScriptCode code;
-		code.SetCode(script->name.AddressOf(), function->defaultArgs[i]->AddressOf(), false);
+		code.SetCode(script->name.AddressOf(), function->CompileData->defaultArgs[i]->AddressOf(), false);
 		code.compiledWithinScript = script;
 		code.compiledWithinNode = node;
 
@@ -1116,7 +1116,7 @@ void asCCompiler::VerifyDefaultArgumentValuesForFunction(asCScriptFunction* func
 			{
 				asCString msg;
 				msg.Format("Default argument value %s has type %s, but function wants type %s.",
-					function->defaultArgs[i]->AddressOf(),
+					function->CompileData->defaultArgs[i]->AddressOf(),
 					expr.type.dataType.Format(outFunc->nameSpace).AddressOf(),
 					function->parameterTypes[i].Format(outFunc->nameSpace).AddressOf()
 				);
@@ -1481,7 +1481,7 @@ int asCCompiler::CallCopyConstructor(asCDataType &type, int offset, bool isObjec
 		if( func > 0 )
 		{
 			asCScriptFunction *descr = builder->GetFunctionDescription(func);
-			if (descr->compileOutType == asECompileOutType::CompileOutEntirely)
+			if (descr->CompileData->compileOutType == asECompileOutType::CompileOutEntirely)
 				return 0;
 
 			// Push the address where the object will be stored on the stack, before the argument
@@ -1554,8 +1554,8 @@ int asCCompiler::CallDefaultConstructor(const asCDataType &type, int offset, boo
 				for( asUINT n = 0; n < beh->factories.GetLength(); n++ )
 				{
 					asCScriptFunction *f = engine->scriptFunctions[beh->factories[n]];
-					if( f->defaultArgs.GetLength() == f->parameterTypes.GetLength() &&
-						f->defaultArgs[0] != 0 )
+					if( f->CompileData->defaultArgs.GetLength() == f->parameterTypes.GetLength() &&
+						f->CompileData->defaultArgs[0] != 0 )
 					{
 						func = beh->factories[n];
 						break;
@@ -1664,8 +1664,8 @@ int asCCompiler::CallDefaultConstructor(const asCDataType &type, int offset, boo
 				for( asUINT n = 0; n < beh->constructors.GetLength(); n++ )
 				{
 					asCScriptFunction *f = engine->scriptFunctions[beh->constructors[n]];
-					if( f->defaultArgs.GetLength() == f->parameterTypes.GetLength() &&
-						f->defaultArgs[0] != 0 )
+					if( f->CompileData->defaultArgs.GetLength() == f->parameterTypes.GetLength() &&
+						f->CompileData->defaultArgs[0] != 0 )
 					{
 						func = beh->constructors[n];
 						break;
@@ -1807,7 +1807,7 @@ void asCCompiler::CallDestructor(asCDataType &type, int offset, bool isObjectOnH
 				if( type.GetBehaviour()->destruct )
 				{
 					auto* function = builder->GetFunctionDescription(type.GetBehaviour()->destruct);
-					if (function->compileOutType != asECompileOutType::CompileOutEntirely)
+					if (function->CompileData->compileOutType != asECompileOutType::CompileOutEntirely)
 					{
 						if (function->traits.GetTrait(asTRAIT_GENERIC_TEMPLATE_FUNCTION))
 							engine->GenerateTemplateFunction(CastToObjectType(type.GetTypeInfo()), function);
@@ -2462,7 +2462,7 @@ void asCCompiler::PrepareFunctionCall(int funcId, asCByteCode *bc, asCArray<asCE
 		for( int m = n; m >= 0; m-- )
 			args[m]->bc.GetVarsUsed(reservedVariables);
 
-		PrepareArgument2(&e, args[n], &descr->parameterTypes[n], true, descr->inOutFlags[n], makingCopy, allowNarrowing);
+		PrepareArgument2(&e, args[n], &descr->parameterTypes[n], true, descr->CompileData->inOutFlags[n], makingCopy, allowNarrowing);
 		reservedVariables.SetLength(l);
 	}
 
@@ -2613,12 +2613,12 @@ int asCCompiler::CompileDefaultAndNamedArgs(asCScriptNode *node, asCArray<asCExp
 	args.SetLength(func->parameterTypes.GetLength());
 
 	// Add the hidden argument
-	if (func->hiddenArgumentIndex != -1)
+	if (func->CompileData->hiddenArgumentIndex != -1)
 	{
 		explicitArgs += 1;
-		for (int p = args.GetLength() - 2; p >= func->hiddenArgumentIndex; --p)
+		for (int p = args.GetLength() - 2; p >= func->CompileData->hiddenArgumentIndex; --p)
 			args[p+1] = args[p];
-		args[func->hiddenArgumentIndex] = 0;
+		args[func->CompileData->hiddenArgumentIndex] = 0;
 	}
 
 	// Make space for all the new arguments
@@ -2637,7 +2637,7 @@ int asCCompiler::CompileDefaultAndNamedArgs(asCScriptNode *node, asCArray<asCExp
 			asUINT index = asUINT(-1);
 			for( asUINT j = 0; j < func->parameterTypes.GetLength(); ++j )
 			{
-				if( func->parameterNames[j] == (*namedArgs)[n].name )
+				if( func->CompileData->parameterNames[j] == (*namedArgs)[n].name )
 				{
 					index = j;
 					break;
@@ -2655,9 +2655,9 @@ int asCCompiler::CompileDefaultAndNamedArgs(asCScriptNode *node, asCArray<asCExp
 	{
 		if( args[n] != 0 ) continue;
 
-		asCString* defaultValue = func->defaultArgs[n];
-		if (n == func->hiddenArgumentIndex)
-			defaultValue = &func->hiddenArgumentDefault;
+		asCString* defaultValue = func->CompileData->defaultArgs[n];
+		if (n == func->CompileData->hiddenArgumentIndex)
+			defaultValue = &func->CompileData->hiddenArgumentDefault;
 
 		if( defaultValue == 0 ) { anyErrors = true; continue; }
 
@@ -2777,7 +2777,7 @@ asUINT asCCompiler::MatchFunctions(asCArray<int> &funcs, asCArray<asCExprContext
 		{
 			asCScriptFunction *desc = builder->GetFunctionDescription(funcs[n]);
 			int actualArgumentCount = desc->parameterTypes.GetLength();
-			if (desc->hiddenArgumentIndex != -1)
+			if (desc->CompileData->hiddenArgumentIndex != -1)
 				actualArgumentCount -= 1;
 
 			if( actualArgumentCount != totalArgs )
@@ -2787,8 +2787,8 @@ asUINT asCCompiler::MatchFunctions(asCArray<int> &funcs, asCArray<asCExprContext
 				{
 					// Count the number of default args
 					asUINT defaultArgs = 0;
-					for( asUINT d = 0; d < desc->defaultArgs.GetLength(); d++ )
-						if( desc->defaultArgs[d] && d != (asUINT)desc->hiddenArgumentIndex )
+					for( asUINT d = 0; d < desc->CompileData->defaultArgs.GetLength(); d++ )
+						if( desc->CompileData->defaultArgs[d] && d != (asUINT)desc->CompileData->hiddenArgumentIndex )
 							defaultArgs++;
 
 					if( totalArgs >= actualArgumentCount - defaultArgs )
@@ -2869,7 +2869,7 @@ asUINT asCCompiler::MatchFunctions(asCArray<int> &funcs, asCArray<asCExprContext
 					for( n = 0; n < namedArgs->GetLength(); ++n )
 					{
 						asSNamedArgument &namedArg = (*namedArgs)[n];
-						if( desc->parameterNames[j] == namedArg.name )
+						if( desc->CompileData->parameterNames[j] == namedArg.name )
 						{
 							namedArg.match = j;
 							match = n;
@@ -2878,13 +2878,13 @@ asUINT asCCompiler::MatchFunctions(asCArray<int> &funcs, asCArray<asCExprContext
 					}
 
 					int indexInPassedArgs = j;
-					if (desc->hiddenArgumentIndex != -1)
+					if (desc->CompileData->hiddenArgumentIndex != -1)
 					{
-						if ((int)j > desc->hiddenArgumentIndex)
+						if ((int)j > desc->CompileData->hiddenArgumentIndex)
 						{
 							indexInPassedArgs -= 1;
 						}
-						else if ((int)j == desc->hiddenArgumentIndex)
+						else if ((int)j == desc->CompileData->hiddenArgumentIndex)
 						{
 							indexInPassedArgs = -1;
 						}
@@ -2893,7 +2893,7 @@ asUINT asCCompiler::MatchFunctions(asCArray<int> &funcs, asCArray<asCExprContext
 					// Check that every position is filled somehow
 					if( indexInPassedArgs >= (int)args.GetLength() )
 					{
-						if( match == asUINT(-1) && !desc->defaultArgs[j] )
+						if( match == asUINT(-1) && !desc->CompileData->defaultArgs[j] )
 						{
 							// No argument was found for this, and there is no
 							// default, so it doesn't work.
@@ -3090,13 +3090,13 @@ asUINT asCCompiler::MatchFunctions(asCArray<int> &funcs, asCArray<asCExprContext
 						if (tempFuncs.GetLength() == 0)
 						{
 							asUINT paramInFunc = n;
-							if (func->hiddenArgumentIndex != -1 && paramInFunc >= (asUINT)func->hiddenArgumentIndex)
+							if (func->CompileData->hiddenArgumentIndex != -1 && paramInFunc >= (asUINT)func->CompileData->hiddenArgumentIndex)
 								paramInFunc += 1;
 							if (paramInFunc < func->parameterTypes.GetLength())
 							{
 								asCString msg;
 								msg.Format("Parameter '%s' expected %s, but got %s",
-									func->parameterNames[paramInFunc].AddressOf(),
+									func->CompileData->parameterNames[paramInFunc].AddressOf(),
 									func->parameterTypes[paramInFunc].Format(func->nameSpace, false, true).AddressOf(),
 									args[n]->type.dataType.Format(func->nameSpace, false, true).AddressOf()
 								);
@@ -3115,7 +3115,7 @@ asUINT asCCompiler::MatchFunctions(asCArray<int> &funcs, asCArray<asCExprContext
 							asUINT match = asUINT(-1);
 							for( asUINT j = 0; j < func->parameterTypes.GetLength(); ++j )
 							{
-								if( func->parameterNames[j] == namedArg.name )
+								if( func->CompileData->parameterNames[j] == namedArg.name )
 								{
 									match = j;
 									break;
@@ -3131,7 +3131,7 @@ asUINT asCCompiler::MatchFunctions(asCArray<int> &funcs, asCArray<asCExprContext
 								{
 									asCString msg;
 									msg.Format("Parameter '%s' expected %s, but got %s",
-										func->parameterNames[match].AddressOf(),
+										func->CompileData->parameterNames[match].AddressOf(),
 										func->parameterTypes[match].Format(func->nameSpace, false, true).AddressOf(),
 										namedArg.ctx->type.dataType.Format(func->nameSpace, false, true).AddressOf()
 									);
@@ -3200,7 +3200,7 @@ asUINT asCCompiler::MatchFunctions(asCArray<int> &funcs, asCArray<asCExprContext
 							if (GlobalFunc != nullptr && GlobalFunc->module != outFunc->module && !FAngelscriptManager::ConfigSettings->bExposeGlobalFunctionsToOtherScriptFiles)
 							{
 								asCString msg;
-								msg.Format("Global function is declared in module %s, and can only be used in different script files if put in a namespace", GlobalFunc->module->baseModuleName.AddressOf());
+								msg.Format("Global function is declared in module %s, and can only be used in different script files if put in a namespace", GlobalFunc->module->GetBaseModuleName().AddressOf());
 								builder->WriteInfo(script->name.AddressOf(), msg, r, c, false);
 
 								return cost;
@@ -3591,7 +3591,7 @@ void asCCompiler::CheckVariableNameForShadowing(const asCString& name, asCScript
 				bool isValidGetter = true;
 				for (asUINT i = 0, ParamCount = getterFunc->parameterTypes.GetLength(); i < ParamCount; ++i)
 				{
-					if (i >= getterFunc->defaultArgs.GetLength() || getterFunc->defaultArgs[i] == nullptr)
+					if (i >= getterFunc->CompileData->defaultArgs.GetLength() || getterFunc->CompileData->defaultArgs[i] == nullptr)
 					{
 						isValidGetter = false;
 						break;
@@ -3614,7 +3614,7 @@ void asCCompiler::CheckVariableNameForShadowing(const asCString& name, asCScript
 				bool isValidSetter = true;
 				for (asUINT i = 1, ParamCount = setterFunc->parameterTypes.GetLength(); i < ParamCount; ++i)
 				{
-					if (i >= setterFunc->defaultArgs.GetLength() || setterFunc->defaultArgs[i] == nullptr)
+					if (i >= setterFunc->CompileData->defaultArgs.GetLength() || setterFunc->CompileData->defaultArgs[i] == nullptr)
 					{
 						isValidSetter = false;
 						break;
@@ -3700,7 +3700,7 @@ bool asCCompiler::CompileInitialization(asCScriptNode *node, asCByteCode *bc, co
 				asCString str = type.Format(outFunc->nameSpace);
 				MatchFunctions(funcs, args, node, str.AddressOf(), &namedArgs);
 
-				if( funcs.GetLength() == 1 )
+				if( funcs.GetLength() == 1 && builder->GetFunctionDescription(funcs[0])->CompileData->compileOutType == asECompileOutType::CompileCalls )
 				{
 					// Add the default values for arguments not explicitly supplied
 					int r = CompileDefaultAndNamedArgs(node, args, funcs[0], CastToObjectType(type.GetTypeInfo()), &namedArgs);
@@ -4089,7 +4089,7 @@ bool asCCompiler::CompileInitialization(asCScriptNode *node, asCByteCode *bc, co
 			if (funcs.GetLength() == 1)
 			{
 				asCScriptFunction *f = engine->scriptFunctions[funcs[0]];
-				if (f->compileOutType == asECompileOutType::CompileOutEntirely)
+				if (f->CompileData->compileOutType == asECompileOutType::CompileOutEntirely)
 					return false;
 				if (!f->parameterTypes[0].IsEqualExceptRefAndConst(expr->type.dataType))
 					funcs.PopLast();
@@ -4419,570 +4419,11 @@ bool asCCompiler::CompileInitialization(asCScriptNode *node, asCByteCode *bc, co
 
 void asCCompiler::CompileInitList(asCExprValue *var, asCScriptNode *node, asCByteCode *bc, int isVarGlobOrMem)
 {
-	// Check if the type supports initialization lists
-	if( var->dataType.GetTypeInfo() == 0 ||
-		var->dataType.GetBehaviour()->listFactory == 0 )
-	{
-		asCString str;
-		str.Format(TXT_INIT_LIST_CANNOT_BE_USED_WITH_s, var->dataType.Format(outFunc->nameSpace).AddressOf());
-		Error(str, node);
-		return;
-	}
-
-	// Construct the buffer with the elements
-
-	// Find the list factory
-	int funcId = var->dataType.GetBehaviour()->listFactory;
-	asASSERT( engine->scriptFunctions[funcId]->listPattern );
-
-	// TODO: runtime optimize: A future optimization should be to use the stack space directly
-	//                         for small buffers so that the dynamic allocation is skipped
-
-	// Create a new special object type for the lists. Both asCRestore and the
-	// context exception handler will need this to know how to parse the buffer.
-	asCObjectType *listPatternType = engine->GetListPatternType(funcId);
-
-	// Allocate a temporary variable to hold the pointer to the buffer
-	int bufferVar = AllocateVariable(asCDataType::CreateType(listPatternType, false), true);
-	asUINT bufferSize = 0;
-
-	// Evaluate all elements of the list
-	asCExprContext valueExpr(builder);
-	asCScriptNode *el = node;
-	asSListPatternNode *patternNode = engine->scriptFunctions[listPatternType->templateSubTypes[0].GetBehaviour()->listFactory]->listPattern;
-	int elementsInSubList = -1;
-	int r = CompileInitListElement(patternNode, el, engine->GetTypeIdFromDataType(asCDataType::CreateType(listPatternType, false)), short(bufferVar), bufferSize, valueExpr.bc, elementsInSubList);
-	asASSERT( r || patternNode == 0 );
-	if (r < 0)
-	{
-		asCString msg;
-		msg.Format(TXT_PREV_ERROR_WHILE_COMP_LIST_FOR_TYPE_s, var->dataType.Format(outFunc->nameSpace).AddressOf());
-		Error(msg, node);
-	}
-
-	// After all values have been evaluated we know the final size of the buffer
-	asCExprContext allocExpr(builder);
-	allocExpr.bc.InstrSHORT_DW(asBC_AllocMem, short(bufferVar), bufferSize);
-
-	// Merge the bytecode into the final sequence
-	bc->AddCode(&allocExpr.bc);
-	bc->AddCode(&valueExpr.bc);
-
-	// The object itself is the last to be created and will receive the pointer to the buffer
-	asCArray<asCExprContext *> args;
-	asCExprContext arg1(builder);
-	arg1.type.Set(asCDataType::CreatePrimitive(ttUInt, false));
-	arg1.type.dataType.MakeReference(true);
-	arg1.bc.InstrSHORT(asBC_PshVPtr, short(bufferVar));
-	args.PushLast(&arg1);
-
-	asCExprContext ctx(builder);
-
-	if( var->isVariable )
-	{
-		asASSERT( isVarGlobOrMem == 0 );
-
-		if( var->dataType.GetTypeInfo()->GetFlags() & asOBJ_REF )
-		{
-			ctx.bc.AddCode(&arg1.bc);
-
-			// Call factory and store the handle in the given variable
-			PerformFunctionCall(funcId, &ctx, false, &args, 0, true, var->stackOffset);
-			ctx.bc.Instr(asBC_PopPtr);
-		}
-		else
-		{
-			// Call the constructor
-
-			// When the object is allocated on the heap, the address where the
-			// reference will be stored must be pushed on the stack before the
-			// arguments. This reference on the stack is safe, even if the script
-			// is suspended during the evaluation of the arguments.
-			bool onHeap = IsVariableOnHeap(var->stackOffset);
-			if( onHeap )
-				ctx.bc.InstrSHORT(asBC_PSF, var->stackOffset);
-
-			ctx.bc.AddCode(&arg1.bc);
-
-			// When the object is allocated on the stack, the address to the
-			// object is pushed on the stack after the arguments as the object pointer
-			if( !onHeap )
-				ctx.bc.InstrSHORT(asBC_PSF, var->stackOffset);
-
-			PerformFunctionCall(funcId, &ctx, onHeap, &args, CastToObjectType(var->dataType.GetTypeInfo()));
-
-			// Mark the object in the local variable as initialized
-			ctx.bc.ObjInfo(var->stackOffset, asOBJ_INIT);
-		}
-	}
-	else
-	{
-		if( var->dataType.GetTypeInfo()->GetFlags() & asOBJ_REF )
-		{
-			ctx.bc.AddCode(&arg1.bc);
-
-			PerformFunctionCall(funcId, &ctx, false, &args);
-
-			ctx.bc.Instr(asBC_RDSPtr);
-			if( isVarGlobOrMem == 1 )
-			{
-				// Store the returned handle in the global variable
-				ctx.bc.InstrPTR(asBC_PGA, engine->globalProperties[var->stackOffset]->GetAddressOfValue());
-			}
-			else
-			{
-				// Store the returned handle in the member
-				ctx.bc.InstrSHORT(asBC_PSF, 0);
-				ctx.bc.Instr(asBC_RDSPtr);
-				ctx.bc.InstrSHORT_DW(asBC_ADDSi, (short)var->stackOffset, engine->GetTypeIdFromDataType(asCDataType::CreateType(outFunc->objectType, false)));
-			}
-			if (var->dataType.IsFuncdef())
-				ctx.bc.Instr(asBC_REFCPY);
-			else
-				ctx.bc.Instr(asBC_REFCPY);
-			ctx.bc.Instr(asBC_PopPtr);
-			ReleaseTemporaryVariable(ctx.type.stackOffset, &ctx.bc);
-		}
-		else
-		{
-			bool onHeap = true;
-
-			// Put the address where the object pointer will be placed on the stack
-			if( isVarGlobOrMem == 1 )
-				ctx.bc.InstrPTR(asBC_PGA, engine->globalProperties[var->stackOffset]->GetAddressOfValue());
-			else
-			{
-				onHeap = !(var->dataType.IsObject() || var->dataType.IsFuncdef()) || var->dataType.IsReference() || (var->dataType.GetTypeInfo()->flags & asOBJ_REF);
-				if( onHeap )
-				{
-					ctx.bc.InstrSHORT(asBC_PSF, 0);
-					ctx.bc.Instr(asBC_RDSPtr);
-					ctx.bc.InstrSHORT_DW(asBC_ADDSi, (short)var->stackOffset, engine->GetTypeIdFromDataType(asCDataType::CreateType(outFunc->objectType, false)));
-				}
-			}
-
-			// Add the address of the list buffer as the argument
-			ctx.bc.AddCode(&arg1.bc);
-
-			if( !onHeap )
-			{
-				ctx.bc.InstrSHORT(asBC_PSF, 0);
-				ctx.bc.Instr(asBC_RDSPtr);
-				ctx.bc.InstrSHORT_DW(asBC_ADDSi, (short)var->stackOffset, engine->GetTypeIdFromDataType(asCDataType::CreateType(outFunc->objectType, false)));
-			}
-
-			// Call the ALLOC instruction to allocate memory and invoke constructor
-			PerformFunctionCall(funcId, &ctx, onHeap, &args, CastToObjectType(var->dataType.GetTypeInfo()));
-		}
-	}
-
-	bc->AddCode(&ctx.bc);
-
-	// Free the temporary buffer. The FREE instruction will make sure to destroy
-	// each element in the buffer so there is no need to do this manually
-	bc->InstrW_PTR(asBC_FREE, short(bufferVar), listPatternType);
-	ReleaseTemporaryVariable(bufferVar, bc);
 }
 
 int asCCompiler::CompileInitListElement(asSListPatternNode *&patternNode, asCScriptNode *&valueNode, int bufferTypeId, short bufferVar, asUINT &bufferSize, asCByteCode &bcInit, int &elementsInSubList)
 {
-	if( patternNode->type == asLPT_START )
-	{
-		if( valueNode == 0 || valueNode->nodeType != snInitList )
-		{
-			Error(TXT_EXPECTED_LIST, valueNode);
-			return -1;
-		}
-
-		// Compile all values until asLPT_END
-		patternNode = patternNode->next;
-		asCScriptNode *node = valueNode->firstChild;
-		while( patternNode->type != asLPT_END )
-		{
-			// Check for missing value here, else the error reporting will not have a source position to report the error for
-			if( node == 0 && patternNode->type == asLPT_TYPE )
-			{
-				Error(TXT_NOT_ENOUGH_VALUES_FOR_LIST, valueNode);
-				return -1;
-			}
-
-			asCScriptNode *errNode = node;
-			int r = CompileInitListElement(patternNode, node, bufferTypeId, bufferVar, bufferSize, bcInit, elementsInSubList);
-			if( r < 0 ) return r;
-
-			if( r == 1 )
-			{
-				asASSERT( engine->ep.disallowEmptyListElements );
-				// Empty elements in the middle are not allowed
-				Error(TXT_EMPTY_LIST_ELEMENT_IS_NOT_ALLOWED, errNode);
-			}
-
-			asASSERT( patternNode );
-		}
-
-		if( node )
-		{
-			Error(TXT_TOO_MANY_VALUES_FOR_LIST, valueNode);
-			return -1;
-		}
-
-		// Move to the next node
-		valueNode = valueNode->next;
-		patternNode = patternNode->next;
-	}
-	else if( patternNode->type == asLPT_REPEAT || patternNode->type == asLPT_REPEAT_SAME )
-	{
-		// TODO: list: repeat_inner should make sure the list has the same size as the inner list, i.e. square area
-		// TODO: list: repeat_prev should make sure the list is the same size as the previous
-
-		asEListPatternNodeType repeatType = patternNode->type;
-		asCScriptNode *firstValue = valueNode;
-
-		// The following values will be repeated N times
-		patternNode = patternNode->next;
-
-		// Keep track of the patternNode so it can be reset
-		asSListPatternNode *nextNode = patternNode;
-
-		// Align the buffer size to 4 bytes in case previous value was smaller than 4 bytes
-		if( bufferSize & 0x3 )
-			bufferSize += 4 - (bufferSize & 0x3);
-
-		// The first dword will hold the number of elements in the list
-		asDWORD currSize = bufferSize;
-		bufferSize += 4;
-		asUINT countElements = 0;
-
-		int elementsInSubSubList = -1;
-
-		asCExprContext ctx(builder);
-		while( valueNode )
-		{
-			patternNode = nextNode;
-			asCScriptNode *errNode = valueNode;
-			int r = CompileInitListElement(patternNode, valueNode, bufferTypeId, bufferVar, bufferSize, ctx.bc, elementsInSubSubList);
-			if( r < 0 ) return r;
-
-			if( r == 0 )
-				countElements++;
-			else
-			{
-				asASSERT( r == 1 && engine->ep.disallowEmptyListElements );
-				if( valueNode )
-				{
-					// Empty elements in the middle are not allowed
-					Error(TXT_EMPTY_LIST_ELEMENT_IS_NOT_ALLOWED, errNode);
-				}
-			}
-		}
-
-		if( countElements == 0 )
-		{
-			// Skip the sub pattern that was expected to be repeated, otherwise the caller will try to match these when we return
-			patternNode = nextNode;
-			if( patternNode->type == asLPT_TYPE )
-				patternNode = patternNode->next;
-			else if( patternNode->type == asLPT_START )
-			{
-				int subCount = 1;
-				do
-				{
-					patternNode = patternNode->next;
-					if( patternNode->type == asLPT_START )
-						subCount++;
-					else if( patternNode->type == asLPT_END )
-						subCount--;
-				} while( subCount > 0 );
-				patternNode = patternNode->next;
-			}
-		}
-
-		// For repeat_same each repeated sublist must have the same size to form a rectangular array
-		if( repeatType == asLPT_REPEAT_SAME && elementsInSubList != -1 && asUINT(elementsInSubList) != countElements )
-		{
-			if( countElements < asUINT(elementsInSubList) )
-				Error(TXT_NOT_ENOUGH_VALUES_FOR_LIST, firstValue);
-			else
-				Error(TXT_TOO_MANY_VALUES_FOR_LIST, firstValue);
-
-			return -1;
-		}
-		else
-		{
-			// Return to caller the amount of elments in this sublist
-			elementsInSubList = countElements;
-		}
-
-		// The first dword in the buffer will hold the number of elements
-		bcInit.InstrSHORT_DW_DW(asBC_SetListSize, bufferVar, currSize, countElements);
-
-		// Add the values
-		bcInit.AddCode(&ctx.bc);
-	}
-	else if( patternNode->type == asLPT_TYPE )
-	{
-		bool isEmpty = false;
-
-		// Determine the size of the element
-		asUINT size = 0;
-
-		asCDataType dt = static_cast<asSListPatternDataTypeNode*>(patternNode)->dataType;
-
-		if( valueNode->nodeType == snAssignment || valueNode->nodeType == snInitList )
-		{
-			asCExprContext lctx(builder);
-			asCExprContext rctx(builder);
-
-			if( valueNode->nodeType == snAssignment )
-			{
-				// Compile the assignment expression
-				CompileAssignment(valueNode, &rctx);
-
-				if( dt.GetTokenType() == ttQuestion )
-				{
-					// Make sure the type is not ambiguous
-					DetermineSingleFunc(&rctx, valueNode);
-
-					// We now know the type
-					dt = rctx.type.dataType;
-					dt.MakeReadOnly(false);
-					dt.MakeReference(false);
-
-					// Values on the list must be aligned to 32bit boundaries, except if the type is smaller than 32bit.
-					if( bufferSize & 0x3 )
-						bufferSize += 4 - (bufferSize & 0x3);
-
-					// Place the type id in the buffer
-					bcInit.InstrSHORT_DW_DW(asBC_SetListType, bufferVar, bufferSize, engine->GetTypeIdFromDataType(dt));
-					bufferSize += 4;
-				}
-			}
-			else if( valueNode->nodeType == snInitList )
-			{
-				if( dt.GetTokenType() == ttQuestion )
-				{
-					// Can't use init lists with var type as it is not possible to determine what type should be allocated
-					asCString str;
-					str.Format(TXT_INIT_LIST_CANNOT_BE_USED_WITH_s, "?");
-					Error(str.AddressOf(), valueNode);
-					rctx.type.SetDummy();
-					dt = rctx.type.dataType;
-				}
-				else
-				{
-					// Allocate a temporary variable that will be initialized with the list
-					int offset = AllocateVariable(dt, true);
-
-					rctx.type.Set(dt);
-					rctx.type.isVariable = true;
-					rctx.type.isTemporary = true;
-					rctx.type.stackOffset = (short)offset;
-
-					CompileInitList(&rctx.type, valueNode, &rctx.bc, 0);
-
-					// Put the object on the stack
-					rctx.bc.InstrSHORT(asBC_PSF, rctx.type.stackOffset);
-
-					// It is a reference that we place on the stack
-					rctx.type.dataType.MakeReference(true);
-				}
-			}
-
-			// Determine size of the element
-			if( dt.IsPrimitive() || (!dt.IsNullHandle() && (dt.GetTypeInfo()->flags & asOBJ_VALUE)) )
-				size = dt.GetSizeInMemoryBytes();
-			else
-				size = AS_PTR_SIZE*4;
-
-			// Values on the list must be aligned to 32bit boundaries, except if the type is smaller than 32bit.
-			if( size >= 4 && (bufferSize & 0x3) )
-				bufferSize += 4 - (bufferSize & 0x3);
-
-			// Compile the lvalue
-			lctx.bc.InstrSHORT_DW(asBC_PshListElmnt, bufferVar, bufferSize);
-			lctx.type.Set(dt);
-			lctx.type.isLValue = true;
-			if( dt.IsPrimitive() )
-			{
-				lctx.bc.Instr(asBC_PopRPtr);
-				lctx.type.dataType.MakeReference(true);
-			}
-			else if( dt.IsObjectHandle() ||
-					 dt.GetTypeInfo()->flags & asOBJ_REF )
-			{
-				lctx.type.isExplicitHandle = true;
-				lctx.type.dataType.MakeReference(true);
-			}
-			else
-			{
-				asASSERT( dt.GetTypeInfo()->flags & asOBJ_VALUE );
-
-				// Make sure the object has been constructed before the assignment
-				// TODO: runtime optimize: Use copy constructor instead of assignment to initialize the objects
-				asSTypeBehaviour *beh = dt.GetBehaviour();
-				int func = 0;
-				if( beh ) func = beh->construct;
-				if( func == 0 )
-				{
-					asCString str;
-					str.Format(TXT_NO_DEFAULT_CONSTRUCTOR_FOR_s, dt.GetTypeInfo()->GetName());
-					Error(str, valueNode);
-				}
-				else if( func )
-				{
-					// Call the constructor as a normal function
-					bcInit.InstrSHORT_DW(asBC_PshListElmnt, bufferVar, bufferSize);
-
-					asCExprContext ctx(builder);
-					PerformFunctionCall(func, &ctx, false, 0, CastToObjectType(dt.GetTypeInfo()));
-					bcInit.AddCode(&ctx.bc);
-				}
-			}
-
-			if( lctx.type.dataType.IsNullHandle() )
-			{
-				// Don't add any code to assign a null handle. RefCpy doesn't work without a known type.
-				// The buffer is already initialized to zero in asBC_AllocMem anyway.
-				asASSERT( rctx.bc.GetLastInstr() == asBC_PshNull );
-				asASSERT( reinterpret_cast<asSListPatternDataTypeNode*>(patternNode)->dataType.GetTokenType() == ttQuestion );
-			}
-			else
-			{
-				asCExprContext ctx(builder);
-				DoAssignment(&ctx, &lctx, &rctx, valueNode, valueNode, ttAssignment, valueNode);
-
-				if( !lctx.type.dataType.IsPrimitive() )
-					ctx.bc.Instr(asBC_PopPtr);
-
-				// Release temporary variables used by expression
-				ReleaseTemporaryVariable(ctx.type, &ctx.bc);
-
-				ProcessDeferredParams(&ctx);
-
-				bcInit.AddCode(&ctx.bc);
-			}
-		}
-		else
-		{
-			if( builder->engine->ep.disallowEmptyListElements )
-			{
-				// Empty elements are not allowed, except if it is the last in the list
-				isEmpty = true;
-			}
-			else
-			{
-				// There is no specific value so we need to fill it with a default value
-				if( dt.GetTokenType() == ttQuestion )
-				{
-					// Values on the list must be aligned to 32bit boundaries, except if the type is smaller than 32bit.
-					if( bufferSize & 0x3 )
-						bufferSize += 4 - (bufferSize & 0x3);
-
-					// Place the type id for a null handle in the buffer
-					bcInit.InstrSHORT_DW_DW(asBC_SetListType, bufferVar, bufferSize, 0);
-					bufferSize += 4;
-
-					dt = asCDataType::CreateNullHandle();
-
-					// No need to initialize the handle as the buffer is already initialized with zeroes
-				}
-				else if( dt.GetTypeInfo() && dt.GetTypeInfo()->flags & asOBJ_VALUE )
-				{
-					// For value types with default constructor we need to call the constructor
-					asSTypeBehaviour *beh = dt.GetBehaviour();
-					int func = 0;
-					if( beh ) func = beh->construct;
-					if( func == 0 )
-					{
-						asCString str;
-						str.Format(TXT_NO_DEFAULT_CONSTRUCTOR_FOR_s, dt.GetTypeInfo()->GetName());
-						Error(str, valueNode);
-					}
-					else if( func )
-					{
-						// Values on the list must be aligned to 32bit boundaries, except if the type is smaller than 32bit.
-						if( bufferSize & 0x3 )
-							bufferSize += 4 - (bufferSize & 0x3);
-
-						// Call the constructor as a normal function
-						bcInit.InstrSHORT_DW(asBC_PshListElmnt, bufferVar, bufferSize);
-
-						asCExprContext ctx(builder);
-						PerformFunctionCall(func, &ctx, false, 0, CastToObjectType(dt.GetTypeInfo()));
-						bcInit.AddCode(&ctx.bc);
-					}
-				}
-				else if( !dt.IsObjectHandle() && dt.GetTypeInfo() && dt.GetTypeInfo()->flags & asOBJ_REF )
-				{
-					// For ref types (not handles) we need to call the default factory
-					asSTypeBehaviour *beh = dt.GetBehaviour();
-					int func = 0;
-					if( beh ) func = beh->factory;
-					if( func == 0 )
-					{
-						asCString str;
-						str.Format(TXT_NO_DEFAULT_CONSTRUCTOR_FOR_s, dt.GetTypeInfo()->GetName());
-						Error(str, valueNode);
-					}
-					else if( func )
-					{
-						asCExprContext rctx(builder);
-						PerformFunctionCall(func, &rctx, false, 0, CastToObjectType(dt.GetTypeInfo()));
-
-						// Values on the list must be aligned to 32bit boundaries, except if the type is smaller than 32bit.
-						if( bufferSize & 0x3 )
-							bufferSize += 4 - (bufferSize & 0x3);
-
-						asCExprContext lctx(builder);
-						lctx.bc.InstrSHORT_DW(asBC_PshListElmnt, bufferVar, bufferSize);
-						lctx.type.Set(dt);
-						lctx.type.isLValue = true;
-						lctx.type.isExplicitHandle = true;
-						lctx.type.dataType.MakeReference(true);
-
-						asCExprContext ctx(builder);
-						DoAssignment(&ctx, &lctx, &rctx, valueNode, valueNode, ttAssignment, valueNode);
-
-						if( !lctx.type.dataType.IsPrimitive() )
-							ctx.bc.Instr(asBC_PopPtr);
-
-						// Release temporary variables used by expression
-						ReleaseTemporaryVariable(ctx.type, &ctx.bc);
-
-						ProcessDeferredParams(&ctx);
-
-						bcInit.AddCode(&ctx.bc);
-					}
-				}
-			}
-		}
-
-		if( !isEmpty )
-		{
-			// Determine size of the element
-			if( dt.IsPrimitive() || (!dt.IsNullHandle() && (dt.GetTypeInfo()->flags & asOBJ_VALUE)) )
-				size = dt.GetSizeInMemoryBytes();
-			else
-				size = AS_PTR_SIZE*4;
-			asASSERT( size <= 4 || (size & 0x3) == 0 );
-
-			bufferSize += size;
-		}
-
-		// Move to the next element
-		patternNode = patternNode->next;
-		valueNode = valueNode->next;
-
-		if( isEmpty )
-		{
-			// The caller will determine if the empty element should be ignored or not
-			return 1;
-		}
-	}
-	else
-		asASSERT( false );
-
-	return 0;
+	return -1;
 }
 
 void asCCompiler::CompileStatement(asCScriptNode *statement, FStopCondition& stopCondition, asCByteCode *bc)
@@ -7427,7 +6868,7 @@ int asCCompiler::PerformAssignment(asCExprValue *lvalue, asCExprValue *rvalue, a
 		if( beh && beh->copy && beh->copy != engine->scriptTypeBehaviours.beh.copy )
 		{
 			asCScriptFunction* copyFunc = builder->GetFunctionDescription(beh->copy);
-			if (copyFunc->compileOutType == asECompileOutType::CompileOutEntirely)
+			if (copyFunc->CompileData->compileOutType == asECompileOutType::CompileOutEntirely)
 				return 0;
 
 			asCExprContext res(builder);
@@ -8433,7 +7874,7 @@ asUINT asCCompiler::ImplicitConvLambdaToFunc(asCExprContext *ctx, const asCDataT
 
 			if (count >= funcDef->parameterTypes.GetLength() || 
 				funcDef->parameterTypes[count] != dt || 
-				funcDef->inOutFlags[count] != inOutFlag)
+				funcDef->CompileData->inOutFlags[count] != inOutFlag)
 				return asCC_NO_CONV;
 
 			argNode = argNode->next;
@@ -8689,7 +8130,7 @@ asUINT asCCompiler::ImplicitConvObjectToPrimitive(asCExprContext *ctx, const asC
 			if( func->returnType != asCDataType::CreatePrimitive(ttVoid, false) ||
 				func->parameterTypes.GetLength() != 1 ||
 				func->parameterTypes[0].GetTokenType() != ttQuestion ||
-				func->inOutFlags[0] != asTM_OUTREF )
+				func->CompileData->inOutFlags[0] != asTM_OUTREF )
 				return;
 
 			funcs.PushLast(func->id);
@@ -8702,7 +8143,7 @@ asUINT asCCompiler::ImplicitConvObjectToPrimitive(asCExprContext *ctx, const asC
 		if( func->returnType != asCDataType::CreatePrimitive(ttVoid, false) ||
 			func->parameterTypes.GetLength() != 1 ||
 			func->parameterTypes[0].GetTokenType() != ttQuestion ||
-			func->inOutFlags[0] != asTM_OUTREF )
+			func->CompileData->inOutFlags[0] != asTM_OUTREF )
 			return;
 
 		funcs.PushLast(func->id);
@@ -9033,7 +8474,7 @@ asUINT asCCompiler::ImplicitConvObjectValue(asCExprContext *ctx, const asCDataTy
 					if( func->returnType != asCDataType::CreatePrimitive(ttVoid, false) ||
 						func->parameterTypes.GetLength() != 1 ||
 						func->parameterTypes[0].GetTokenType() != ttQuestion ||
-						func->inOutFlags[0] != asTM_OUTREF )
+						func->CompileData->inOutFlags[0] != asTM_OUTREF )
 						return;
 
 					funcs.PushLast(func->id);
@@ -9046,7 +8487,7 @@ asUINT asCCompiler::ImplicitConvObjectValue(asCExprContext *ctx, const asCDataTy
 					if( func->returnType != asCDataType::CreatePrimitive(ttVoid, false) ||
 						func->parameterTypes.GetLength() != 1 ||
 						func->parameterTypes[0].GetTokenType() != ttQuestion ||
-						func->inOutFlags[0] != asTM_OUTREF )
+						func->CompileData->inOutFlags[0] != asTM_OUTREF )
 						return;
 
 					funcs.PushLast(func->id);
@@ -9678,11 +9119,39 @@ asUINT asCCompiler::ImplicitConvPrimitiveToObject(asCExprContext *ctx, const asC
 	{
 		asCScriptFunction *func = engine->scriptFunctions[objType->beh.constructors[n]];
 		if( func->parameterTypes.GetLength() == 1 &&
-			func->parameterTypes[0].IsPrimitive() &&
-			!(func->inOutFlags[0] & asTM_OUTREF)
+			!(func->CompileData->inOutFlags[0] & asTM_OUTREF)
 			&& func->traits.GetTrait(asEFuncTrait::asTRAIT_IMPLICITCONSTRUCTOR)
 		)
 		{
+			bool bValidParamType = false;
+			if (func->parameterTypes[0].IsPrimitive())
+			{
+				// If the function takes a primitive parameter, consider it
+				bValidParamType = true;
+			}
+			else if (func->traits.GetTrait(asTRAIT_GENERIC_TEMPLATE_FUNCTION))
+			{
+				// If it's a not-yet-instatiated template function, but the parameter is
+				// a generic subtype, check if the concrete subtype is a primitive
+				if (asCTypeInfo* ParamType = func->parameterTypes[0].GetTypeInfo())
+				{
+					for (int i = 0, Count = func->objectType->templateSubTypes.GetLength(); i < Count; ++i)
+					{
+						if (ParamType != func->objectType->templateSubTypes[i].GetTypeInfo())
+							continue;
+
+						if (objType->templateSubTypes[i].IsPrimitive())
+						{
+							bValidParamType = true;
+							break;
+						}
+					}
+				}
+			}
+
+			if (!bValidParamType)
+				continue;
+
 			if (func->traits.GetTrait(asTRAIT_GENERIC_TEMPLATE_FUNCTION))
 				func = engine->GenerateTemplateFunction(objType, func);
 			funcs.PushLast(func->id);
@@ -12862,7 +12331,7 @@ void asCCompiler::AfterFunctionCall(int funcID, asCArray<asCExprContext*> &args,
 				asSDeferredParam outParam;
 				outParam.argNode = args[n]->exprNode;
 				outParam.argType = args[n]->type;
-				outParam.argInOutFlags = descr->inOutFlags[n];
+				outParam.argInOutFlags = descr->CompileData->inOutFlags[n];
 				outParam.origExpr = args[n]->origExpr;
 
 				ctx->deferredParams.PushLast(outParam);
@@ -12948,6 +12417,15 @@ int asCCompiler::CompileConstructCall(asCScriptNode *node, asCExprContext *ctx)
 		{
 			Error("Cannot create this object type by constructor. For actors, use SpawnActor(). For components, use UComponentClass::Create()", node);
 			ctx->type.SetDummy();
+			return -1;
+		}
+
+		if (TypeInfo->flags & asOBJ_DISALLOW_LOCAL_VALUE)
+		{
+			asCString str;
+			str.Format("Values of type %s cannot be local variables", dt.Format(outFunc->nameSpace).AddressOf());
+			Error(str, node);
+
 			return -1;
 		}
 	}
@@ -13099,89 +12577,6 @@ int asCCompiler::CompileConstructCall(asCScriptNode *node, asCExprContext *ctx)
 			}
 		}
 
-		// Special case: If this is a construction of a delegate and the expression names an object method
-		if( dt.IsFuncdef() && args.GetLength() == 1 && args[0]->methodName != "" )
-		{
-			// TODO: delegate: It is possible that the argument returns a function pointer already, in which
-			//                 case no object delegate will be created, but instead a delegate for a function pointer
-			//                 In theory a simple cast would be good in this case, but this is a construct call so it
-			//                 is expected that a new object is created.
-
-			dt.MakeHandle(true);
-			ctx->type.Set(dt);
-
-			// The delegate must be able to hold on to a reference to the object
-			if( !args[0]->type.dataType.SupportHandles() )
-			{
-				Error(TXT_CANNOT_CREATE_DELEGATE_FOR_NOREF_TYPES, node);
-				error = true;
-			}
-			else
-			{
-				// Filter the available object methods to find the one that matches the func def
-				asCObjectType *type = CastToObjectType(args[0]->type.dataType.GetTypeInfo());
-				asCScriptFunction *bestMethod = 0;
-
-				bool done = false;
-				type->FindMethod(args[0]->methodName.AddressOf(), [&](asCScriptFunction* func)
-				{
-					if (done)
-						return;
-
-					// If the expression is for a const object, then only const methods should be accepted
-					if( args[0]->type.dataType.IsReadOnly() && !func->IsReadOnly() )
-						return;
-
-					if( func->IsSignatureExceptNameAndObjectTypeEqual(CastToFuncdefType(dt.GetTypeInfo())->funcdef) )
-					{
-						bestMethod = func;
-
-						// If the expression is non-const the non-const overloaded method has priority
-						if( args[0]->type.dataType.IsReadOnly() == func->IsReadOnly() )
-							done = true;
-					}
-				});
-
-				if( bestMethod )
-				{
-					// The object pointer is already on the stack
-					MergeExprBytecode(ctx, args[0]);
-
-					// Push the function pointer as an additional argument
-					ctx->bc.InstrPTR(asBC_FuncPtr, bestMethod);
-
-					// Call the factory function for the delegate
-					asCArray<int> delegateFuncs;
-					builder->GetFunctionDescriptions(DELEGATE_FACTORY, delegateFuncs, engine->nameSpaces[0]);
-					asASSERT(delegateFuncs.GetLength() == 1 );
-					ctx->bc.Call(asBC_CALLSYS , delegateFuncs[0], 2*AS_PTR_SIZE);
-
-					// Store the returned delegate in a temporary variable
-					int returnOffset = AllocateVariable(dt, true, false);
-					dt.MakeReference(true);
-					ctx->type.SetVariable(dt, returnOffset, true);
-					ctx->bc.InstrSHORT(asBC_STOREOBJ, (short)returnOffset);
-
-					// Push a reference to the temporary variable on the stack
-					ctx->bc.InstrSHORT(asBC_PSF, (short)returnOffset);
-
-					// Clean up arguments
-					ReleaseTemporaryVariable(args[0]->type, &ctx->bc);
-				}
-				else
-				{
-					asCString msg;
-					msg.Format(TXT_NO_MATCHING_SIGNATURES_TO_s, CastToFuncdefType(dt.GetTypeInfo())->funcdef->GetDeclaration(true, false, false, true));
-					Error(msg.AddressOf(), node);
-					error = true;
-				}
-			}
-
-			// Clean-up arg
-			asDELETE(args[0], asCExprContext);
-			return error ? -1 : 0;
-		}
-
 		MatchFunctions(funcs, args, node, name.AddressOf(), &namedArgs, 0, false);
 
 		if( funcs.GetLength() != 1 )
@@ -13192,8 +12587,13 @@ int asCCompiler::CompileConstructCall(asCScriptNode *node, asCExprContext *ctx)
 			// Dummy value
 			ctx->type.SetDummy();
 		}
+		else if (builder->GetFunctionDescription(funcs[0])->CompileData->compileOutType == asECompileOutType::CompileOutEntirely)
+		{
+			ctx->SetVoidExpression();
+		}
 		else
 		{
+
 			// TODO: Clean up: Merge this with MakeFunctionCall
 
 			// Add the default values for arguments not explicitly supplied
@@ -13590,7 +12990,7 @@ int asCCompiler::CompileFunctionCall(asCScriptNode *node, asCExprContext *ctx, a
 		for (int i = 1, Count = funcs.GetLength(); i < Count; ++i)
 		{
 			asCScriptFunction* otherFunc = builder->GetFunctionDescription(funcs[i]);
-			if (otherFunc->compileOutType != firstFunc->compileOutType)
+			if (otherFunc->CompileData->compileOutType != firstFunc->CompileData->compileOutType)
 			{
 				asCString firstDecl = firstFunc->GetDeclaration(true, false, true, true);
 				asCString otherDecl = otherFunc->GetDeclaration(true, false, true, true);
@@ -13604,12 +13004,12 @@ int asCCompiler::CompileFunctionCall(asCScriptNode *node, asCExprContext *ctx, a
 			}
 		}
 
-		if (firstFunc->compileOutType == asECompileOutType::CompileOutEntirely)
+		if (firstFunc->CompileData->compileOutType == asECompileOutType::CompileOutEntirely)
 		{
 			ctx->SetVoidExpression();
 			return 0;
 		}
-		else if (firstFunc->compileOutType == asECompileOutType::CompileOutAsMethodChain)
+		else if (firstFunc->CompileData->compileOutType == asECompileOutType::CompileOutAsMethodChain)
 		{
 			if (objectType == nullptr)
 			{
@@ -13622,7 +13022,7 @@ int asCCompiler::CompileFunctionCall(asCScriptNode *node, asCExprContext *ctx, a
 
 			return 0;
 		}
-		else if (firstFunc->compileOutType == asECompileOutType::ReplaceWithFirstParam)
+		else if (firstFunc->CompileData->compileOutType == asECompileOutType::ReplaceWithFirstParam)
 		{
 			// Count arguments
 			asCScriptNode* arg = node->lastChild->firstChild;
@@ -13633,7 +13033,7 @@ int asCCompiler::CompileFunctionCall(asCScriptNode *node, asCExprContext *ctx, a
 				if (arg->nodeType == snNamedArgument)
 				{
 					auto argName = asCString(&script->code[arg->firstChild->tokenPos], arg->firstChild->tokenLength);
-					if (firstFunc->parameterNames.GetLength() == 0 || argName != firstFunc->parameterNames[0])
+					if (firstFunc->CompileData->parameterNames.GetLength() == 0 || argName != firstFunc->CompileData->parameterNames[0])
 						continue;
 					valueNode = arg->firstChild->next;
 				}
@@ -14441,16 +13841,16 @@ int asCCompiler::FindPropertyAccessor(const asCString &name, asCExprContext *ctx
 
 				if (arg)
 				{
-					if (f->defaultArgs.GetLength() > 0 && f->defaultArgs[0] != nullptr) 
+					if (f->CompileData->defaultArgs.GetLength() > 0 && f->CompileData->defaultArgs[0] != nullptr) 
 						return;
 				}
 
 				// Make sure all further arguments have default values
 				for (asUINT i = arg ? 1 : 0; i < paramCount; ++i)
 				{
-					if (i >= f->defaultArgs.GetLength())
+					if (i >= f->CompileData->defaultArgs.GetLength())
 						return;
-					if (f->defaultArgs[i] == nullptr)
+					if (f->CompileData->defaultArgs[i] == nullptr)
 						return;
 				}
 
@@ -14505,20 +13905,20 @@ int asCCompiler::FindPropertyAccessor(const asCString &name, asCExprContext *ctx
 
 				if (arg)
 				{
-					if (f->defaultArgs.GetLength() > 0 && f->defaultArgs[0] != nullptr) 
+					if (f->CompileData->defaultArgs.GetLength() > 0 && f->CompileData->defaultArgs[0] != nullptr) 
 						return;
 				}
 
 				asUINT valueParm = arg ? 1 : 0;
-				if (f->defaultArgs.GetLength() > valueParm && f->defaultArgs[valueParm] != nullptr) 
+				if (f->CompileData->defaultArgs.GetLength() > valueParm && f->CompileData->defaultArgs[valueParm] != nullptr) 
 					return;
 
 				// Make sure all further arguments have default values
 				for (asUINT i = arg ? 2u : 1u; i < paramCount; ++i)
 				{
-					if (i >= f->defaultArgs.GetLength())
+					if (i >= f->CompileData->defaultArgs.GetLength())
 						return;
-					if (f->defaultArgs[i] == nullptr)
+					if (f->CompileData->defaultArgs[i] == nullptr)
 						return;
 				}
 
@@ -14587,7 +13987,7 @@ int asCCompiler::FindPropertyAccessor(const asCString &name, asCExprContext *ctx
 
 			if (arg)
 			{
-				if (f->defaultArgs.GetLength() > 0 && f->defaultArgs[0] != nullptr) 
+				if (f->CompileData->defaultArgs.GetLength() > 0 && f->CompileData->defaultArgs[0] != nullptr) 
 					continue;
 			}
 
@@ -14595,12 +13995,12 @@ int asCCompiler::FindPropertyAccessor(const asCString &name, asCExprContext *ctx
 			bool bInvalid = false;
 			for (asUINT i = arg ? 1 : 0; i < paramCount; ++i)
 			{
-				if (i >= f->defaultArgs.GetLength())
+				if (i >= f->CompileData->defaultArgs.GetLength())
 				{
 					bInvalid = true;
 					break;
 				}
-				if (f->defaultArgs[i] == nullptr)
+				if (f->CompileData->defaultArgs[i] == nullptr)
 				{
 					bInvalid = true;
 					break;
@@ -14639,24 +14039,24 @@ int asCCompiler::FindPropertyAccessor(const asCString &name, asCExprContext *ctx
 
 			if (arg)
 			{
-				if (f->defaultArgs.GetLength() > 0 && f->defaultArgs[0] != nullptr) 
+				if (f->CompileData->defaultArgs.GetLength() > 0 && f->CompileData->defaultArgs[0] != nullptr) 
 					continue;
 			}
 
 			asUINT valueParm = arg ? 1 : 0;
-			if (f->defaultArgs.GetLength() > valueParm && f->defaultArgs[valueParm] != nullptr) 
+			if (f->CompileData->defaultArgs.GetLength() > valueParm && f->CompileData->defaultArgs[valueParm] != nullptr) 
 				continue;
 
 			// Make sure all further arguments have default values
 			bool bInvalid = false;
 			for (asUINT i = arg ? 2 : 1; i < paramCount; ++i)
 			{
-				if (i >= f->defaultArgs.GetLength())
+				if (i >= f->CompileData->defaultArgs.GetLength())
 				{
 					bInvalid = true;
 					break;
 				}
-				if (f->defaultArgs[i] == nullptr)
+				if (f->CompileData->defaultArgs[i] == nullptr)
 				{
 					bInvalid = true;
 					break;
@@ -15461,13 +14861,6 @@ int asCCompiler::CompileExpressionPostOp(asCScriptNode *node, asCExprContext *ct
 					}
 #endif
 
-					// Adjust the pointer for composite member
-					// This must always be done even if the offset is 0 because the asCWriter needs the meta data in ADDSi to identify the composite property
-					if( prop->compositeOffset || prop->isCompositeIndirect )
-						ctx->bc.InstrSHORT_DW(asBC_ADDSi, (short)prop->compositeOffset, engine->GetTypeIdFromDataType(asCDataType::CreateType(ctx->type.dataType.GetTypeInfo(), false)));
-					if (prop->isCompositeIndirect)
-						ctx->bc.Instr(asBC_RDSPtr);
-
 					// Put the offset on the stack
 					// This must always be done even if the offset is 0 so the type info is stored
 					ctx->bc.InstrSHORT_DW(asBC_ADDSi, (short)prop->byteOffset, engine->GetTypeIdFromDataType(asCDataType::CreateType(ctx->type.dataType.GetTypeInfo(), false)));
@@ -15917,9 +15310,9 @@ asUINT asCCompiler::MatchArgument(asCArray<int> &funcs, asCArray<asSOverloadCand
 		int actualArgumentCount = (int)desc->parameterTypes.GetLength();
 		int paramInFunc = paramNum;
 
-		if (!resolvedArgument && desc->hiddenArgumentIndex != -1)
+		if (!resolvedArgument && desc->CompileData->hiddenArgumentIndex != -1)
 		{
-			if (paramInFunc >= desc->hiddenArgumentIndex)
+			if (paramInFunc >= desc->CompileData->hiddenArgumentIndex)
 				paramInFunc += 1;
 		}
 
@@ -16377,7 +15770,7 @@ int asCCompiler::CompileOverloadedDualOperator2(asCScriptNode *node, const char 
 			}
 
 			asCScriptFunction* func = builder->GetFunctionDescription(ops[0]);
-			if (func->compileOutType == asECompileOutType::CompileOutEntirely)
+			if (func->CompileData->compileOutType == asECompileOutType::CompileOutEntirely)
 				return 0;
 
 			// Merge the bytecode so that it forms lvalue.methodName(rvalue)
@@ -16456,12 +15849,12 @@ void asCCompiler::MakeFunctionCall(asCExprContext *ctx, int funcId, asCObjectTyp
 	asCDataType overrideReturnType;
 	bool bUseOverrideReturnType = false;
 
-	if (func->determinesOutputTypeArgumentIndex != -1 && args[func->determinesOutputTypeArgumentIndex] != nullptr)
+	if (func->CompileData->determinesOutputTypeArgumentIndex != -1 && args[func->CompileData->determinesOutputTypeArgumentIndex] != nullptr)
 	{
 		bUseOverrideReturnType = true;
 		overrideReturnType = ApplyDeterminesOutputType(
 			func->returnType,
-			args[func->determinesOutputTypeArgumentIndex]->type.dataType
+			args[func->CompileData->determinesOutputTypeArgumentIndex]->type.dataType
 		);
 	}
 
@@ -18584,11 +17977,11 @@ void asCCompiler::PerformFunctionCall(int funcId, asCExprContext *ctx, bool isCo
 		Warning(msg, ctx->exprNode);
 	}
 
-	if (descr->accessSpecifier != nullptr && descr->objectType != outFunc->GetObjectType() && descr->objectType != nullptr)
+	if (descr->GetAccessSpecifier() != nullptr && descr->objectType != outFunc->GetObjectType() && descr->objectType != nullptr)
 	{
 		bool bIsDerivedClass = (outFunc->objectType && outFunc->objectType->DerivesFrom(descr->objectType));
 		bool Read, Write, Edit;
-		descr->accessSpecifier->GetAllowedAccess(bIsDerivedClass, outFunc, Read, Write, Edit);
+		descr->GetAccessSpecifier()->GetAllowedAccess(bIsDerivedClass, outFunc, Read, Write, Edit);
 
 		if (!allowEditPropertyAccess || !Edit)
 		{

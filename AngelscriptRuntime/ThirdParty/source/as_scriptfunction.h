@@ -128,7 +128,7 @@ enum asEFuncTrait
 	asTRAIT_DEFAULTS_ONLY = 0x4000000,
 };
 
-enum class asECompileOutType
+enum class asECompileOutType : uint8
 {
 	CompileCalls,
 	CompileOutEntirely,
@@ -238,6 +238,7 @@ public:
 	void SetMixin(bool set) { traits.SetTrait(asTRAIT_MIXIN, set); }
 
 	asCScriptFunction(asCScriptEngine *engine, asCModule *mod, asEFuncType funcType);
+	asCScriptFunction() {}
 	~asCScriptFunction();
 
 	// Keep an internal reference counter to separate references coming from
@@ -302,8 +303,6 @@ public:
 	//-----------------------------------
 	// Properties
 
-	mutable asCAtomic            externalRefCount; // Used for external referneces
-	        asCAtomic            internalRefCount; // Used for internal references
 	asCScriptEngine             *engine;
 	asCModule                   *module;
 
@@ -311,34 +310,42 @@ public:
 	asCString                      name;
 	asCDataType                  returnType;
 	asCArray<asCDataType>        parameterTypes;
-	asCArray<asCString>          parameterNames;
-	asCArray<asETypeModifiers>   inOutFlags;
-	asCArray<asCString *>        defaultArgs;
+	asCArray<int>				 parameterOffsets;
 	asCObjectType               *objectType;
 	void* userData;
-	asUINT                       exposedType;
-	asSAccessSpecifier*          accessSpecifier;
-
-	asCArray<int>				 parameterOffsets;
-	asCString                    hiddenArgumentDefault;
 
 	// Namespace will be null for funcdefs that are declared as child funcdefs
 	// of a class. In this case the namespace shall be taken from the parentClass
 	// in the funcdefType
 	asSNameSpace                *nameSpace;
 
-	// Used by asFUNC_DELEGATE
-	static asCFuncdefType              *funcdefType; // Doesn't increase refCount
-	static void              *objForDelegate;
-	static asCScriptFunction *funcForDelegate;
-
-	// Used by list factory behaviour
-	static asSListPatternNode *listPattern;
-
 	// JIT compiled code of this function
 	asJITFunction                   jitFunction = 0;
 	asJITFunction_ParmsEntry        jitFunction_ParmsEntry = 0;
 	asJITFunction_Raw               jitFunction_Raw = 0;
+
+	asSAccessSpecifier* GetAccessSpecifier() const
+	{
+		if (CompileData)
+			return CompileData->accessSpecifier;
+		else
+			return nullptr;
+	}
+
+	struct ScriptCompilationData
+	{
+		asCArray<asCString> parameterNames;
+		asCArray<asETypeModifiers> inOutFlags;
+		asCArray<asCString *> defaultArgs;
+		asCString hiddenArgumentDefault;
+		asSAccessSpecifier* accessSpecifier = nullptr;
+
+		int8 hiddenArgumentIndex = -1;
+		int8 determinesOutputTypeArgumentIndex = -1;
+		uint8 exposedType : 3;
+		asECompileOutType compileOutType : 2;
+	};
+	TUniquePtr<ScriptCompilationData> CompileData;
 
 	// Used by asFUNC_SCRIPT
 	struct ScriptFunctionData
@@ -392,22 +399,22 @@ public:
 	asSSystemFunctionInterface  *sysFuncIntf;
 
 	// Used by asFUNC_VIRTUAL
+	mutable asCAtomic            refCount;
+                                                                                                       
+	mutable asCAtomic            externalRefCount;
+                                                                                                     
 	int                          vfTableIdx;
+	int                          id;
 
 	int spaceNeededForArguments = 0;
 	int totalSpaceBeforeFunction = 0;
-	int8 hiddenArgumentIndex = -1;
-	int8 determinesOutputTypeArgumentIndex = -1;
 
-	int                          id;
-	asEFuncType                  funcType;
 	asSFunctionTraits            traits;
-	asECompileOutType            compileOutType = asECompileOutType::CompileCalls;
 
-	// Stub functions and delegates don't own the object and parameters
-	mutable bool                 gcFlag;
-	bool                         dontCleanUpOnException : 1;
 	bool                         isInUse : 1;
+	bool                         dontCleanUpOnException : 1;
+
+	asEFuncType                  funcType : 4;
 
 #if WITH_EDITOR
 	asCString deprecationMessage;
@@ -419,9 +426,6 @@ public:
 	int32 ExecutionBudgetNormalTailOffset = -1;
                                                                                                 
 };
-
-const char * const DELEGATE_FACTORY = "$dlgte";
-asCScriptFunction *CreateDelegate(asCScriptFunction *func, void *obj);
 
 END_AS_NAMESPACE
 

@@ -6,7 +6,7 @@
 
 struct FQuat4fType : TAngelscriptVariantStructType<FQuat4f>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("FQuat4f");
 	}
@@ -18,7 +18,7 @@ struct FQuat4fType : TAngelscriptVariantStructType<FQuat4f>
 
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		return true;
 	}
 };
@@ -30,7 +30,7 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FQuat4f(FAngelscriptBinds::EOr
 	Flags.ExtraFlags |= asOBJ_BASICMATHTYPE;
 
 	auto FQuat4f_ = FAngelscriptBinds::ValueClass<FQuat4f>("FQuat4f", Flags);
-	FAngelscriptType::Register(MakeShared<FQuat4fType>());
+	FAngelscriptType::Register(FQuat4f_, new FQuat4fType());
 
 	FQuat4f_.Constructor("void f()", [](FQuat4f* Address)
 	{

@@ -436,8 +436,12 @@ public:
 	asCMapByName<ScriptSectionName*> scriptSectionIndexMap;
 
 	// Type identifiers
+#if WITH_EDITOR
 	mutable int                             typeIdSeqNbr;
-	mutable TMap<int, asCTypeInfo*>       mapTypeIdToTypeInfo;
+	mutable TMap<int, asCTypeInfo*> mapTypeIdToTypeInfo;
+#else
+	mutable TArray<asCTypeInfo*> typeIdToTypeInfo;
+#endif
 
 	// Garbage collector
 	asCGarbageCollector gc;

@@ -111,13 +111,6 @@ static void ScriptFunction_ReleaseAllHandles_Generic(asIScriptGeneric *gen)
 	self->ReleaseAllHandles(engine);
 }
 
-static void ScriptFunction_CreateDelegate_Generic(asIScriptGeneric *gen)
-{
-	asCScriptFunction *func = (asCScriptFunction*)gen->GetArgAddress(0);
-	void *obj = gen->GetArgAddress(1);
-	gen->SetReturnAddress(CreateDelegate(func, obj));
-}
-
 // TODO: operator==
 /*static void ScriptFunction_opEquals_Generic(asIScriptGeneric *gen)
 {
@@ -159,65 +152,11 @@ void RegisterScriptFunction(asCScriptEngine *engine)
 	r = engine->RegisterBehaviourToObjectType(&engine->functionBehaviours, asBEHAVE_RELEASEREFS, "void f(int&in Ptr)", asFUNCTION(ScriptFunction_ReleaseAllHandles_Generic), asCALL_GENERIC, nullptr, 0); asASSERT( r >= 0 );
 //	r = engine->RegisterMethodToObjectType(&engine->functionBehaviours, "bool opEquals(const int &in)", asFUNCTION(ScriptFunction_opEquals_Generic), asCALL_GENERIC); asASSERT( r >= 0 );
 #endif
-
-	// Register the builtin function for creating delegates
-	// This function returns a handle to the delegate, but since the type is not known at this time it is
-	// registered to return a void then the return type is changed manually to the builtin function type
-	// The name of the function is an invalid identifier so it cannot be invoked accidentally from the script
-//#ifndef AS_MAX_PORTABILITY
-#if 0
-	r = engine->RegisterGlobalFunction("void f(int &in Ptr, int &in Ptr2)", asFUNCTION(CreateDelegate), asCALL_CDECL); asASSERT( r >= 0 );
-#else
-	r = engine->RegisterGlobalFunction("void f(int &in Ptr, int &in Ptr2)", asFUNCTION(ScriptFunction_CreateDelegate_Generic), asCALL_GENERIC); asASSERT( r >= 0 );
-#endif
-
-	// Rename the function so that it cannot be called manually by the script
-	int idx = engine->registeredGlobalFuncs.IndexOf(engine->scriptFunctions[r]);
-	engine->registeredGlobalFuncs.RemoveIndex(idx);
-	engine->scriptFunctions[r]->name = DELEGATE_FACTORY;
-	engine->registeredGlobalFuncs.PushLast(engine->scriptFunctions[r]);
-
-	// Change the return type so the VM will know the function really returns a handle
-	engine->scriptFunctions[r]->returnType = asCDataType::CreateType(&engine->functionBehaviours, false);
-	engine->scriptFunctions[r]->returnType.MakeHandle(true);
-}
-
-asCScriptFunction *CreateDelegate(asCScriptFunction *func, void *obj)
-{
-	if( func == 0 || obj == 0 )
-	{
-		// TODO: delegate: Should set script exception
-		return 0;
-	}
-
-	// Create an instance of a asCScriptFunction with the type asFUNC_DELEGATE
-	// The delegate shouldn't have a function id and is not added to the engine->scriptFunctions
-	asCScriptFunction *delegate = asNEW(asCScriptFunction)(static_cast<asCScriptEngine*>(func->GetEngine()), 0, asFUNC_DELEGATE);
-	if( delegate )
-		delegate->MakeDelegate(func, obj);
-
-	return delegate;
 }
 
 // internal
 void asCScriptFunction::MakeDelegate(asCScriptFunction *func, void *obj)
 {
-	// Increase the reference of the function and object
-	func->AddRef();
-	funcForDelegate = func;
-
-	func->GetEngine()->AddRefScriptObject(obj, func->GetObjectType());
-	objForDelegate = obj;
-
-	// The return type and parameters are copied from the delegated method to this object
-	// TODO: optimize: Do we really need to copy? Whenever requested the delegate can simply return the delegated methods' info directly
-	parameterTypes = func->parameterTypes;
-	returnType     = func->returnType;
-	inOutFlags     = func->inOutFlags;
-
-	// The delegate doesn't own the parameters as it will only forward them to the real method
-	// so the exception handler must not clean up the parameters for the delegate
-	dontCleanUpOnException = true;
 }
 
 // interface
@@ -229,22 +168,19 @@ void *asCScriptFunction::GetAuxiliary() const
 // interface
 void *asCScriptFunction::GetDelegateObject() const
 {
-	return objForDelegate;
+	return 0;
 }
 
 // interface
 asITypeInfo *asCScriptFunction::GetDelegateObjectType() const
 {
-	if( objForDelegate == 0 || funcForDelegate == 0 )
-		return 0;
-
-	return funcForDelegate->objectType;
+	return 0;
 }
 
 // interface
 asIScriptFunction *asCScriptFunction::GetDelegateFunction() const
 {
-	return funcForDelegate;
+	return 0;
 }
 
 // TODO: operator==
@@ -268,103 +204,27 @@ bool asCScriptFunction::operator==(const asCScriptFunction &other) const
 // internal
 int asCScriptFunction::RegisterListPattern(const char *decl, asCScriptNode *listNodes)
 {
-	if( listNodes == 0 )
-		return asINVALID_ARG;
-
-	// Build the representation of the list pattern from the script nodes
-	asSListPatternNode *node;
-	listPattern = asNEW(asSListPatternNode)(asLPT_START);
-	node = listPattern;
-
-	// Recursively parse the child
-	int r = ParseListPattern(node, decl, listNodes);
-
-	node->next = asNEW(asSListPatternNode)(asLPT_END);
-
-	return r;
+	return 0;
 }
 
 // internal
 int asCScriptFunction::ParseListPattern(asSListPatternNode *&target, const char *decl, asCScriptNode *listNodes)
 {
-	asSListPatternNode *node = target;
-
-	listNodes = listNodes->firstChild;
-	while( listNodes )
-	{
-		if( listNodes->nodeType == snIdentifier )
-		{
-			asCString token(&decl[listNodes->tokenPos], listNodes->tokenLength);
-			if( token == "repeat" )
-			{
-				node->next = asNEW(asSListPatternNode)(asLPT_REPEAT);
-				node = node->next;
-			}
-			else if( token == "repeat_same" )
-			{
-				// TODO: list: Should make sure this is a sub-list
-				node->next = asNEW(asSListPatternNode)(asLPT_REPEAT_SAME);
-				node = node->next;
-			}
-			else
-			{
-				// Shouldn't happen as the parser already reported the error
-				asASSERT(false);
-			}
-		}
-		else if( listNodes->nodeType == snDataType )
-		{
-			asCDataType dt;
-			asCBuilder builder(engine, 0);
-			asCScriptCode code;
-			code.SetCode("", decl, 0, false);
-			dt = builder.CreateDataTypeFromNode(listNodes, &code, engine->defaultNamespace, false, CastToObjectType(returnType.GetTypeInfo()));
-
-			node->next = asNEW(asSListPatternDataTypeNode)(dt);
-			node = node->next;
-		}
-		else if( listNodes->nodeType == snListPattern )
-		{
-			node->next = asNEW(asSListPatternNode)(asLPT_START);
-			node = node->next;
-
-			// Recursively parse the child
-			int r = ParseListPattern(node, decl, listNodes);
-			if( r < 0 )
-				return r;
-
-			node->next = asNEW(asSListPatternNode)(asLPT_END);
-			node = node->next;
-		}
-		else
-		{
-			// Unexpected token in the list, the parser shouldn't have allowed
-			asASSERT( false );
-			return -1;
-		}
-
-		listNodes = listNodes->next;
-	}
-
-	target = node;
 	return 0;
 }
 
 // internal
 asCScriptFunction::asCScriptFunction(asCScriptEngine *engine, asCModule *mod, asEFuncType _funcType)
 {
+	CompileData = MakeUnique<ScriptCompilationData>();
+	CompileData->exposedType            = 0x7;
+	CompileData->compileOutType = asECompileOutType::CompileCalls;
+
 	funcType               = _funcType;
-	if( funcType == asFUNC_DELEGATE )
-	{
-		// Delegates behave like object instances, rather than script code
-		externalRefCount.set(1);
-		internalRefCount.set(0);
-	}
-	else
-	{
-		internalRefCount.set(1);
-		externalRefCount.set(0);
-	}
+	refCount.set(1);
+                                                                                                       
+	externalRefCount.set(0);
+                                                                                                     
 
 	this->engine           = engine;
 	this->scriptData       = 0;
@@ -375,16 +235,9 @@ asCScriptFunction::asCScriptFunction(asCScriptEngine *engine, asCModule *mod, as
 	dontCleanUpOnException = false;
 	isInUse = false;
 	vfTableIdx             = -1;
-	gcFlag                 = false;
 	userData               = 0;
-	exposedType            = 255;
 	id                     = 0;
 	nameSpace              = engine->nameSpaces[0];
-	objForDelegate         = 0;
-	funcForDelegate        = 0;
-	listPattern            = 0;
-	funcdefType            = 0;
-	accessSpecifier = nullptr;
 
 	if( funcType == asFUNC_SCRIPT )
 		AllocateScriptFunctionData();
@@ -454,7 +307,7 @@ asCScriptFunction::~asCScriptFunction()
 // internal
 void asCScriptFunction::DestroyHalfCreated()
 {
-	asASSERT( externalRefCount.get() == 0 && internalRefCount.get() == 1 );
+	asASSERT( refCount.get() == 1 );
 
 	// Set the funcType to dummy so the destructor won't complain
 	funcType = asFUNC_DUMMY;
@@ -476,10 +329,14 @@ void asCScriptFunction::DestroyInternal()
 	parameterTypes.SetLength(0);
 	returnType = asCDataType::CreatePrimitive(ttVoid, false);
 
-	for( asUINT p = 0; p < defaultArgs.GetLength(); p++ )
-		if( defaultArgs[p] )
-			asDELETE(defaultArgs[p], asCString);
-	defaultArgs.SetLength(0);
+	if (CompileData)
+	{
+		for( asUINT p = 0; p < CompileData->defaultArgs.GetLength(); p++ )
+			if( CompileData->defaultArgs[p] )
+				asDELETE(CompileData->defaultArgs[p], asCString);
+		CompileData->defaultArgs.SetLength(0);
+		CompileData.Reset();
+	}
 
 	if( sysFuncIntf )
 		asDELETE(sysFuncIntf,asSSystemFunctionInterface);
@@ -492,14 +349,6 @@ void asCScriptFunction::DestroyInternal()
 	}
 
 	DeallocateScriptFunctionData();
-
-	// Deallocate list pattern data
-	while( listPattern )
-	{
-		asSListPatternNode *n = listPattern->next;
-		asDELETE(listPattern, asSListPatternNode);
-		listPattern = n;
-	}
 }
 
 // interface
@@ -511,28 +360,27 @@ int asCScriptFunction::GetId() const
 // interface
 int asCScriptFunction::AddRef() const
 {
-	gcFlag = false;
-	return externalRefCount.atomicInc();
+                                                                                                       
+	externalRefCount.atomicInc();
+                                                                                                     
+	return refCount.atomicInc();
 }
 
 // interface
 int asCScriptFunction::Release() const
 {
-	gcFlag = false;
-	int r = externalRefCount.atomicDec();
+                                                                                                       
+	externalRefCount.atomicDec();
+                                                                                                     
+	int r = refCount.atomicDec();
 	if( r == 0 &&
 		funcType != asFUNC_DUMMY )    // Dummy functions are allocated on the stack and cannot be deleted
 	{
-		// There are no more external references, if there are also no
-		// internal references then it is time to delete the function
-		if( internalRefCount.get() == 0 )
-		{
-			// If there are no internal references, then no module is owning the function
-			// For example if the function was dynamically compiled without adding it to the scope of the module
-			asASSERT( module == 0 );
+		// If there are no internal references, then no module is owning the function
+		// For example if the function was dynamically compiled without adding it to the scope of the module
+		asASSERT( module == 0 );
 
-			asDELETE(const_cast<asCScriptFunction*>(this),asCScriptFunction);
-		}
+		asDELETE(const_cast<asCScriptFunction*>(this),asCScriptFunction);
 	}
 
 	return r;
@@ -541,22 +389,17 @@ int asCScriptFunction::Release() const
 // internal
 int asCScriptFunction::AddRefInternal()
 {
-	return internalRefCount.atomicInc();
+	return refCount.atomicInc();
 }
 
 // internal
 int asCScriptFunction::ReleaseInternal()
 {
-	int r = internalRefCount.atomicDec();
+	int r = refCount.atomicDec();
 	if( r == 0 &&
 		funcType != asFUNC_DUMMY )
 	{
-		// There are no more internal references, if there are also no
-		// external references then it is time to delete the function
-		if( externalRefCount.get() == 0 )
-		{
-			asDELETE(const_cast<asCScriptFunction*>(this),asCScriptFunction);
-		}
+		asDELETE(const_cast<asCScriptFunction*>(this),asCScriptFunction);
 	}
 
 	return r;
@@ -565,9 +408,7 @@ int asCScriptFunction::ReleaseInternal()
 // interface
 int asCScriptFunction::GetTypeId() const
 {
-	// This const cast is ok, the object won't be modified
-	asCDataType dt = asCDataType::CreateType(engine->FindMatchingFuncdef(const_cast<asCScriptFunction*>(this), 0), false);
-	return engine->GetTypeIdFromDataType(dt);
+	return 0;
 }
 
 // interface
@@ -645,7 +486,7 @@ bool asCScriptFunction::IsReadOnly() const
 
 bool asCScriptFunction::IsSetterAndOnlyValidDuringInitDefaults() const
 {
-	return exposedType == 1;
+	return CompileData->exposedType == 1;
 }
 
 // interface
@@ -739,16 +580,6 @@ asCString asCScriptFunction::GetDeclarationStr(bool includeObjectName, bool incl
 		else
 			str += "_unnamed_type_::";
 	}
-	else if (funcdefType && funcdefType->parentClass && includeObjectName)
-	{
-		if (includeNamespace && funcdefType->parentClass->nameSpace->name != "")
-			str += funcdefType->parentClass->nameSpace->name + "::";
-
-		if (funcdefType->parentClass->name != "")
-			str += funcdefType->parentClass->name + "::";
-		else
-			str += "_unnamed_type_::";
-	}
 	else if( includeNamespace && nameSpace->name != "" )
 	{
 		str += nameSpace->name + "::";
@@ -780,7 +611,7 @@ asCString asCScriptFunction::GetDeclarationStr(bool includeObjectName, bool incl
 
 			if (forDisplay)
 			{
-				if (n == hiddenArgumentIndex)
+				if (CompileData && n == CompileData->hiddenArgumentIndex)
 				{
 					continue;
 				}
@@ -829,24 +660,24 @@ asCString asCScriptFunction::GetDeclarationStr(bool includeObjectName, bool incl
 			{
 				str += parameterTypes[n].Format(nameSpace, includeNamespace);
 
-				if (parameterTypes[n].IsReference() && inOutFlags.GetLength() > n)
+				if (parameterTypes[n].IsReference() && CompileData && CompileData->inOutFlags.GetLength() > n)
 				{
-					if (inOutFlags[n] == asTM_INREF) str += "in";
-					else if (inOutFlags[n] == asTM_OUTREF) str += "out";
-					else if (inOutFlags[n] == asTM_INOUTREF && !forDisplay) str += "inout";
+					if (CompileData->inOutFlags[n] == asTM_INREF) str += "in";
+					else if (CompileData->inOutFlags[n] == asTM_OUTREF) str += "out";
+					else if (CompileData->inOutFlags[n] == asTM_INOUTREF && !forDisplay) str += "inout";
 				}
 			}
 
-			if( includeParamNames && n < parameterNames.GetLength() && parameterNames[n].GetLength() != 0 )
+			if( includeParamNames && CompileData && n < CompileData->parameterNames.GetLength() && CompileData->parameterNames[n].GetLength() != 0 )
 			{
 				str += " ";
-				str += parameterNames[n];
+				str += CompileData->parameterNames[n];
 			}
 
-			if( includeDefaultValues && defaultArgs.GetLength() > n && defaultArgs[n] )
+			if( includeDefaultValues && CompileData && CompileData->defaultArgs.GetLength() > n && CompileData->defaultArgs[n] )
 			{
 				asCString tmp;
-				tmp.Format(" = %s", defaultArgs[n]->AddressOf());
+				tmp.Format(" = %s", CompileData->defaultArgs[n]->AddressOf());
 				str += tmp;
 			}
 			
@@ -860,43 +691,6 @@ asCString asCScriptFunction::GetDeclarationStr(bool includeObjectName, bool incl
 		str += " const";
 	if ( forDisplay && IsMixin() )
 		str += " mixin";
-
-	// Add the declaration of the list pattern
-	if( listPattern )
-	{
-		asSListPatternNode *n = listPattern;
-		bool first = true;
-		while( n )
-		{
-			if( n->type == asLPT_START )
-			{
-				str += " {";
-				first = true;
-			}
-			else if( n->type == asLPT_END )
-			{
-				str += " }";
-				first = false;
-			}
-			else if( n->type == asLPT_REPEAT )
-				str += " repeat";
-			else if( n->type == asLPT_REPEAT_SAME )
-				str += " repeat_same";
-			else if( n->type == asLPT_TYPE )
-			{
-				if( first )
-				{
-					str += " ";
-					first = false;
-				}
-				else
-					str += ", ";
-				str += static_cast<asSListPatternDataTypeNode*>(n)->dataType.Format(nameSpace, includeNamespace);
-			}
-
-			n = n->next;
-		}
-	}
 
 	return str;
 }
@@ -1085,7 +879,10 @@ bool asCScriptFunction::IsSignatureEqual(const asCScriptFunction *func) const
 // internal
 bool asCScriptFunction::IsSignatureExceptNameEqual(const asCScriptFunction *func) const
 {
-	return IsSignatureExceptNameEqual(func->returnType, func->parameterTypes, func->inOutFlags, func->objectType, func->IsReadOnly());
+	if (CompileData)
+		return IsSignatureExceptNameEqual(func->returnType, func->parameterTypes, func->CompileData->inOutFlags, func->objectType, func->IsReadOnly());
+	else
+		return IsSignatureExceptNameEqual(func->returnType, func->parameterTypes, asCArray<asETypeModifiers>(), func->objectType, func->IsReadOnly());
 }
 
 // internal
@@ -1099,13 +896,19 @@ bool asCScriptFunction::IsSignatureExceptNameEqual(const asCDataType &retType, c
 // internal
 bool asCScriptFunction::IsSignatureExceptNameAndObjectTypeEqual(const asCScriptFunction *func) const
 {
-	return IsSignatureExceptNameEqual(func->returnType, func->parameterTypes, func->inOutFlags, objectType, IsReadOnly());
+	if (CompileData)
+		return IsSignatureExceptNameEqual(func->returnType, func->parameterTypes, func->CompileData->inOutFlags, objectType, IsReadOnly());
+	else
+		return IsSignatureExceptNameEqual(func->returnType, func->parameterTypes, asCArray<asETypeModifiers>(), objectType, IsReadOnly());
 }
 
 // internal
 bool asCScriptFunction::IsSignatureExceptNameAndReturnTypeEqual(const asCScriptFunction *func) const
 {
-	return IsSignatureExceptNameAndReturnTypeEqual(func->parameterTypes, func->inOutFlags, func->objectType, func->IsReadOnly());
+	if (CompileData)
+		return IsSignatureExceptNameAndReturnTypeEqual(func->parameterTypes, func->CompileData->inOutFlags, func->objectType, func->IsReadOnly());
+	else
+		return IsSignatureExceptNameAndReturnTypeEqual(func->parameterTypes, asCArray<asETypeModifiers>(), func->objectType, func->IsReadOnly());
 }
 
 // internal
@@ -1113,7 +916,7 @@ bool asCScriptFunction::IsSignatureExceptNameAndReturnTypeEqual(const asCArray<a
 {
 	if( this->IsReadOnly()      != readOnly       ) return false;
 	if( (this->objectType != 0) != (objType != 0) ) return false;
-	if( this->inOutFlags        != paramInOut     ) return false;
+	if( CompileData && this->CompileData->inOutFlags        != paramInOut     ) return false;
 	if( this->parameterTypes    != paramTypes     ) return false;
 
 	return true;
@@ -1416,14 +1219,6 @@ void asCScriptFunction::ReleaseReferences()
 			}
 		}
 	}
-
-	// Delegate
-	if( objForDelegate )
-		engine->ReleaseScriptObject(objForDelegate, funcForDelegate->GetObjectType());
-	objForDelegate = 0;
-	if( funcForDelegate )
-		funcForDelegate->Release();
-	funcForDelegate = 0;
 }
 
 // interface
@@ -1460,23 +1255,24 @@ int asCScriptFunction::GetParam(asUINT index, int *out_typeId, asDWORD *out_flag
 
 	if( out_flags )
 	{
-		*out_flags = inOutFlags[index];
+		if (CompileData)
+			*out_flags = CompileData->inOutFlags[index];
 		*out_flags |= parameterTypes[index].IsReadOnly() ? asTM_CONST : 0;
 	}
 
 	if( out_name )
 	{
 		// The parameter names are not stored if loading from bytecode without debug information
-		if( index < parameterNames.GetLength() )
-			*out_name = parameterNames[index].AddressOf();
+		if( CompileData && index < CompileData->parameterNames.GetLength() )
+			*out_name = CompileData->parameterNames[index].AddressOf();
 		else
 			*out_name = 0;
 	}
 
 	if( out_defaultArg )
 	{
-		if( index < defaultArgs.GetLength() && defaultArgs[index] )
-			*out_defaultArg = defaultArgs[index]->AddressOf();
+		if( CompileData && index < CompileData->defaultArgs.GetLength() && CompileData->defaultArgs[index] )
+			*out_defaultArg = CompileData->defaultArgs[index]->AddressOf();
 		else
 			*out_defaultArg = 0;
 	}
@@ -1501,7 +1297,7 @@ const char *asCScriptFunction::GetDeclaration(bool includeObjectName, bool inclu
 // interface
 const char *asCScriptFunction::GetScriptSectionName() const
 {
-	if( scriptData && scriptData->scriptSectionIdx >= 0 )
+	if( scriptData && scriptData->scriptSectionIdx >= 0 && (asUINT)scriptData->scriptSectionIdx < engine->scriptSectionNames.GetLength() )
 		return engine->scriptSectionNames[scriptData->scriptSectionIdx]->AddressOf();
 
 	return 0;
@@ -1510,11 +1306,7 @@ const char *asCScriptFunction::GetScriptSectionName() const
 // interface
 const char *asCScriptFunction::GetConfigGroup() const
 {
-	asCConfigGroup *group = 0;
-	if( funcType != asFUNC_FUNCDEF )
-		group = engine->FindConfigGroupForFunction(id);
-	else
-		group = engine->FindConfigGroupForFuncDef(this->funcdefType);
+	asCConfigGroup *group = engine->FindConfigGroupForFunction(id);
 
 	if( group == 0 )
 		return 0;
@@ -1586,42 +1378,28 @@ int asCScriptFunction::GetRefCount()
 {
 	asASSERT( funcType == asFUNC_DELEGATE );
 
-	return externalRefCount.get();
+	return refCount.get();
 }
 
 // internal
 void asCScriptFunction::SetFlag()
 {
-	gcFlag = true;
 }
 
 // internal
 bool asCScriptFunction::GetFlag()
 {
-	return gcFlag;
+	return false;
 }
 
 // internal
 void asCScriptFunction::EnumReferences(asIScriptEngine *)
 {
-	asASSERT( funcType == asFUNC_DELEGATE );
-
-	// Delegate
-	if( objForDelegate )
-		engine->GCEnumCallback(objForDelegate);
 }
 
 // internal
 void asCScriptFunction::ReleaseAllHandles(asIScriptEngine *)
 {
-	asASSERT( funcType == asFUNC_DELEGATE );
-
-	// Release paramaters
-
-	// Delegate
-	if( objForDelegate )
-		engine->ReleaseScriptObject(objForDelegate, funcForDelegate->GetObjectType());
-	objForDelegate = 0;
 }
 
 // internal
@@ -1705,10 +1483,5 @@ asUINT asCScriptFunction::GenerateExposedType(bool editable, bool readable, bool
 
 	return 255;
 }
-
-asCFuncdefType * asCScriptFunction::funcdefType = nullptr;
-void * asCScriptFunction::objForDelegate = nullptr;
-asCScriptFunction * asCScriptFunction::funcForDelegate = nullptr;
-asSListPatternNode * asCScriptFunction::listPattern = nullptr;
 
 END_AS_NAMESPACE

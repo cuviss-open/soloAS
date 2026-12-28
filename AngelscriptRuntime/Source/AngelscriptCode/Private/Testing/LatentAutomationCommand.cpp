@@ -122,7 +122,7 @@ void ULatentAutomationCommand::GetLifetimeReplicatedProps(TArray<FLifetimeProper
 
 	// Replicate variables from angelscript
                                                                                                                                       
-	if (GetAngelscriptClassScriptType(GetClass()) != nullptr)
+	if (GetAngelscriptClassScriptType(GetClass()) != nullptr && !GetClass()->HasAnyClassFlags(CLASS_Native))
                                                                                                                                     
 	{
                                                                                                                                           

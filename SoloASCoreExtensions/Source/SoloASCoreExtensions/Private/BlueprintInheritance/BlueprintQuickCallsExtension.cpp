@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright Cuviss Studio.
 #include "BlueprintQuickCallsExtension.h"
+#include "BlueprintQuickCallShared.h"
 #include "Misc/ConfigCacheIni.h"
 
 #include "AngelscriptManager.h"
@@ -242,11 +243,7 @@ UClass* FindQuickCallReceiverClass(const FString& TypeName)
 		FAngelscriptManager::Get().GetClass(TypeName, &Module);
 	if (ClassDesc.IsValid() && ClassDesc->Class != nullptr)
 		return ClassDesc->Class;
-	const TSharedPtr<FAngelscriptType> Type =
-		FAngelscriptType::GetByAngelscriptTypeName(TypeName);
-	return Type.IsValid()
-		? Type->GetClass(FAngelscriptTypeUsage::DefaultUsage)
-		: nullptr;
+	return AngelscriptBlueprintQuickCall::ResolveBlueprintImportClassByName(TypeName);
 }
 
 bool FindFunctionShape(UClass* StaticClass, FName FunctionName, FFunctionShape& OutShape)

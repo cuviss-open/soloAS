@@ -9,7 +9,7 @@
 
 struct FRotator3fType : TAngelscriptVariantStructType<FRotator3f>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("FRotator3f");
 	}
@@ -60,7 +60,7 @@ struct FRotator3fType : TAngelscriptVariantStructType<FRotator3f>
 
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		return true;
 	}
 };
@@ -72,7 +72,7 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FRotator3f(FAngelscriptBinds::
 	Flags.ExtraFlags |= asOBJ_BASICMATHTYPE;
 
 	auto FRotator3f_ = FAngelscriptBinds::ValueClass<FRotator3f>("FRotator3f", Flags);
-	FAngelscriptType::Register(MakeShared<FRotator3fType>());
+	FAngelscriptType::Register(FRotator3f_, new FRotator3fType());
 
 	FRotator3f_.Constructor("void f(float32 Pitch, float32 Yaw, float32 Roll)", [](FRotator3f* Address, float Pitch, float Yaw, float Roll)
 	{

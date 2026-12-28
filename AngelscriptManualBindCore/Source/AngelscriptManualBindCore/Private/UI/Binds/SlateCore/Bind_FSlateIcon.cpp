@@ -16,8 +16,8 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FSlateIcon_Declaration(
         || Registry.GetModuleMode(FName(TEXT("SlateCore"))) != EAutoBindModuleMode::Direct) return;
     FBindFlags Flags;
     Flags.bPOD = false;
-    FAngelscriptBinds::ValueClass<FSlateIcon>("FSlateIcon", Flags);
-    FAngelscriptType::Register(MakeShared<FManualAngelscriptType_FSlateIcon>());
+    auto FSlateIcon_ = FAngelscriptBinds::ValueClass<FSlateIcon>("FSlateIcon", Flags);
+    FAngelscriptType::Register(FSlateIcon_, new FManualAngelscriptType_FSlateIcon());
 });
 
 AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FSlateIcon_Lifecycle(

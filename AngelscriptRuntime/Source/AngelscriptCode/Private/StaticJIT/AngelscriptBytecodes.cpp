@@ -1657,6 +1657,9 @@ void FDestructorCall::CallDestroy(FStaticJITContext& Context, const FString& Add
 
 	// Native access:
 	asCScriptFunction* DestroyFunc = Context.GetEngine()->scriptFunctions[ObjectType->beh.destruct];
+	if (DestroyFunc->CompileData->compileOutType != asECompileOutType::CompileCalls)
+		return;
+
 	FAngelscriptTypeUsage Usage = FAngelscriptTypeUsage::FromTypeId(ObjectType->GetTypeId());
 	auto DestructNativeForm = FScriptFunctionNativeForm::GetNativeForm(DestroyFunc);
 

@@ -202,6 +202,24 @@ public:
 		return Actor->GetComponents();
 	}
 
+	/** Get the first attach parent actor that is of the specified class. Returns null if not attached to any actors of that type. */
+	UFUNCTION(ScriptCallable, Meta = (ScriptTrivial, NotAngelscriptProperty, DeterminesOutputType = "ParentClass"))
+	static AActor* GetAttachParentActorOfClass(const AActor* Actor, TSubclassOf<AActor> ParentClass)
+	{
+		if (ParentClass == nullptr)
+			return nullptr;
+
+		AActor* CheckActor = Actor->GetAttachParentActor();
+		while (CheckActor != nullptr)
+		{
+			if (CheckActor->IsA(ParentClass))
+				return CheckActor;
+			CheckActor = CheckActor->GetAttachParentActor();
+		}
+
+		return nullptr;
+	}
+
 	/** Find all Actors which are attached directly to a component in this actor */
 	UFUNCTION(ScriptCallable, Meta = (ScriptTrivial, NotAngelscriptProperty))
 	static TArray<AActor*> GetAttachedActors(const AActor* Actor, bool bRecursivelyIncludeAttachedActors = false)

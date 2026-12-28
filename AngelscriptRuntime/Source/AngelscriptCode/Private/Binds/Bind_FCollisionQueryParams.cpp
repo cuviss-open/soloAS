@@ -21,14 +21,14 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_QueryMobilityType((int32)FAnge
 
 struct FCollisionQueryParamsType : TAngelscriptCppType<FCollisionQueryParams>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("FCollisionQueryParams");
 	}
 
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		return true;
 	}
 };
@@ -38,7 +38,7 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FCollisionQueryParams_Early(FA
 	FBindFlags Flags;
 
 	auto FCollisionQueryParams_ = FAngelscriptBinds::ValueClass<FCollisionQueryParams>("FCollisionQueryParams", Flags);
-	FAngelscriptType::Register(MakeShared<FCollisionQueryParamsType>());
+	FAngelscriptType::Register(FCollisionQueryParams_, new FCollisionQueryParamsType());
 
 	FCollisionQueryParams_.Constructor("void f()", [](FCollisionQueryParams* Address)
 	{
@@ -135,14 +135,14 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FCollisionQueryParams_Late(FAn
 
 struct FCollisionEnabledMaskType : TAngelscriptCppType<FCollisionEnabledMask>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("FCollisionEnabledMask");
 	}
 
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		return true;
 	}
 };
@@ -153,7 +153,7 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FCollisionEnabledMask_Early(FA
 	Flags.bPOD = true;
 
 	auto FCollisionEnabledMask_ = FAngelscriptBinds::ValueClass<FCollisionEnabledMask>("FCollisionEnabledMask", Flags);
-	FAngelscriptType::Register(MakeShared<FCollisionEnabledMaskType>());
+	FAngelscriptType::Register(FCollisionEnabledMask_, new FCollisionEnabledMaskType());
 
 	FCollisionEnabledMask_.Constructor("void f()", [](FCollisionEnabledMask* Address)
 	{
@@ -174,14 +174,14 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FCollisionEnabledMask_Early(FA
 
 struct FComponentQueryParamsType : TAngelscriptCppType<FComponentQueryParams>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("FComponentQueryParams");
 	}
 
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		return true;
 	}
 };
@@ -191,7 +191,7 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FComponentQueryParams_Early(FA
 	FBindFlags Flags;
 
 	auto FComponentQueryParams_ = FAngelscriptBinds::ValueClass<FComponentQueryParams>("FComponentQueryParams", Flags);
-	FAngelscriptType::Register(MakeShared<FComponentQueryParamsType>());
+	FAngelscriptType::Register(FComponentQueryParams_, new FComponentQueryParamsType());
 
 	FComponentQueryParams_.Constructor("void f()", [](FComponentQueryParams* Address)
 	{
@@ -290,14 +290,14 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FComponentQueryParams_Late(FAn
 
 struct FCollisionResponseParamsType : TAngelscriptCppType<FCollisionResponseParams>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("FCollisionResponseParams");
 	}
 
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		return true;
 	}
 };
@@ -308,7 +308,7 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FCollisionResponseParams_Early
 	Flags.bPOD = true;
 
 	auto FCollisionResponseParams_ = FAngelscriptBinds::ValueClass<FCollisionResponseParams>("FCollisionResponseParams", Flags);
-	FAngelscriptType::Register(MakeShared<FCollisionResponseParamsType>());
+	FAngelscriptType::Register(FCollisionResponseParams_, new FCollisionResponseParamsType());
 
 	FCollisionResponseParams_.Constructor("void f()", [](FCollisionResponseParams* Address)
 	{
@@ -342,14 +342,14 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FCollisionResponseParams_Late(
 
 struct FCollisionObjectQueryParamsType : TAngelscriptCppType<FCollisionObjectQueryParams>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("FCollisionObjectQueryParams");
 	}
 
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		return true;
 	}
 };
@@ -368,7 +368,7 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FCollisionObjectQueryParams_Ea
 	Flags.bPOD = true;
 
 	auto FCollisionObjectQueryParams_ = FAngelscriptBinds::ValueClass<FCollisionObjectQueryParams>("FCollisionObjectQueryParams", Flags);
-	FAngelscriptType::Register(MakeShared<FCollisionObjectQueryParamsType>());
+	FAngelscriptType::Register(FCollisionObjectQueryParams_, new FCollisionObjectQueryParamsType());
 
 	FCollisionObjectQueryParams_.Constructor("void f()", [](FCollisionObjectQueryParams* Address)
 	{
@@ -425,13 +425,19 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FCollisionObjectQueryParams_La
 	});
 	SCRIPT_TRIVIAL_NATIVE_CONSTRUCTOR(FCollisionObjectQueryParams_, "FCollisionObjectQueryParams");
 
-                                                                                                             
-	FCollisionObjectQueryParams_.Property("int32 ObjectTypesToQuery", SoloASBridge::Compat::GetCollisionObjectMaskScriptOffset());
-                                                                                                           
-                                                                                                                            
-                                                                                                                          
 	FCollisionObjectQueryParams_.Property("uint8 IgnoreMask", &FCollisionObjectQueryParams::IgnoreMask);
 
+                                                                                                              
+// SOLOAS-COMPAT-BEGIN(<5.8) UE 5.4-5.7 lack GetObjectTypesToQuery/SetObjectTypesToQuery methods [test: ASRegression] [id: CS.Compatibility.Runtime.Bind_FCollisionQueryParams.CollisionObjectQueryAccessors]
+#if SOLOAS_UE_BEFORE(5, 8)
+	FCollisionObjectQueryParams_.Method("int64 GetObjectTypesToQuery() const", [](const FCollisionObjectQueryParams& Params) { return static_cast<int64>(static_cast<int32>(SoloASBridge::Compat::GetCollisionObjectTypes(Params))); });
+	FCollisionObjectQueryParams_.Method("void SetObjectTypesToQuery(int64 ObjectTypes)", [](FCollisionObjectQueryParams& Params, int64 ObjectTypes) { SoloASBridge::Compat::SetCollisionObjectTypes(Params, ObjectTypes); });
+#else
+	FCollisionObjectQueryParams_.Method("int64 GetObjectTypesToQuery() const", METHODPR_TRIVIAL(int64, FCollisionObjectQueryParams, GetObjectTypesToQuery, () const));
+	FCollisionObjectQueryParams_.Method("void SetObjectTypesToQuery(int64 ObjectTypes)", METHODPR_TRIVIAL(void, FCollisionObjectQueryParams, SetObjectTypesToQuery, (int64 ObjectTypes)));
+#endif
+// SOLOAS-COMPAT-END
+                                                                                                            
 	FCollisionObjectQueryParams_.Method("void AddObjectTypesToQuery(ECollisionChannel QueryChannel)", METHOD_TRIVIAL(FCollisionObjectQueryParams, AddObjectTypesToQuery));
 	FCollisionObjectQueryParams_.Method("void RemoveObjectTypesToQuery(ECollisionChannel QueryChannel)", METHOD_TRIVIAL(FCollisionObjectQueryParams, RemoveObjectTypesToQuery));
                                                                                                                

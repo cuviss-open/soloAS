@@ -168,20 +168,25 @@ uint64 FCompileSurfaceRecipe::MeasureRetainedCompileSurface(asCScriptEngine* Eng
         if (const auto* Object = Function->objectType)
             bDeleted &= Object->beh.construct != Function->id && Object->beh.copy != Function->id
                 && Object->beh.factory != Function->id && Object->beh.destruct != Function->id;
+        const auto* CompileData = Function->CompileData.Get();
         if (bDeleted)
         {
             ++RetainedFunctions;
             Bytes += FMemory::GetAllocSize(const_cast<asCScriptFunction*>(Function))
                 + (Function->sysFuncIntf ? FMemory::GetAllocSize(Function->sysFuncIntf) : 0)
+                + (CompileData ? FMemory::GetAllocSize(const_cast<asCScriptFunction::ScriptCompilationData*>(CompileData)) : 0)
                 + RecipeStringBytes(Function->name) + ArrayBytes(Function->parameterTypes)
-                + ArrayBytes(Function->inOutFlags) + ArrayBytes(Function->parameterOffsets);
+                + (CompileData ? ArrayBytes(CompileData->inOutFlags) : 0) + ArrayBytes(Function->parameterOffsets);
         }
-        Bytes += ArrayBytes(Function->defaultArgs) + ArrayBytes(Function->parameterNames)
-            + RecipeStringBytes(Function->hiddenArgumentDefault);
-        for (asUINT N = 0; N < Function->defaultArgs.GetLength(); ++N)
-            if (const auto* Value = Function->defaultArgs[N])
-                Bytes += FMemory::GetAllocSize(const_cast<asCString*>(Value)) + RecipeStringBytes(*Value);
-        for (asUINT N = 0; N < Function->parameterNames.GetLength(); ++N) Bytes += RecipeStringBytes(Function->parameterNames[N]);
+        if (CompileData)
+        {
+            Bytes += ArrayBytes(CompileData->defaultArgs) + ArrayBytes(CompileData->parameterNames)
+                + RecipeStringBytes(CompileData->hiddenArgumentDefault);
+            for (asUINT N = 0; N < CompileData->defaultArgs.GetLength(); ++N)
+                if (const auto* Value = CompileData->defaultArgs[N])
+                    Bytes += FMemory::GetAllocSize(const_cast<asCString*>(Value)) + RecipeStringBytes(*Value);
+            for (asUINT N = 0; N < CompileData->parameterNames.GetLength(); ++N) Bytes += RecipeStringBytes(CompileData->parameterNames[N]);
+        }
     }
     auto ObjectBytes = [&](const asCObjectType* Object)
     {

@@ -2,9 +2,9 @@
 // Copyright Cuviss Studio.
 #include "CoreMinimal.h"
 #include "Misc/EngineVersionComparison.h"
-// CS.CoreExtensions.BlueprintInheritance.ParentEditTraversal (UE 5.7-5.8)
-// SOLOAS-COMPAT-BEGIN(5.7-5.8) Enable editor protection on both supported versions [test: SoloAS.CoreExtensions.BlueprintInheritance.ParentRecompile] [id: CS.Compatibility.CoreExtensions.BlueprintParentEditor.SupportedVersions]
-#if WITH_EDITOR && !IS_MONOLITHIC && UE_VERSION_NEWER_THAN_OR_EQUAL(5, 7, 0) && UE_VERSION_OLDER_THAN(5, 9, 0) && (PLATFORM_WINDOWS || PLATFORM_MAC)
+// CS.CoreExtensions.BlueprintInheritance.ParentEditTraversal (UE 5.8-5.9)
+// SOLOAS-COMPAT-BEGIN(5.8-5.9) Enable editor protection on both supported versions [test: SoloAS.CoreExtensions.BlueprintInheritance.ParentRecompile] [id: CS.Compatibility.CoreExtensions.BlueprintParentEditor.SupportedVersions]
+#if WITH_EDITOR && !IS_MONOLITHIC && UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0) && UE_VERSION_OLDER_THAN(5, 10, 0) && (PLATFORM_WINDOWS || PLATFORM_MAC)
 #include "BlueprintInheritance/SoloASBlueprintImportEditor.h"
 #include "ClassGenerator/ASClass.h"
 #include "BlueprintEditor.h"

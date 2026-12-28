@@ -12,6 +12,7 @@
 #include "AngelscriptOptionalProviders.h"
 #include "AngelscriptCoreExtensionPoints.h"
 #include "ClassGenerator/ASClass.h"
+#include "ClassGenerator/AngelscriptClassState.h"
 #include "AngelscriptExecutionQuiescence.h"
 #include "Preprocessor/AngelscriptPreprocessor.h"
 #include "Internationalization/Regex.h"
@@ -84,7 +85,6 @@ struct FBlueprintView final : TAngelscriptPODType<UObject*>
         if (const auto* Blueprint = Cast<UBlueprint>(InClass->ClassGeneratedBy)) Variables = Blueprint->NewVariables;
 #endif
     }
-    FString GetAngelscriptTypeName() const override { return Name; }
     FString GetAngelscriptTypeName(const FAngelscriptTypeUsage&) const override { return Name; }
     UClass* GetClass(const FAngelscriptTypeUsage&) const override { return Class.Get(); }
     asITypeInfo* GetAngelscriptTypeInfo(const FAngelscriptTypeUsage&) const override { return Info; }
@@ -112,12 +112,28 @@ struct FDeferredBlueprintView final : TAngelscriptPODType<UObject*>
 {
     FString Name, Path;
     FDeferredBlueprintView(FString InName, FString InPath) : Name(MoveTemp(InName)), Path(MoveTemp(InPath)) {}
-    FString GetAngelscriptTypeName() const override { return Name; }
+    FString GetAngelscriptTypeName(const FAngelscriptTypeUsage&) const override { return Name; }
     UClass* GetClass(const FAngelscriptTypeUsage&) const override;
 };
 // VM type shapes and their callbacks live until the VM ends. Recompiles replace
 // only the current class reference; no per-recompile types or function roots accumulate.
 TMap<FString, TSharedRef<FBlueprintView>> Views;
+TMap<FString, TSharedRef<FAngelscriptType>> AliasViews;
+void RegisterBlueprintAlias(const FString& AliasName, UClass* Class, const TSharedRef<FBlueprintView>& View)
+{
+    AliasViews.Add(AliasName, View);
+    if (asIScriptEngine* Engine = FAngelscriptManager::IsInitialized() ? FAngelscriptManager::Get().GetScriptEngine() : nullptr)
+    {
+        if (Engine->GetTypeInfoByName(TCHAR_TO_ANSI(*AliasName)) == nullptr)
+        {
+            auto AliasBinds = FAngelscriptBinds::ReferenceClass(AliasName, Class);
+            AliasBinds.SetTypeUserData(Class);
+            FAngelscriptType::Register(AliasBinds, &View.Get());
+            if (asITypeInfo* AliasInfo = AliasBinds.GetTypeInfo())
+                AliasInfo->CopySystemType(FAngelscriptBinds::ExistingClass("UObject").GetTypeInfo());
+        }
+    }
+}
 TSet<FBlueprintView*> PendingViews;
 FDelegateHandle SourceHandle, ReplacedHandle, ShutdownHandle, CarrierHandle, RetryHandle, ReloadClient;
 FDelegateHandle DebugAliasHandle;
@@ -255,8 +271,8 @@ EViewRefreshResult RefreshView(FBlueprintView& View, UClass* Class, FString& Err
     { View.PendingClass.Reset(Class); PendingViews.Add(&View); return EViewRefreshResult::Busy; }
     View.PendingClass.Reset();
     PendingViews.Remove(&View);
-    const auto Type = FAngelscriptType::GetByAngelscriptTypeName(View.Name);
-    if (!Class || Class->GetPathName() != View.Path || Type.Get() != &View
+    asIScriptEngine* Engine = FAngelscriptManager::Get().GetScriptEngine();
+    if (!Class || Class->GetPathName() != View.Path || !Engine || Engine->GetTypeInfoByName(TCHAR_TO_ANSI(*View.Name)) != View.Info
         || Class->GetSuperClass() != View.Parent.Get() || Class->GetPropertiesSize() != View.PropertiesSize || BlueprintLayout(Class) != View.Layout)
     {
         Error = TEXT("Blueprint replacement identity or frozen layout changed; restart the script VM.");
@@ -264,7 +280,7 @@ EViewRefreshResult RefreshView(FBlueprintView& View, UClass* Class, FString& Err
         return EViewRefreshResult::Rejected;
     }
     bool bBusy = false;
-    if (!FAngelscriptType::ReindexBlueprintCarrierView(Type.ToSharedRef(), View.Class.Get(), Class, Error, bBusy))
+    if (!FAngelscriptType::ReindexBlueprintCarrierView(&View, View.Info, View.Class.Get(), Class, Error, bBusy))
     {
         if (bBusy)
         { View.PendingClass.Reset(Class); PendingViews.Add(&View); Error.Reset(); return EViewRefreshResult::Busy; }
@@ -272,6 +288,11 @@ EViewRefreshResult RefreshView(FBlueprintView& View, UClass* Class, FString& Err
         return EViewRefreshResult::Rejected;
     }
     View.Class.Reset(Class);
+    if (Engine)
+        for (const auto& AliasPair : AliasViews)
+            if (&AliasPair.Value.Get() == &View)
+                if (asITypeInfo* AliasInfo = Engine->GetTypeInfoByName(TCHAR_TO_ANSI(*AliasPair.Key)))
+                    AliasInfo->SetUserData(Class);
     return EViewRefreshResult::Ready;
 }
 #if WITH_EDITOR && AS_CAN_HOTRELOAD && !UE_BUILD_SHIPPING
@@ -438,12 +459,24 @@ void ReloadBlueprintConsumers()
 #endif
 bool CanRegisterAlias(const FString& Name, UClass* Class, FString& Error)
 {
-    const auto Existing = FAngelscriptType::GetByAngelscriptTypeName(Name);
-    if (!Existing) return true;
     const auto* Owned = Views.Find(Class->GetPathName());
-    if (Owned && Existing.Get() == &Owned->Get()) return true;
-    Error = TEXT("CE-BLUEPRINT-ALIAS-CONFLICT: ") + Name + TEXT(" already names a different type; Blueprint alias skipped.");
-    return false;
+    if (const auto* ExistingAlias = AliasViews.Find(Name))
+    {
+        if (Owned && &ExistingAlias->Get() == &Owned->Get()) return true;
+        Error = TEXT("CE-BLUEPRINT-ALIAS-CONFLICT: ") + Name + TEXT(" already names a different type; Blueprint alias skipped.");
+        return false;
+    }
+    if (asIScriptEngine* Engine = FAngelscriptManager::IsInitialized() ? FAngelscriptManager::Get().GetScriptEngine() : nullptr)
+    {
+        if (asITypeInfo* ExistingInfo = Engine->GetTypeInfoByName(TCHAR_TO_ANSI(*Name)))
+        {
+            if (Owned && (Owned->Get().Info == ExistingInfo
+                || FAngelscriptTypeUsage::FromTypeId(ExistingInfo->GetTypeId()).Type == &Owned->Get())) return true;
+            Error = TEXT("CE-BLUEPRINT-ALIAS-CONFLICT: ") + Name + TEXT(" already names a different type; Blueprint alias skipped.");
+            return false;
+        }
+    }
+    return true;
 }
 UClass* Current(FBlueprintView& View)
 {
@@ -551,7 +584,7 @@ TSharedPtr<FBlueprintView> Bind(UClass* Class, FString& Error)
             UClass* Previous = Published.Class.Get();
             if (IsValid(Previous) && !Previous->HasAnyClassFlags(CLASS_NewerVersionExists)
                 && Published.Info && Published.Info->GetEngine() == FAngelscriptManager::Get().GetScriptEngine()
-                && Published.Info->GetUserData() == Previous && FAngelscriptType::GetByClass(Previous).Get() == &Published
+                && Published.Info->GetUserData() == Previous && GetDirectAngelscriptClassScriptType(Previous) == Published.Info
                 && Previous->GetSuperClass() == Published.Parent.Get() && Previous->GetPropertiesSize() == Published.PropertiesSize
                 && BlueprintLayout(Previous) == Published.Layout)
                 return *Existing;
@@ -561,7 +594,7 @@ TSharedPtr<FBlueprintView> Bind(UClass* Class, FString& Error)
     }
     else
     {
-        if (FAngelscriptType::GetByAngelscriptTypeName(Name).IsValid())
+        if (FAngelscriptManager::Get().GetScriptEngine() && FAngelscriptManager::Get().GetScriptEngine()->GetTypeInfoByName(TCHAR_TO_ANSI(*Name)) != nullptr)
         { Error = TEXT("Blueprint view name is owned by another binding."); return nullptr; }
         auto Binds = FAngelscriptBinds::ReferenceClass(Name, Class);
         View = MakeShared<FBlueprintView>(Path, Name, Class);
@@ -569,7 +602,12 @@ TSharedPtr<FBlueprintView> Bind(UClass* Class, FString& Error)
         // Runtime expects native type user data to be a UClass; generic receiver
         // callbacks find our view by its stable VM name instead.
         Binds.SetTypeUserData(Class);
-        FAngelscriptType::Register(View.ToSharedRef());
+        {
+            TOptional<FAngelscriptExecutionWriteScope> Writer;
+            if (!IsAngelscriptExecutionWriterHeldByCurrentThread()) Writer.Emplace();
+            SetAngelscriptClassScriptType(Class, View->Info);
+        }
+        FAngelscriptType::Register(Binds, View.Get());
         View->Info->CopySystemType(FAngelscriptBinds::ExistingClass("UObject").GetTypeInfo());
         FAngelscriptBinds::BindGlobalGenericFunction(Name + TEXT(" __SoloASNew_") + Name + TEXT("()"), &NewInstance, View.Get());
         FAngelscriptBinds::BindGlobalGenericFunction(Name + TEXT(" __SoloASCast_") + Name + TEXT("(UObject Object)"), &CastInstance, View.Get());
@@ -645,7 +683,7 @@ UClass* FDeferredBlueprintView::GetClass(const FAngelscriptTypeUsage&) const
         UE_LOG(LogTemp, Warning, TEXT("CE Blueprint parent could not be bound: %s"), *Error);
         return nullptr;
     }
-    FAngelscriptType::RegisterAlias(Name, View.ToSharedRef());
+    RegisterBlueprintAlias(Name, Class, View.ToSharedRef());
     return Class;
 }
 
@@ -680,8 +718,7 @@ void Rewrite(FAngelscriptPreprocessor& P)
             auto View = Class ? Bind(Class, Error) : nullptr;
             if (!View) { P.FileWideError(File, Error); P.bHasError = true; continue; }
             Names.Add(Name, View->Name);
-            if (FAngelscriptType::GetByAngelscriptTypeName(Name).Get() != View.Get())
-                FAngelscriptType::RegisterAlias(Name, View.ToSharedRef());
+            RegisterBlueprintAlias(Name, Class, View.ToSharedRef());
             FString Blank = Original.Mid(Import.GetMatchBeginning(), Import.GetMatchEnding() - Import.GetMatchBeginning());
             for (TCHAR& C : Blank) if (C != '\n' && C != '\r') C = ' ';
             Edits.Add({Import.GetMatchBeginning(), Import.GetMatchEnding(), Blank});
@@ -703,8 +740,7 @@ void Rewrite(FAngelscriptPreprocessor& P)
                 auto View = Class ? Bind(Class, Error) : nullptr;
                 if (!View) { P.FileWideError(File, Error); P.bHasError = true; continue; }
                 Names.Add(Name, View->Name);
-                if (FAngelscriptType::GetByAngelscriptTypeName(Name).Get() != View.Get())
-                    FAngelscriptType::RegisterAlias(Name, View.ToSharedRef());
+                RegisterBlueprintAlias(Name, Class, View.ToSharedRef());
                 auto Row = MakeShared<FJsonObject>();
                 Row->SetStringField(TEXT("name"), Name); Row->SetStringField(TEXT("path"), View->Path); Row->SetStringField(TEXT("view"), View->Name);
                 Imports.Add(MakeShared<FJsonValueObject>(Row));
@@ -816,18 +852,18 @@ static void PrepareConfiguredBlueprintImports()
         {
             UE_LOG(LogTemp, Warning, TEXT("CE startup Blueprint view rejected: %s"), *Error);
         }
-        else if (!Name.Contains(TEXT(":"))) FAngelscriptType::RegisterAlias(Name, View.ToSharedRef());
+        else if (!Name.Contains(TEXT(":"))) RegisterBlueprintAlias(Name, Class, View.ToSharedRef());
     }
     for (const FString& Dependency : Dependencies)
     {
-        if (FAngelscriptType::GetByAngelscriptTypeName(Dependency).IsValid()) continue;
+        if (AliasViews.Contains(Dependency) || (FAngelscriptManager::Get().GetScriptEngine() && FAngelscriptManager::Get().GetScriptEngine()->GetTypeInfoByName(TCHAR_TO_ANSI(*Dependency)) != nullptr)) continue;
         const FString* Mapping = Known.Find(Dependency);
         if (!Mapping) Mapping = Bindings.Find(Dependency);
         if (!Mapping) continue;
         FString Path = *Mapping;
         if (!Path.Contains(TEXT("."))) Path += TEXT(".") + FPaths::GetCleanFilename(Path);
         if (!Path.EndsWith(TEXT("_C"))) Path += TEXT("_C");
-        FAngelscriptType::RegisterAlias(Dependency, MakeShared<FDeferredBlueprintView>(Dependency, Path));
+        AliasViews.Add(Dependency, MakeShared<FDeferredBlueprintView>(Dependency, Path));
     }
 }
 AS_FORCE_LINK const FAngelscriptBinds::FBind PrepareKnownBlueprintImports(int32(FAngelscriptBinds::EOrder::Late) + 310, []
@@ -918,7 +954,7 @@ void StartBlueprintImports()
     DebugAliasCompiledHandle = FAngelscriptCodeModule::GetPostCompile().AddLambda([] { PreviousDebugAliases.Reset(); });
     // Normal project aliases must exist before the preprocessor's first class
     // analysis. The late bind also prepares them when startup precedes UObject.
-    if (FAngelscriptType::GetByAngelscriptTypeName(TEXT("UObject")).IsValid()) PrepareConfiguredBlueprintImports();
+    if (FAngelscriptManager::IsInitialized() && FAngelscriptManager::Get().GetScriptEngine() && FAngelscriptManager::Get().GetScriptEngine()->GetTypeInfoByName("UObject") != nullptr) PrepareConfiguredBlueprintImports();
     bStarted = true;
 #if WITH_EDITOR && !IS_MONOLITHIC
     if (ImportEditorAdapter && !ImportEditorAdapter(!Views.IsEmpty()))
@@ -1024,5 +1060,50 @@ void StopBlueprintImports()
     ImportedParents.Reset();
     FAngelscriptPreprocessor::OnProcessChunks.Remove(SourceHandle); SourceHandle.Reset();
     // Keep replacement tracking and VM type shapes valid while scripts still refer to them.
+}
+
+const FAngelscriptType* FindBlueprintImportTypeByNameImpl(const FString& TypeName)
+{
+    if (const auto* Alias = AliasViews.Find(TypeName))
+        return &Alias->Get();
+    for (const auto& Pair : Views)
+        if (Pair.Value->Name == TypeName)
+            return &Pair.Value.Get();
+    if (asIScriptEngine* Engine = FAngelscriptManager::IsInitialized() ? FAngelscriptManager::Get().GetScriptEngine() : nullptr)
+    {
+        const int32 TypeId = Engine->GetTypeIdByDecl(TCHAR_TO_ANSI(*TypeName));
+        if (TypeId >= 0)
+            return FAngelscriptTypeUsage::FromTypeId(TypeId).Type;
+    }
+    return nullptr;
+}
+
+UClass* ResolveBlueprintImportClassByNameImpl(const FString& TypeName)
+{
+    if (const auto* Alias = AliasViews.Find(TypeName))
+        return Alias->Get().GetClass(FAngelscriptTypeUsage());
+    for (const auto& Pair : Views)
+        if (Pair.Value->Name == TypeName)
+            return Pair.Value->GetClass(FAngelscriptTypeUsage());
+    if (asIScriptEngine* Engine = FAngelscriptManager::IsInitialized() ? FAngelscriptManager::Get().GetScriptEngine() : nullptr)
+    {
+        const int32 TypeId = Engine->GetTypeIdByDecl(TCHAR_TO_ANSI(*TypeName));
+        if (TypeId >= 0)
+            return FAngelscriptTypeUsage::FromTypeId(TypeId).GetClass();
+    }
+    return nullptr;
+}
+}
+
+namespace AngelscriptBlueprintQuickCall
+{
+const FAngelscriptType* FindBlueprintImportTypeByName(const FString& TypeName)
+{
+    return SoloASCoreExtensions::BlueprintInheritance::FindBlueprintImportTypeByNameImpl(TypeName);
+}
+
+UClass* ResolveBlueprintImportClassByName(const FString& TypeName)
+{
+    return SoloASCoreExtensions::BlueprintInheritance::ResolveBlueprintImportClassByNameImpl(TypeName);
 }
 }

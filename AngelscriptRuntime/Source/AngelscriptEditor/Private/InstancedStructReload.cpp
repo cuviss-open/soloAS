@@ -613,11 +613,9 @@ bool IsQuietStringShape(const FProperty* Property)
         && Property->GetOffset_ForInternal() % alignof(FString) == 0;
 }
 
-TSharedPtr<FAngelscriptType> CanonicalStringType(FStrProperty& Shadow)
+const FAngelscriptType* CanonicalStringType(FStrProperty& Shadow)
 {
-    // The ordered property registry comes from native Register, not the mutable name alias map.
-    // Disable TypeFinders: Bind_FString's FStrProperty implementation is the original native owner.
-    return FAngelscriptType::GetByProperty(&Shadow, false);
+    return FAngelscriptTypeUsage::FromProperty(&Shadow).Type;
 }
 
 bool IsRegisteredStringCookie(asIScriptEngine* Engine, const asITypeInfo* Cookie)
@@ -630,14 +628,14 @@ bool IsRegisteredStringCookie(asIScriptEngine* Engine, const asITypeInfo* Cookie
 
 asITypeInfo* NativeStringCookie(const FAngelscriptTypeUsage& Usage)
 {
-    if (!Usage.Type.IsValid() || Usage.bIsReference || !Usage.SubTypes.IsEmpty()) return nullptr;
+    if (Usage.Type == nullptr || Usage.bIsReference || !Usage.SubTypes.IsEmpty()) return nullptr;
     TUniquePtr<FStrProperty> Shadow(CastField<FStrProperty>(
         FStrProperty::StaticClass()->Construct(FFieldVariant(), NAME_None)));
     if (!Shadow) return nullptr;
-    const auto Type = CanonicalStringType(*Shadow);
-    if (!Type.IsValid() || Usage.Type != Type
-        || FAngelscriptType::GetByAngelscriptTypeName(TEXT("FString")) != Type) return nullptr;
+    const FAngelscriptType* Type = CanonicalStringType(*Shadow);
     asIScriptEngine* Engine = FAngelscriptManager::Get().Engine;
+    if (Type == nullptr || Usage.Type != Type || !Engine
+        || FAngelscriptTypeUsage::FromTypeId(Engine->GetTypeIdByDecl("FString")).Type != Type) return nullptr;
     asITypeInfo* Cookie = Engine ? Engine->GetTypeInfoByName("FString") : nullptr;
     if (!IsRegisteredStringCookie(Engine, Cookie) || Cookie->GetEngine() != Engine || Cookie->GetModule()
         || (Cookie->GetFlags() & asOBJ_VALUE) == 0
@@ -674,7 +672,7 @@ asITypeInfo* DeclaredStringCookie(const FAngelscriptClassDesc& Desc, const FProp
 struct FNativeStringTypeWitness
 {
     TUniquePtr<FStrProperty> Shadow;
-    TSharedPtr<FAngelscriptType> Type;
+    const FAngelscriptType* Type = nullptr;
     asIScriptEngine* Engine = nullptr;
     asITypeInfo* Cookie = nullptr;
     asDWORD Flags = 0;
@@ -687,8 +685,8 @@ struct FNativeStringTypeWitness
     {
         const auto* Scope = AngelscriptReloadSafety::GetPreparedPayloadReloadScope();
         if (!Scope || Scope->Epoch != Epoch || FAngelscriptManager::Get().Engine != Engine
-            || !Shadow || !Type.IsValid() || CanonicalStringType(*Shadow) != Type
-            || FAngelscriptType::GetByAngelscriptTypeName(TEXT("FString")) != Type
+            || !Shadow || Type == nullptr || CanonicalStringType(*Shadow) != Type
+            || FAngelscriptTypeUsage::FromTypeId(Engine->GetTypeIdByDecl("FString")).Type != Type
             || !IsRegisteredStringCookie(Engine, Cookie)) return false;
         // The pin keeps storage alive; only current membership authorizes cookie methods.
         return Cookie->GetEngine() == Engine && Cookie->GetModule() == nullptr
@@ -1160,27 +1158,27 @@ public:
 
     bool Type(const FAngelscriptTypeUsage& Usage, bool bAllowDirectReferences = false)
     {
-        if (!Usage.Type.IsValid()) return Reject(TEXT("Unresolved candidate payload type"));
+        if (Usage.Type == nullptr) return Reject(TEXT("Unresolved candidate payload type"));
 
         if (Usage.Type->IsObjectPointer() || Usage.Type->IsUnresolvedObjectPointer() || Usage.GetClass())
         {
             const FAngelscriptClassDesc* const* Candidate =
                 Candidates.Find(Usage.Type->GetAngelscriptTypeInfo(Usage));
-            if (!Candidate && Usage.Type == FAngelscriptType::GetScriptObject())
-                Candidate = Candidates.Find(Usage.ScriptClass);
+            if (!Candidate && Usage.Type == FAngelscriptType::TYPE_UObject)
+                Candidate = Candidates.Find(Usage.ScriptType);
             if (bAllowDirectReferences && Usage.Type->IsObjectPointer()
                 && !Usage.Type->IsUnresolvedObjectPointer() && Usage.SubTypes.IsEmpty()
                 && (Usage.GetClass() || (Candidate && !(*Candidate)->bIsStruct))) return true;
             return Reject(TEXT("Candidate payload contains an object reference"));
         }
-        if (Usage.IsPrimitive() || Usage.Type == FAngelscriptType::GetScriptEnum()) return true;
+        if (Usage.IsPrimitive() || Usage.Type == FAngelscriptType::TYPE_UEnum) return true;
         if (bAllowDirectReferences && NativeStringCookie(Usage)) return true;
         if (bAllowDirectReferences)
         {
             if (Usage.Type->GetAngelscriptTypeName(Usage) == TEXT("TArray") && Usage.SubTypes.Num() == 1)
             {
                 const auto& Leaf = Usage.SubTypes[0];
-                if (!Leaf.Type.IsValid() || !Leaf.Type->IsObjectPointer()
+                if (Leaf.Type == nullptr || !Leaf.Type->IsObjectPointer()
                     || Leaf.Type->IsUnresolvedObjectPointer() || !Leaf.SubTypes.IsEmpty())
                     return Reject(TEXT("Reference payload arrays require one direct strong object subtype"));
                 return Type(Leaf, true);
@@ -1188,10 +1186,9 @@ public:
             return Reject(TEXT("Reference payload candidates require scalar, native string, direct strong object ")
                 TEXT("or top-level strong object array fields"));
         }
-        if (Usage.Type == FAngelscriptType::GetScriptStruct())
+        if (Usage.Type == FAngelscriptType::TYPE_UStruct)
         {
-            // ScriptClass is a tagged union member; read it only for script structures.
-            if (const FAngelscriptClassDesc* const* Candidate = Candidates.Find(Usage.ScriptClass))
+            if (const FAngelscriptClassDesc* const* Candidate = Candidates.Find(Usage.ScriptType))
                 return Schema(**Candidate);
             const UStruct* Existing = Usage.GetUnrealStruct();
             return (Existing && !HasSchemaReferences(Existing))
@@ -1251,7 +1248,7 @@ public:
                     // Bind_UEnum creates FByteProperty only for a native unscoped UEnum.
                     // Script enums, enum classes and user-defined enums create FEnumProperty.
                     bool bQuietByteEnum = false;
-                    if (Property->PropertyType.Type != FAngelscriptType::GetScriptEnum())
+                    if (Info->GetModule() == nullptr)
                         for (TObjectIterator<UEnum> Enum; Enum; ++Enum)
                             if (static_cast<const void*>(*Enum) == Info->GetUserData()
                                 && Enum->GetClass() == UEnum::StaticClass() && !Enum->IsUnreachable()
@@ -1280,12 +1277,12 @@ public:
         for (const auto& Property : Candidate.Properties)
         {
             const auto& Usage = Property->PropertyType;
-            if (!Usage.Type.IsValid()) continue;
+            if (Usage.Type == nullptr) continue;
             if (Usage.Type->IsObjectPointer() || Usage.Type->IsUnresolvedObjectPointer() || Usage.GetClass()) return true;
             if (Usage.Type->GetAngelscriptTypeName(Usage) == TEXT("TArray") && Usage.SubTypes.Num() == 1)
             {
                 const auto& Leaf = Usage.SubTypes[0];
-                if (Leaf.Type.IsValid() && (Leaf.Type->IsObjectPointer()
+                if (Leaf.Type != nullptr && (Leaf.Type->IsObjectPointer()
                     || Leaf.Type->IsUnresolvedObjectPointer() || Leaf.GetClass())) return true;
             }
         }
@@ -1321,12 +1318,12 @@ public:
                 const FAngelscriptTypeUsage* Usage = &NewField->PropertyType;
                 if (Field->GetClass() == FArrayProperty::StaticClass())
                 {
-                    if (!Usage->Type.IsValid() || Usage->Type->GetAngelscriptTypeName(*Usage) != TEXT("TArray")
+                    if (Usage->Type == nullptr || Usage->Type->GetAngelscriptTypeName(*Usage) != TEXT("TArray")
                         || Usage->SubTypes.Num() != 1)
                         return Reject(TEXT("Reference payload reload must retain the object array field shape"));
                     Usage = &Usage->SubTypes[0];
                 }
-                if (!Usage->Type.IsValid() || !Usage->Type->IsObjectPointer()
+                if (Usage->Type == nullptr || !Usage->Type->IsObjectPointer()
                     || Usage->Type->IsUnresolvedObjectPointer() || !Usage->SubTypes.IsEmpty())
                     return Reject(TEXT("Reference payload reload must retain every strong object leaf"));
                 UClass* ExpectedClass = Usage->GetClass();

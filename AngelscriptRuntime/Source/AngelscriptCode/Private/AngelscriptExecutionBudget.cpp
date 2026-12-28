@@ -60,8 +60,7 @@ uint64 Query(asCModule* Module)
     if (!Module) return 0;
     Private::FNativeCompileCallbackScope NoNativePermit(nullptr);
     TGuardValue<bool> Guard(bInCallback, true);
-    return Provider.QueryBudgetNs({ANSI_TO_TCHAR(Module->baseModuleName.GetLength()
-        ? Module->baseModuleName.AddressOf() : Module->GetName()), Private::GetModuleGeneration(Module)});
+    return Provider.QueryBudgetNs({ANSI_TO_TCHAR(Module->GetBaseModuleName().AddressOf()), Private::GetModuleGeneration(Module)});
 }
 
 void RetainTarget(asCModule* Module)
@@ -273,8 +272,7 @@ bool EnterExecutionBudget(asCScriptFunction* Function)
         RetainTarget(Function->module);
         if (Provider.OnCompleted)
         {
-            const FModuleGenerationId Id {ANSI_TO_TCHAR(Function->module->baseModuleName.GetLength()
-                ? Function->module->baseModuleName.AddressOf() : Function->module->GetName()), GetModuleGeneration(Function->module)};
+            const FModuleGenerationId Id {ANSI_TO_TCHAR(Function->module->GetBaseModuleName().AddressOf()), GetModuleGeneration(Function->module)};
             if (!Interval.CompletionModules.ContainsByPredicate([&](const auto& Existing) { return Existing.Generation == Id.Generation && Existing.ModuleName == Id.ModuleName; }))
                 Interval.CompletionModules.Add(Id);
         }

@@ -29,56 +29,47 @@ struct ANGELSCRIPTCODE_API FAngelscriptType : TSharedFromThis<FAngelscriptType>
 	static void* TAG_UserData_Delegate;
 	static void* TAG_UserData_Multicast_Delegate;
 
-	// Find the angelscript type that implements the given UClass.
-	static TSharedPtr<FAngelscriptType> GetByClass(UClass* ForClass);
+	static FAngelscriptType* TYPE_UObject;
+	static FAngelscriptType* TYPE_UStruct;
+	static FAngelscriptType* TYPE_UEnum;
 
-	// Find the angelscript type that specified the given data.
-	static TSharedPtr<FAngelscriptType> GetByData(void* ForData);
+	static FAngelscriptType* TYPE_WeakObjectPtr;
+	static FAngelscriptType* TYPE_TObjectPtr;
+	static FAngelscriptType* TYPE_TSubclassOf;
 
-	// Find the angelscript type known to angelscript by the given name.
-	static TSharedPtr<FAngelscriptType> GetByAngelscriptTypeName(const FString& Name);
+	static FAngelscriptType* TYPE_bool;
+	static FAngelscriptType* TYPE_int8;
+	static FAngelscriptType* TYPE_int16;
+	static FAngelscriptType* TYPE_int32;
+	static FAngelscriptType* TYPE_int64;
+	static FAngelscriptType* TYPE_uint8;
+	static FAngelscriptType* TYPE_uint16;
+	static FAngelscriptType* TYPE_uint32;
+	static FAngelscriptType* TYPE_uint64;
+	static FAngelscriptType* TYPE_float32;
+	static FAngelscriptType* TYPE_float64;
 
-	// Find the angelscript type that implements the given Property.
-	//  This does not take into account any qualifiers or wrappers,
-	//  use FAngelscriptTypeUsage::FromProperty() to get the fully qualified type.
-	static TSharedPtr<FAngelscriptType> GetByProperty(FProperty* Property, bool bQueryTypeFinders = true);
+	static FAngelscriptType* TYPE_Delegate;
+	static FAngelscriptType* TYPE_MulticastDelegate;
+	static FAngelscriptType* TYPE_SparseDelegate;
 
-	static TSharedPtr<FAngelscriptType>& GetScriptObject();
-	static void SetScriptObject(TSharedPtr<FAngelscriptType> Type);
-
-	static TSharedPtr<FAngelscriptType>& GetScriptEnum();
-	static void SetScriptEnum(TSharedPtr<FAngelscriptType> Type);
-
-	static TSharedPtr<FAngelscriptType>& GetScriptStruct();
-	static void SetScriptStruct(TSharedPtr<FAngelscriptType> Type);
-
-	static TSharedPtr<FAngelscriptType>& GetScriptDelegate();
-	static void SetScriptDelegate(TSharedPtr<FAngelscriptType> Type);
-
-	static TSharedPtr<FAngelscriptType>& GetScriptMulticastDelegate();
-	static void SetScriptMulticastDelegate(TSharedPtr<FAngelscriptType> Type);
+	static FAngelscriptType* TYPE_FloatParamExtendedToDouble;
 
 	static class asITypeInfo* ArrayTemplateTypeInfo;
 	static class asITypeInfo* DelegateTypeInfo;
 	static class asITypeInfo* MulticastTypeInfo;
 
-	static TSharedPtr<FAngelscriptType>& ScriptFloatType();
-	static TSharedPtr<FAngelscriptType>& ScriptDoubleType();
-	static TSharedPtr<FAngelscriptType>& ScriptFloatParamExtendedToDoubleType();
-	static TSharedPtr<FAngelscriptType>& ScriptBoolType();
-
-	static const TArray<TSharedRef<FAngelscriptType>>& GetTypes();
                                                                                                          
 	static bool SupportsNativeStructProperty(const FAngelscriptType& Type);
                                                                                                        
 
 	// Register a new type to be usable by the system
-	static void Register(TSharedRef<FAngelscriptType> Type);
+	static const TArray<FAngelscriptType*>& GetCustomTypesImplementingUStructs();
 
-	// Register an alias for a specific type
-	static void RegisterAlias(const FString& Alias, TSharedRef<FAngelscriptType> Type);
+	static void Register(struct FAngelscriptBinds& Binds, FAngelscriptType* Type);
+	static void RegisterWithoutTypeInfo(FAngelscriptType* Type);
                                                                                                    
-    static bool ReindexBlueprintCarrierView(TSharedRef<FAngelscriptType> Type,
+    static bool ReindexBlueprintCarrierView(FAngelscriptType* Type, class asITypeInfo* Info,
         UClass* PreviousClass, UClass* ReplacementClass, FString& Diagnostic, bool& bBusy);
                                                                                                  
 
@@ -101,14 +92,9 @@ struct ANGELSCRIPTCODE_API FAngelscriptType : TSharedFromThis<FAngelscriptType>
 	 */
 	// Get the base name of the type as known to angelscript, used
 	// to construct angelscript function declarations.
-	virtual FString GetAngelscriptTypeName() const
-	{
-		return TEXT("");
-	}
-
 	virtual FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const
 	{
-		return GetAngelscriptTypeName();
+		return FString();
 	}
 
 	// Some types want to specify their angelscript declaration differently depending on where it will be used
@@ -144,12 +130,6 @@ struct ANGELSCRIPTCODE_API FAngelscriptType : TSharedFromThis<FAngelscriptType>
 	virtual UStruct* GetUnrealStruct(const FAngelscriptTypeUsage& Usage) const;
                                                                                                        
 
-	// Get a data pointer that this type is associated with.
-	virtual void* GetData() const { return nullptr; }
-
-	// Whether this type can be queried for a FProperty implementation.
-	virtual bool CanQueryPropertyType() const { return true; }
-
 	enum EPropertyMatchType
 	{
 		TypeFinder,
@@ -157,6 +137,9 @@ struct ANGELSCRIPTCODE_API FAngelscriptType : TSharedFromThis<FAngelscriptType>
 		OverrideReturnValue,
 		InContainer,
 	};
+
+	// Whether this type can be queried for a FProperty implementation.
+	virtual bool CanQueryPropertyType() const { return true; }
 
 	// Whether this type implements the specified FProperty
 	                                                                                                         
@@ -428,32 +411,19 @@ struct ANGELSCRIPTCODE_API FAngelscriptType : TSharedFromThis<FAngelscriptType>
 struct ANGELSCRIPTCODE_API FAngelscriptTypeUsage
 {
 	TArray<FAngelscriptTypeUsage> SubTypes;
-	TSharedPtr<FAngelscriptType> Type;
+	const FAngelscriptType* Type = nullptr;
+	class asCTypeInfo* ScriptType = nullptr;
 	bool bIsReference = false;
 	bool bIsConst = false;
-
-	union
-	{
-		class asITypeInfo* ScriptClass;
-		class FProperty* UnrealProperty;
-		int32 TypeIndex;
-	};
+	uint32 TypeIndex = 0;
 
 	FAngelscriptTypeUsage()
 	{
-		ScriptClass = nullptr;
 	}
-
-	explicit FAngelscriptTypeUsage(TSharedPtr<FAngelscriptType> InType)
-		: Type(InType)
-	{
-	}
-
-	static FAngelscriptTypeUsage DefaultUsage;
 
 	bool IsValid() const
 	{
-		return Type.IsValid();
+		return Type != nullptr;
 	}
 	
 	void Reset()
@@ -461,7 +431,8 @@ struct ANGELSCRIPTCODE_API FAngelscriptTypeUsage
 		Type = nullptr;
 		bIsReference = false;
 		bIsConst = false;
-		ScriptClass = nullptr;
+		ScriptType = nullptr;
+		TypeIndex = 0;
 		SubTypes.Empty();
 	}
 
@@ -490,17 +461,29 @@ struct ANGELSCRIPTCODE_API FAngelscriptTypeUsage
 	// Match a type usage to an angelscript DataType
 	static FAngelscriptTypeUsage FromDataType(const class asCDataType& DataType);
 
-	// Match a type usage to a FProperty
+	// Match a type usage to an unreal class
 	static FAngelscriptTypeUsage FromClass(UClass* Class);
 
-	// Match a type usage to a FProperty
+	// Match a type usage to an unreal enum
+	static FAngelscriptTypeUsage FromEnum(UEnum* Enum);
+
+	// Match a type usage to an unreal struct
 	static FAngelscriptTypeUsage FromStruct(UScriptStruct* Struct);
+
+	// Match a type usage to a delegate
+	static FAngelscriptTypeUsage FromDelegate(UDelegateFunction* Class);
 
 	// Get the actual string we should pass to angelscript for this type
 	FString GetAngelscriptDeclaration(FAngelscriptType::EAngelscriptDeclarationMode Mode = FAngelscriptType::EAngelscriptDeclarationMode::Generic) const;
 
 	// Get the actual UClass* that corresponds to this. Will be nullptr if invalid or not an object handle.
 	UClass* GetClass() const;
+
+	// Get the TypeInfo associated with this type. Not all AS types will have a typeinfo.
+	FString GetAngelscriptTypeName() const { return Type != nullptr ? Type->GetAngelscriptTypeName(*this) : FString(); }
+
+	// Get the TypeInfo associated with this type. Not all AS types will have a typeinfo.
+	class asITypeInfo* GetAngelscriptTypeInfo() const { return Type != nullptr ? Type->GetAngelscriptTypeInfo(*this) : nullptr; }
 
 	// Checks if the unqualified type (doesn't compare const/reference/handle) is the same as 'Other'.
 	bool EqualsUnqualified(const FAngelscriptTypeUsage& Other) const;
@@ -509,38 +492,38 @@ struct ANGELSCRIPTCODE_API FAngelscriptTypeUsage
 
 	// get the UStruct that this angelscript type implements as a direct member.
 	// Not all FAngelscriptTypes will be associated with a UStruct.
-	FORCEINLINE UStruct* GetUnrealStruct() const { return Type.IsValid() ? Type->GetUnrealStruct(*this) : nullptr; }
+	FORCEINLINE UStruct* GetUnrealStruct() const { return Type != nullptr ? Type->GetUnrealStruct(*this) : nullptr; }
 
 	// Whether this supports created a FProperty for the type
-	FORCEINLINE bool CanCreateProperty() const { return Type.IsValid() && Type->CanCreateProperty(*this); }
+	FORCEINLINE bool CanCreateProperty() const { return Type != nullptr && Type->CanCreateProperty(*this); }
 
 	// Create a new FProperty that contains this type
 	FORCEINLINE FProperty* CreateProperty(const FAngelscriptType::FPropertyParams& Params) const { return Type->CreateProperty(*this, Params); }
 
 	// Whether this type implements the specified FProperty
-	FORCEINLINE bool MatchesProperty(const FProperty* Property, FAngelscriptType::EPropertyMatchType MatchType) const { return Type.IsValid() && Type->MatchesProperty(*this, Property, MatchType); }
+	FORCEINLINE bool MatchesProperty(const FProperty* Property, FAngelscriptType::EPropertyMatchType MatchType) const { return Type != nullptr && Type->MatchesProperty(*this, Property, MatchType); }
 
 	// Whether we need to emit any reference info
-	FORCEINLINE bool HasReferences() const { return Type.IsValid() && Type->HasReferences(*this); }
+	FORCEINLINE bool HasReferences() const { return Type != nullptr && Type->HasReferences(*this); }
 
 	// Add reference to be collected for this type into the class
 	FORCEINLINE void EmitReferenceInfo(FAngelscriptType::FGCReferenceParams& Params) const { Type->EmitReferenceInfo(*this, Params); }
 
 	// Whether this property needs to be known by the garbage collector
-	                                                                                                         
+                                                                                                         
 #if 0
                                                                                                        
-	FORCEINLINE bool NeverRequiresGC() const { return Type.IsValid() && Type->NeverRequiresGC(*this); }
+	FORCEINLINE bool NeverRequiresGC() const { return Type != nullptr && Type->NeverRequiresGC(*this); }
                                                                                                          
 #endif
-	FORCEINLINE bool NeverRequiresGC() const { return Type.IsValid() && !FAngelscriptType::SupportsNativeStructProperty(*Type) && Type->NeverRequiresGC(*this); }
+	FORCEINLINE bool NeverRequiresGC() const { return Type != nullptr && !FAngelscriptType::SupportsNativeStructProperty(*Type) && Type->NeverRequiresGC(*this); }
                                                                                                        
 
 	// Whether this must always be created as a FProperty in a class, instead of allowing it to be angelscript-only
-	FORCEINLINE bool RequiresProperty() const { return Type.IsValid() && Type->RequiresProperty(*this); }
+	FORCEINLINE bool RequiresProperty() const { return Type != nullptr && Type->RequiresProperty(*this); }
 
 	// Whether we can copy values of this type from the engine level
-	FORCEINLINE bool CanCopy() const { return Type.IsValid() && Type->CanCopy(*this); }
+	FORCEINLINE bool CanCopy() const { return Type != nullptr && Type->CanCopy(*this); }
 
 	// Whether values of this type need to have CopyValue called or if they can be straight POD-copied
 	FORCEINLINE bool NeedCopy() const { return Type->NeedCopy(*this); }
@@ -549,19 +532,19 @@ struct ANGELSCRIPTCODE_API FAngelscriptTypeUsage
 	FORCEINLINE void CopyValue(void* SourcePtr, void* DestinationPtr) const { Type->CopyValue(*this, SourcePtr, DestinationPtr); }
 
 	// Whether we can compare values of this type from the engine level
-	FORCEINLINE bool CanCompare() const { return Type.IsValid() && Type->CanCompare(*this); }
+	FORCEINLINE bool CanCompare() const { return Type != nullptr && Type->CanCompare(*this); }
 
 	// Compare whether the values at the source and destination are equal
 	FORCEINLINE bool IsValueEqual(void* SourcePtr, void* DestinationPtr) const { return Type->IsValueEqual(*this, SourcePtr, DestinationPtr); }
 
 	// Whether we can compare values of this type from the engine level during a hot reload
-	FORCEINLINE bool CanCompareForHotReload() const { return Type.IsValid() && Type->CanCompareForHotReload(*this); }
+	FORCEINLINE bool CanCompareForHotReload() const { return Type != nullptr && Type->CanCompareForHotReload(*this); }
 
 	// Compare whether the values at the source and destination are equal during a hot reload
 	FORCEINLINE bool IsValueEqualForHotReload(void* SourcePtr, void* DestinationPtr) const { return Type->IsValueEqualForHotReload(*this, SourcePtr, DestinationPtr); }
 
 	// Whether we can construct new values of this type into memory
-	FORCEINLINE bool CanConstruct() const { return Type.IsValid() && Type->CanConstruct(*this); }
+	FORCEINLINE bool CanConstruct() const { return Type != nullptr && Type->CanConstruct(*this); }
 
 	// Whether values of this type need to be constructed
 	FORCEINLINE bool NeedConstruct() const { return Type->NeedConstruct(*this); }
@@ -570,7 +553,7 @@ struct ANGELSCRIPTCODE_API FAngelscriptTypeUsage
 	FORCEINLINE void ConstructValue(void* DestinationPtr) const { Type->ConstructValue(*this, DestinationPtr); }
 
 	// Whether we can construct new values of this type into memory
-	FORCEINLINE bool CanDestruct() const { return Type.IsValid() && Type->CanDestruct(*this); }
+	FORCEINLINE bool CanDestruct() const { return Type != nullptr && Type->CanDestruct(*this); }
 
 	// Whether values of this type need to be destructed
 	FORCEINLINE bool NeedDestruct() const { return Type->NeedDestruct(*this); }
@@ -582,13 +565,13 @@ struct ANGELSCRIPTCODE_API FAngelscriptTypeUsage
 	FORCEINLINE int32 GetValueSize() const { return Type->GetValueSize(*this);  }
 
 	// Whether a value of this type can be used as a context argument
-	FORCEINLINE bool CanBeArgument() const { return Type.IsValid() && Type->CanBeArgument(*this); }
+	FORCEINLINE bool CanBeArgument() const { return Type != nullptr && Type->CanBeArgument(*this); }
 
 	// Read a value from the unreal stack and push it to the angelscript context as an argument
 	FORCEINLINE void SetArgument(int32 ArgumentIndex, class asIScriptContext* Context, struct FFrame& Stack, const FAngelscriptType::FArgData& Data) const { Type->SetArgument(*this, ArgumentIndex, Context, Stack, Data); }
 
 	// Whether a value of this type can be returned from a script function
-	FORCEINLINE bool CanBeReturned() const { return Type.IsValid() && Type->CanBeReturned(*this); }
+	FORCEINLINE bool CanBeReturned() const { return Type != nullptr && Type->CanBeReturned(*this); }
 
 	// Read a value from the unreal stack and push it to the angelscript context as an argument
 	FORCEINLINE void GetReturnValue(class asIScriptContext* Context, void* Destination) const { Type->GetReturnValue(*this, Context, Destination); }
@@ -596,7 +579,7 @@ struct ANGELSCRIPTCODE_API FAngelscriptTypeUsage
 	// Makes an angelscript default value from an unreal default value string
 	FORCEINLINE bool DefaultValue_UnrealToAngelscript(const FString& UnrealValue, FString& OutAngelscriptValue) const
 	{
-		if (!Type.IsValid())
+		if (Type == nullptr)
 			return false;
 		return Type->DefaultValue_UnrealToAngelscript(*this, UnrealValue, OutAngelscriptValue);
 	}
@@ -604,7 +587,7 @@ struct ANGELSCRIPTCODE_API FAngelscriptTypeUsage
 	// Makes an unreal default value string from an angelscript default value
 	FORCEINLINE bool DefaultValue_AngelscriptToUnreal(const FString& AngelscriptValue, FString& OutUnrealValue) const
 	{
-		if (!Type.IsValid())
+		if (Type == nullptr)
 			return false;
 		return Type->DefaultValue_AngelscriptToUnreal(*this, AngelscriptValue, OutUnrealValue);
 	}
@@ -612,13 +595,13 @@ struct ANGELSCRIPTCODE_API FAngelscriptTypeUsage
 	// If provided, arguments of this type in bound functions will provide this default value if unreal doesn't specify any
 	FORCEINLINE bool DefaultValue_AngelscriptFallback(FString& OutAngelscriptValue) const
 	{
-		if (!Type.IsValid())
+		if (Type == nullptr)
 			return false;
 		return Type->DefaultValue_AngelscriptFallback(*this, OutAngelscriptValue);
 	}
 
 	// Whether we can create a hash of the value
-	FORCEINLINE bool CanHashValue() const { return Type.IsValid() && Type->CanHashValue(*this); }
+	FORCEINLINE bool CanHashValue() const { return Type != nullptr && Type->CanHashValue(*this); }
 
 	// Get the hash of the value at the passed address
 	FORCEINLINE uint32 GetHash(const void* Address) const { return Type->GetHash(*this, Address); }
@@ -627,28 +610,28 @@ struct ANGELSCRIPTCODE_API FAngelscriptTypeUsage
 	FORCEINLINE int32 GetValueAlignment() const { return Type->GetValueAlignment(*this); }
 
 	// Whether this property represents a trivial UObject pointer.
-	FORCEINLINE bool IsObjectPointer() const { return Type.IsValid() && Type->IsObjectPointer(); }
+	FORCEINLINE bool IsObjectPointer() const { return Type != nullptr && Type->IsObjectPointer(); }
 
 	// Whether this property represents a potentially unresolved UObject pointer.
-	FORCEINLINE bool IsUnresolvedObjectPointer() const { return Type.IsValid() && Type->IsUnresolvedObjectPointer(); }
+	FORCEINLINE bool IsUnresolvedObjectPointer() const { return Type != nullptr && Type->IsUnresolvedObjectPointer(); }
 
 	// Whether this object type can be a template subtype
-	FORCEINLINE bool CanBeTemplateSubType() const { return Type.IsValid() && Type->CanBeTemplateSubType(); }
+	FORCEINLINE bool CanBeTemplateSubType() const { return Type != nullptr && Type->CanBeTemplateSubType(); }
 
 	// Wether this property represents a fully primitive value
-	FORCEINLINE bool IsPrimitive() const { return Type.IsValid() && Type->IsPrimitive(); }
+	FORCEINLINE bool IsPrimitive() const { return Type != nullptr && Type->IsPrimitive(); }
 
 	// Get the debugger value for a variable of this type
                                                                                               
 #if 0
-	FORCEINLINE bool GetDebuggerValue(void* Address, struct FDebuggerValue& Value) const { return Type.IsValid() && Type->GetDebuggerValue(*this, Address, Value); }
-	FORCEINLINE bool GetDebuggerValue(void* Address, struct FDebuggerValue& Value, FProperty* NativeProperty) const { return Type.IsValid() && Type->GetDebuggerValue(*this, Address, Value, NativeProperty); }
+	FORCEINLINE bool GetDebuggerValue(void* Address, struct FDebuggerValue& Value) const { return Type != nullptr && Type->GetDebuggerValue(*this, Address, Value); }
+	FORCEINLINE bool GetDebuggerValue(void* Address, struct FDebuggerValue& Value, FProperty* NativeProperty) const { return Type != nullptr && Type->GetDebuggerValue(*this, Address, Value, NativeProperty); }
 
 	// Get the debugger scope containing all members for a variable of this type
-	FORCEINLINE bool GetDebuggerScope(void* Address, struct FDebuggerScope& Scope) const { return Type.IsValid() && Type->GetDebuggerScope(*this, Address, Scope); }
+	FORCEINLINE bool GetDebuggerScope(void* Address, struct FDebuggerScope& Scope) const { return Type != nullptr && Type->GetDebuggerScope(*this, Address, Scope); }
 
 	// Find the debugger value for a particular member of this scope
-	FORCEINLINE bool GetDebuggerMember(void* Address, const FString& Member, struct FDebuggerValue& Value) const { return Type.IsValid() && Type->GetDebuggerMember(*this, Address, Member, Value); }
+	FORCEINLINE bool GetDebuggerMember(void* Address, const FString& Member, struct FDebuggerValue& Value) const { return Type != nullptr && Type->GetDebuggerMember(*this, Address, Member, Value); }
 #endif
     bool GetDebuggerValue(void* Address, struct FDebuggerValue& Value) const;
     bool GetDebuggerValue(void* Address, struct FDebuggerValue& Value, FProperty* NativeProperty) const;
@@ -657,16 +640,16 @@ struct ANGELSCRIPTCODE_API FAngelscriptTypeUsage
                                                                                             
 
 	// Convert to a identifier string, mainly used for debugging purposes
-	FORCEINLINE bool GetStringIdentifier(void* Address, FString& OutString) const { return Type.IsValid() && Type->GetStringIdentifier(*this, Address, OutString); }
+	FORCEINLINE bool GetStringIdentifier(void* Address, FString& OutString) const { return Type != nullptr && Type->GetStringIdentifier(*this, Address, OutString); }
 
 	// Convert from an identifier string, mainly used for debugging purposes
-	FORCEINLINE bool FromStringIdentifier(const FString& InString, void* BufferPtr) const { return Type.IsValid() && Type->FromStringIdentifier(*this, InString, BufferPtr); }
+	FORCEINLINE bool FromStringIdentifier(const FString& InString, void* BufferPtr) const { return Type != nullptr && Type->FromStringIdentifier(*this, InString, BufferPtr); }
 
 	// Lookup of C++ types for static jit purposes
-	FORCEINLINE bool GetCppForm(FAngelscriptType::FCppForm& OutCppForm) const { return Type.IsValid() && Type->GetCppForm(*this, OutCppForm); }
+	FORCEINLINE bool GetCppForm(FAngelscriptType::FCppForm& OutCppForm) const { return Type != nullptr && Type->GetCppForm(*this, OutCppForm); }
 
 	// Whether we can compare the values for ordering
-	FORCEINLINE bool IsOrdered() const { return Type.IsValid() && Type->IsOrdered(*this); }
+	FORCEINLINE bool IsOrdered() const { return Type != nullptr && Type->IsOrdered(*this); }
 
 	// Order compare for two values
 	FORCEINLINE int32 CompareOrder(void* Value, void* OtherValue) const { return Type->CompareOrder(*this, Value, OtherValue); }

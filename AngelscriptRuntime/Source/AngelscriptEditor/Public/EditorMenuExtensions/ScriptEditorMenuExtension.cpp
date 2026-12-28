@@ -166,6 +166,13 @@ FName UScriptEditorMenuExtension::GetExtensionPointOrDefault() const
 	return NAME_None;
 }
 
+FName UScriptEditorMenuExtension::GetToolMenuSectionNameOrDefault() const
+{
+	if (!ToolMenuSectionName.IsNone())
+		return ToolMenuSectionName;
+	return GetClass()->GetFName();
+}
+
 UObject* UScriptEditorMenuExtension::GetToolMenuContext(TSubclassOf<UObject> ContextClass) const
 {
 	if (ActiveToolMenuContext != nullptr && ContextClass.Get() != nullptr)
@@ -1281,7 +1288,8 @@ void UScriptEditorMenuExtension::RegisterExtension(UASClass* ScriptClass)
 	break;
 	case EScriptEditorMenuExtensionLocation::ToolMenu:
 	{
-		Registered.SectionName = CDO->GetClass()->GetFName();
+		Registered.SectionName = CDO->GetToolMenuSectionNameOrDefault();
+		Registered.EntryName = CDO->GetClass()->GetFName();
 
 		auto* Menu = UToolMenus::Get()->ExtendMenu(Registered.ExtensionPoint);
 		FText SectionHeader = CDO->MenuSectionHeader;
@@ -1307,7 +1315,7 @@ void UScriptEditorMenuExtension::RegisterExtension(UASClass* ScriptClass)
                                                                                                                 
 		#if 0
                                                                                                               
-		Section.AddDynamicEntry(Registered.SectionName, FNewToolMenuSectionDelegate::CreateLambda([CDO, Menu](FToolMenuSection& DynamicSection)
+		Section.AddDynamicEntry(Registered.EntryName,FNewToolMenuSectionDelegate::CreateLambda([CDO, Menu](FToolMenuSection& DynamicSection)
 		{
 			bool bIsMenu = (Menu->MenuType == EMultiBoxType::MenuBar) || (Menu->MenuType == EMultiBoxType::Menu);
 			CDO->BuildToolMenuSection(DynamicSection, bIsMenu);
@@ -1317,7 +1325,7 @@ void UScriptEditorMenuExtension::RegisterExtension(UASClass* ScriptClass)
 		const TWeakObjectPtr<UClass> ExtensionClass = ScriptClass;
 		const bool bIsMenu = (Menu->MenuType == EMultiBoxType::MenuBar) || (Menu->MenuType == EMultiBoxType::Menu);
 		Section.AddDynamicEntry(
-			Registered.SectionName,
+			Registered.EntryName,
 			FNewToolMenuSectionDelegate::CreateLambda(
 				[ExtensionClass, bIsMenu](FToolMenuSection& DynamicSection)
 		{
@@ -1496,10 +1504,17 @@ void UScriptEditorMenuExtension::UnregisterExtension(FRegisteredExtender& Extens
 	case EScriptEditorMenuExtensionLocation::ToolMenu:
 	{
 		auto* Menu = UToolMenus::Get()->ExtendMenu(Extension.ExtensionPoint);
-		Menu->RemoveSection(Extension.SectionName);
+		if (FToolMenuSection* Section = Menu->FindSection(Extension.SectionName))
+		{
+			Section->Blocks.RemoveAll([&](const FToolMenuEntry& Entry) { return Entry.Name == Extension.EntryName; });
+			if (Section->Blocks.IsEmpty())
+			{
+				Menu->RemoveSection(Extension.SectionName);
                                                                                                       
-        SoloASBridge::Editor::SetMenuSectionAlignment(Extension.ExtensionPoint, Extension.SectionName, 0);
+				SoloASBridge::Editor::SetMenuSectionAlignment(Extension.ExtensionPoint, Extension.SectionName, 0);
                                                                                                     
+			}
+		}
 	}
 	break;
 	}

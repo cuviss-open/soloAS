@@ -8,7 +8,7 @@
 
 struct FLinearColorType : TAngelscriptBaseStructType<FLinearColor>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("FLinearColor");
 	}
@@ -86,7 +86,7 @@ struct FLinearColorType : TAngelscriptBaseStructType<FLinearColor>
 
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		return true;
 	}
 };
@@ -97,7 +97,7 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FLinearColor(FAngelscriptBinds
 	Flags.bPOD = true;
 
 	auto FLinearColor_ = FAngelscriptBinds::ValueClass<FLinearColor>("FLinearColor", Flags);
-	FAngelscriptType::Register(MakeShared<FLinearColorType>());
+	FAngelscriptType::Register(FLinearColor_, new FLinearColorType());
 
 	FLinearColor_.SetTypeUserData(TBaseStructure<FLinearColor>::Get());
 

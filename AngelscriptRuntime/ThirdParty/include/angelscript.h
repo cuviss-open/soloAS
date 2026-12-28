@@ -364,7 +364,7 @@ enum asECompileFlags
 };
 
 // Function types
-enum asEFuncType
+enum asEFuncType : int8
 {
 	asFUNC_DUMMY     =-1,
 	asFUNC_SYSTEM    = 0,
@@ -924,10 +924,6 @@ public:
 	virtual void *SetUserData(void *data, asPWORD type = 0) = 0;
 	virtual void *GetUserData(asPWORD type = 0) const = 0;
 
-	// Cross-module imports
-	virtual void ImportModule(asIScriptModule* module) = 0;
-	virtual void ClearImports() = 0;
-
 protected:
 	virtual ~asIScriptModule() {}
 };
@@ -1302,7 +1298,11 @@ inline asSFuncPtr asFunctionPtr<asGENFUNC_t>(asGENFUNC_t func)
 {
 	// Mark this as a generic function
 	asSFuncPtr p(1);
-	p.ptr.f.func = reinterpret_cast<asFUNCTION_t>(func);
+#ifdef AS_64BIT_PTR
+	p.ptr.f.func = reinterpret_cast<asFUNCTION_t>(size_t(func));
+#else
+	p.ptr.f.func = reinterpret_cast<asFUNCTION_t>(reinterpret_cast<void*>(func));
+#endif
 	return p;
 }
 

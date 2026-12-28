@@ -6,7 +6,7 @@
 struct ANGELSCRIPTCODE_API FAngelscriptArrayType : public FAngelscriptType
 {
 	bool HasReferences(const FAngelscriptTypeUsage& Usage) const override;
-	FString GetAngelscriptTypeName() const override;
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override;
 	virtual bool CanQueryPropertyType() const;
 	void EmitReferenceInfo(const FAngelscriptTypeUsage& Usage, FGCReferenceParams& Params) const override;
 	bool CanCreateProperty(const FAngelscriptTypeUsage& Usage) const override;

@@ -18,14 +18,14 @@ UScriptStruct* FGetSphere3f::Get()
 
 struct FSphere3fType : TAngelscriptCoreStructType<FSphere, FGetSphere3f, false>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("FSphere3f");
 	}
 
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		return true;
 	}
 };
@@ -37,7 +37,7 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FSphere3f(FAngelscriptBinds::E
 	Flags.ExtraFlags |= asOBJ_BASICMATHTYPE;
 
 	auto FSphere3f_ = FAngelscriptBinds::ValueClass<FSphere3f>("FSphere3f", Flags);
-	FAngelscriptType::Register(MakeShared<FSphere3fType>());
+	FAngelscriptType::Register(FSphere3f_, new FSphere3fType());
 
 	FSphere3f_.Constructor("void f()", [](FSphere3f* Address)
 	{

@@ -65,10 +65,10 @@ struct TManualCppType_WithoutCopy : public FAngelscriptType
 #define B3_DECLARE_PLAIN_TYPE(TypeToBind, TypeTemplate) \
 	struct FManualAngelscriptType_##TypeToBind : TypeTemplate<TypeToBind> \
 	{ \
-		virtual FString GetAngelscriptTypeName() const override { return TEXT(#TypeToBind); } \
+		virtual FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override { return TEXT(#TypeToBind); } \
 		virtual bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override \
 		{ \
-			OutCppForm.CppType = GetAngelscriptTypeName(); \
+			OutCppForm.CppType = GetAngelscriptTypeName(Usage); \
 			return true; \
 		} \
 	};
@@ -80,18 +80,18 @@ struct TManualCppType_WithoutCopy : public FAngelscriptType
 		FBindFlags Flags; \
 		Flags.bPOD = false; \
 		FAngelscriptBinds ThisBind = FAngelscriptBinds::ValueClass<TypeToBind>(#TypeToBind, Flags); \
-		FAngelscriptType::Register(MakeShared<FManualAngelscriptType_##TypeToBind>()); \
+		FAngelscriptType::Register(ThisBind, new FManualAngelscriptType_##TypeToBind()); \
 		FAngelscriptDocs::AddUnrealDocumentationForType(ThisBind.GetTypeId(), TEXT(Documentation)); \
 	});
 
 // === FCancellationToken =====================================================
 struct FManualAngelscriptType_FCancellationToken : TManualCppType_WithoutCopy<FCancellationToken>
 {
-	FString GetAngelscriptTypeName() const override { return TEXT("FCancellationToken"); }
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override { return TEXT("FCancellationToken"); }
 
-	bool GetCppForm(const FAngelscriptTypeUsage&, FCppForm& OutCppForm) const override
+	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		OutCppForm.CppHeader = TEXT("#include \"Tasks/Bind_TaskSystem.h\"");
 		return true;
 	}
@@ -102,7 +102,7 @@ AS_FORCE_LINK FAngelscriptBinds::FBind Bind_FCancellationToken_Declaration(
 	FBindFlags Flags;
 	Flags.bPOD = false;
 	FAngelscriptBinds ThisBind = FAngelscriptBinds::ValueClass<FCancellationToken>("FCancellationToken", Flags);
-	FAngelscriptType::Register(MakeShared<FManualAngelscriptType_FCancellationToken>());
+	FAngelscriptType::Register(ThisBind, new FManualAngelscriptType_FCancellationToken());
 	FAngelscriptDocs::AddUnrealDocumentationForType(ThisBind.GetTypeId(), TEXT("support for canceling tasks mid-execution\n"
 	"no way to cancel a task to skip its execution completely\n"
 	"canceling a task doesn't affect its subsequents (unless they use the same cancellation token instance)"));

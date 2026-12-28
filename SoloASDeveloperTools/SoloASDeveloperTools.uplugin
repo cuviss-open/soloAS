@@ -1,7 +1,7 @@
 {
   "FileVersion": 3,
   "Version": 4,
-  "VersionName": "0.4.2",
+  "VersionName": "0.5.0",
   "FriendlyName": "SoloAS Developer Tools",
   "Description": "Editor tools and packaging provider contracts for SoloAS.",
   "Category": "Scripting",

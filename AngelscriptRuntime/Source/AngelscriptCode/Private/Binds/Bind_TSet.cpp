@@ -57,7 +57,7 @@ static void InvalidateReferencesToSet(FScriptSet& Set, FSetOperations* Ops)
 
 struct FAngelscriptSetType : public FAngelscriptType
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("TSet");
 	}
@@ -590,7 +590,7 @@ void FAngelscriptSetBinds::Reset(FScriptSet& Set, asCObjectType* Meta)
 
 struct FAngelscriptSetIteratorType : public FAngelscriptType
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("TSetIterator");
 	}
@@ -606,7 +606,7 @@ struct FAngelscriptSetIteratorType : public FAngelscriptType
 
 struct FAngelscriptSetConstIteratorType : public FAngelscriptType
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("TSetConstIterator");
 	}
@@ -679,8 +679,8 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_TSet((int32)FAngelscriptBinds:
 	TSet_.Method("int32 Num() const", FUNC_TRIVIAL(FAngelscriptSetBinds::Num));
 	TSet_.Method("bool IsEmpty() const", FUNC_TRIVIAL(FAngelscriptSetBinds::IsEmpty));
 
-	auto SetType = MakeShared<FAngelscriptSetType>();
-	FAngelscriptType::Register(SetType);
+	auto SetType = new FAngelscriptSetType();
+	FAngelscriptType::Register(TSet_, SetType);
 
 	FAngelscriptType::RegisterTypeFinder([SetType](FProperty* Property, FAngelscriptTypeUsage& Usage) -> bool
 	{
@@ -697,15 +697,14 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_TSet((int32)FAngelscriptBinds:
 		return true;
 	});
 
-	auto SetIteratorType = MakeShared<FAngelscriptSetIteratorType>();
-	FAngelscriptType::Register(SetIteratorType);
-
 	FBindFlags ItFlags;
 	ItFlags.bTemplate = true;
 	ItFlags.TemplateType = "<T>";
 
 	auto TSetIterator_ = FAngelscriptBinds::ValueClass<FSetIterator>("TSetIterator<class T>", ItFlags);
 	TSetIterator_.Constructor("void f(const TSetIterator<T>& Other)", FUNC_TRIVIAL(FSetIterator::CopyConstruct));
+
+	FAngelscriptType::Register(TSetIterator_, new FAngelscriptSetIteratorType());
 
 #if AS_ITERATOR_DEBUGGING
 	TSetIterator_.Destructor("void f()", FUNC_NOJIT(FSetIterator::Destruct));
@@ -716,11 +715,10 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_TSet((int32)FAngelscriptBinds:
 	TSetIterator_.Method("const T& Proceed()", METHOD(FSetIterator, Proceed));
 	TSetIterator_.Method("const T& Iterate()", METHOD(FSetIterator, Iterate));
 
-	auto SetConstIteratorType = MakeShared<FAngelscriptSetConstIteratorType>();
-	FAngelscriptType::Register(SetConstIteratorType);
-
 	auto TSetConstIterator_ = FAngelscriptBinds::ValueClass<FSetIterator>("TSetConstIterator<class T>", ItFlags);
 	TSetConstIterator_.Constructor("void f(const TSetConstIterator<T>& Other)", FUNC_TRIVIAL(FSetIterator::CopyConstruct));
+
+	FAngelscriptType::Register(TSetConstIterator_, new FAngelscriptSetConstIteratorType());
 
 #if AS_ITERATOR_DEBUGGING
 	TSetConstIterator_.Destructor("void f()", FUNC_NOJIT(FSetIterator::Destruct));

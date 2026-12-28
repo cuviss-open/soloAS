@@ -652,12 +652,13 @@ void FAngelscriptManager::Initialize_AnyThread()
 		UE_LOG(Angelscript, Log, TEXT("Writing angelscript bind database to Binds.Cache file"));
 		FAngelscriptBindDatabase::Get().Save(GetScriptRootDirectory() / TEXT("Binds.Cache"));
 	}
-
-#elif AS_USE_BIND_DB
-	FAngelscriptBindDatabase::Get().Clear();
 #endif
 
+	// Clear the bind database after it is no longer needed
+	FAngelscriptBindDatabase::Get().Clear();
+
 	// Load precompiled data if it is available and we can use it
+	FString PrecompiledDataError;
 	if (bUsePrecompiledData)
 	{
 		FAngelscriptScopeTimer Timer(TEXT("load precompiled data"));
@@ -687,7 +688,16 @@ void FAngelscriptManager::Initialize_AnyThread()
 				delete PrecompiledData;
 				PrecompiledData = nullptr;
 
-				UE_LOG(Angelscript, Warning, TEXT("Loaded angelscript precompiled data was for a different build configuration. Discarding all precompiled data."));
+				PrecompiledDataError = TEXT("Loaded angelscript precompiled data was for a different build configuration. Discarding all precompiled data.");
+                                                                                                         
+                                                                                         
+#if UE_VERSION_OLDER_THAN(5, 8, 0)
+				UE_LOG(Angelscript, Warning, TEXT("%s"), *PrecompiledDataError);
+#else
+				UE_LOGF(Angelscript, Warning, "%ls", *PrecompiledDataError);
+#endif
+// SOLOAS-COMPAT-END
+                                                                                                       
 			}
 			else
 			{
@@ -702,7 +712,16 @@ void FAngelscriptManager::Initialize_AnyThread()
 				const FStaticJITCompiledInfo* CompiledInfo = FStaticJITCompiledInfo::Get();
 				if (CompiledInfo != nullptr && CompiledInfo->PrecompiledDataGuid != PrecompiledData->DataGuid)
 				{
-					UE_LOG(Angelscript, Warning, TEXT("Loaded angelscript precompiled data does not match the transpiled C++ in the game binary. Transpiled code will not be used!"));
+					PrecompiledDataError = TEXT("Loaded angelscript precompiled data does not match the transpiled C++ in the game binary. Transpiled code will not be used!");
+                                                                                                          
+                                                                                         
+#if UE_VERSION_OLDER_THAN(5, 8, 0)
+					UE_LOG(Angelscript, Warning, TEXT("%s"), *PrecompiledDataError);
+#else
+					UE_LOGF(Angelscript, Warning, "%ls", *PrecompiledDataError);
+#endif
+// SOLOAS-COMPAT-END
+                                                                                                        
 					FJITDatabase::Get().Clear();
 				}
 			}
@@ -714,6 +733,19 @@ void FAngelscriptManager::Initialize_AnyThread()
 	else
 	{
 		StaticNames.Reserve(7000);
+	}
+
+	// Command to output information about precompiled data usage
+	if (FParse::Param(FCommandLine::Get(), TEXT("as-verify-precompilation")))
+	{
+		FString Message;
+		Message += FString::Printf(TEXT("Can Use Precompiled Data: %d\n"), bUsePrecompiledData);
+		Message += FString::Printf(TEXT("Precompiled Data Loaded: %d\n"), PrecompiledData != nullptr);
+		Message += FString::Printf(TEXT("StaticJIT Present: %d\n"), FStaticJITCompiledInfo::Get() != nullptr);
+		Message += FString::Printf(TEXT("StaticJIT Functions Available: %d\n"), FJITDatabase::Get().Functions.Num());
+		if (!PrecompiledDataError.IsEmpty())
+			Message += FString::Printf(TEXT("\nError: %s\n"), *PrecompiledDataError);
+		FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(Message));
 	}
 
 	// Setup thread local data
@@ -4148,11 +4180,11 @@ void FAngelscriptManager::UpdateScriptReferencesInUnrealData(struct asModuleRefe
 {
 	auto UpdateTypeUsage = [&](FAngelscriptTypeUsage& Type)
 	{
-		if (Type.ScriptClass != nullptr)
+		if (Type.ScriptType != nullptr)
 		{
-			auto* NewTypeInfo = UpdateMap.Types.FindRef((asCTypeInfo*)Type.ScriptClass);
+			auto* NewTypeInfo = UpdateMap.Types.FindRef((asCTypeInfo*)Type.ScriptType);
 			if (NewTypeInfo != nullptr)
-				Type.ScriptClass = NewTypeInfo;
+				Type.ScriptType = NewTypeInfo;
 		}
 	};
 
@@ -4209,7 +4241,8 @@ void FAngelscriptManager::CompileModule_Types_Stage1(ECompileType CompileType, T
 
 	// Generate the angelscript module
 	auto* ScriptModule = (asCModule*)Engine->GetModule(TCHAR_TO_ANSI(*TempName), asGM_ALWAYS_CREATE);
-	ScriptModule->baseModuleName = TCHAR_TO_ANSI(*Module->ModuleName);
+	if (CompileType != ECompileType::Initial)
+		ScriptModule->unsuffixedModuleName = TCHAR_TO_ANSI(*Module->ModuleName);
                                                                                             
     ScriptModule->cuvissTypeScope = Module->CoreTypeScope;
                                                                                           
@@ -4993,7 +5026,7 @@ void FAngelscriptManager::ScriptCompileError(UClass* InsideClass, const FString&
                                                                                                                                         
 	auto* ScriptTypePtr = GetAngelscriptClassScriptType(InsideClass);
                                                                                                                                       
-	if (ScriptTypePtr == nullptr)
+	if (ScriptTypePtr == nullptr || ScriptTypePtr->GetModule() == nullptr)
 	{
 		ensureMsgf(false, TEXT("Not a script class."));
 		return;

@@ -424,9 +424,9 @@ int asCBuilder::BuildCompileCode()
 int asCBuilder::ValidateDefaultArgs(asCScriptCode *script, asCScriptNode *node, asCScriptFunction *func)
 {
 	int firstArgWithDefaultValue = -1;
-	for( asUINT n = 0; n < func->defaultArgs.GetLength(); n++ )
+	for( asUINT n = 0; n < func->CompileData->defaultArgs.GetLength(); n++ )
 	{
-		if( func->defaultArgs[n] )
+		if( func->CompileData->defaultArgs[n] )
 			firstArgWithDefaultValue = n;
 		else if( firstArgWithDefaultValue >= 0 )
 		{
@@ -464,12 +464,12 @@ int asCBuilder::CheckForConflictsDueToDefaultArgs(asCScriptCode *script, asCScri
 		for( ; p < func->parameterTypes.GetLength() && p < func2->parameterTypes.GetLength(); p++ )
 		{
 			// Only verify until the first argument with default args
-			if( (func->defaultArgs.GetLength() > p && func->defaultArgs[p]) ||
-				(func2->defaultArgs.GetLength() > p && func2->defaultArgs[p]) )
+			if( (func->CompileData->defaultArgs.GetLength() > p && func->CompileData->defaultArgs[p]) ||
+				(func2->CompileData->defaultArgs.GetLength() > p && func2->CompileData->defaultArgs[p]) )
 				break;
 
 			if( func->parameterTypes[p] != func2->parameterTypes[p] ||
-				func->inOutFlags[p] != func2->inOutFlags[p] )
+				func->CompileData->inOutFlags[p] != func2->CompileData->inOutFlags[p] )
 			{
 				match = false;
 				break;
@@ -478,8 +478,8 @@ int asCBuilder::CheckForConflictsDueToDefaultArgs(asCScriptCode *script, asCScri
 
 		if( match )
 		{
-			if( !((p >= func->parameterTypes.GetLength() && p < func2->defaultArgs.GetLength() && func2->defaultArgs[p]) ||
-				  (p >= func2->parameterTypes.GetLength() && p < func->defaultArgs.GetLength() && func->defaultArgs[p])) )
+			if( !((p >= func->parameterTypes.GetLength() && p < func2->CompileData->defaultArgs.GetLength() && func2->CompileData->defaultArgs[p]) ||
+				  (p >= func2->parameterTypes.GetLength() && p < func->CompileData->defaultArgs.GetLength() && func->CompileData->defaultArgs[p])) )
 			{
 				// The argument lists match for the full length of the shorter, but the next
 				// argument on the longer does not have a default arg so there is no conflict
@@ -541,7 +541,7 @@ int asCBuilder::CompileFunction(const char *sectionName, const char *code, int l
 	if( func == 0 )
 		return asOUT_OF_MEMORY;
 
-	GetParsedFunctionDetails(node, scripts[0], 0, func->name, func->returnType, func->parameterNames, func->parameterTypes, func->inOutFlags, func->defaultArgs, funcTraits, module->defaultNamespace);
+	GetParsedFunctionDetails(node, scripts[0], 0, func->name, func->returnType, func->CompileData->parameterNames, func->parameterTypes, func->CompileData->inOutFlags, func->CompileData->defaultArgs, funcTraits, module->defaultNamespace);
 	func->id                           = engine->GetNextScriptFunctionId();
 	func->scriptData->scriptSectionIdx = engine->GetScriptSectionNameIndex(sectionName ? sectionName : "");
 	int row, col;
@@ -588,7 +588,7 @@ int asCBuilder::CompileFunction(const char *sectionName, const char *code, int l
 	funcDesc->node              = node;
 	funcDesc->name              = func->name;
 	funcDesc->funcId            = func->id;
-	funcDesc->paramNames        = func->parameterNames;
+	funcDesc->paramNames        = func->CompileData->parameterNames;
 	funcDesc->isExistingShared  = false;
 
 	// This must be done in a loop, as it is possible that additional functions get declared as lambda's in the code
@@ -596,7 +596,7 @@ int asCBuilder::CompileFunction(const char *sectionName, const char *code, int l
 	{
 		asCCompiler compiler(this);
 		asCScriptFunction *f = engine->scriptFunctions[functions[n]->funcId];
-		r = compiler.CompileFunction(this, functions[n]->script, f->parameterNames, functions[n]->node, f, 0);
+		r = compiler.CompileFunction(this, functions[n]->script, f->CompileData->parameterNames, functions[n]->node, f, 0);
 		if( r < 0 )
 			break;
 	}
@@ -1412,9 +1412,9 @@ int asCBuilder::ParseFunctionDeclaration(asCObjectType *objType, const char *dec
 
 	// Preallocate memory
 	func->parameterTypes.Allocate(paramCount, false);
-	func->parameterNames.SetLength(paramCount);
-	func->inOutFlags.Allocate(paramCount, false);
-	func->defaultArgs.Allocate(paramCount, false);
+	func->CompileData->parameterNames.SetLength(paramCount);
+	func->CompileData->inOutFlags.Allocate(paramCount, false);
+	func->CompileData->defaultArgs.Allocate(paramCount, false);
 	if( paramAutoHandles ) paramAutoHandles->Allocate(paramCount, false);
 
 	n = paramList->firstChild;
@@ -1454,7 +1454,7 @@ int asCBuilder::ParseFunctionDeclaration(asCObjectType *objType, const char *dec
 
 		// Store the parameter type
 		func->parameterTypes.PushLast(type);
-		func->inOutFlags.PushLast(inOutFlags);
+		func->CompileData->inOutFlags.PushLast(inOutFlags);
 
 		// Don't permit void parameters
 		if( type.GetTokenType() == ttVoid )
@@ -1474,7 +1474,7 @@ int asCBuilder::ParseFunctionDeclaration(asCObjectType *objType, const char *dec
 		n = n->next->next;
 		if( n && n->nodeType == snIdentifier )
 		{
-			func->parameterNames[index] = asCString(&source.code[n->tokenPos], n->tokenLength);
+			func->CompileData->parameterNames[index] = asCString(&source.code[n->tokenPos], n->tokenLength);
 			n = n->next;
 		}
 		++index;
@@ -1486,13 +1486,13 @@ int asCBuilder::ParseFunctionDeclaration(asCObjectType *objType, const char *dec
 			if( defaultArgStr )
 			{
 				*defaultArgStr = GetCleanExpressionString(n, &source);
-				func->defaultArgs.PushLast(defaultArgStr);
+				func->CompileData->defaultArgs.PushLast(defaultArgStr);
 			}
 
 			n = n->next;
 		}
 		else
-			func->defaultArgs.PushLast(0);
+			func->CompileData->defaultArgs.PushLast(0);
 	}
 
 	// Set the read-only flag if const is declared after parameter list
@@ -1868,7 +1868,7 @@ void asCBuilder::CompleteFuncDef(sFuncDef *funcDef)
 	asCScriptFunction *func = fdt->funcdef;
 
 	asSNameSpace *implicitNs = func->nameSpace ? func->nameSpace : fdt->parentClass->nameSpace;
-	GetParsedFunctionDetails(funcDef->node, funcDef->script, fdt->parentClass, funcDef->name, func->returnType, func->parameterNames, func->parameterTypes, func->inOutFlags, defaultArgs, funcTraits, implicitNs);
+	GetParsedFunctionDetails(funcDef->node, funcDef->script, fdt->parentClass, funcDef->name, func->returnType, func->CompileData->parameterNames, func->parameterTypes, func->CompileData->inOutFlags, defaultArgs, funcTraits, implicitNs);
 
 	// There should not be any defaultArgs, but if there are any we need to delete them to avoid leaks
 	for( asUINT n = 0; n < defaultArgs.GetLength(); n++ )
@@ -1940,10 +1940,6 @@ void asCBuilder::CompleteFuncDef(sFuncDef *funcDef)
 		str.Format(TXT_EXTERNAL_SHARED_s_NOT_FOUND, funcDef->name.AddressOf());
 		WriteError(str, funcDef->script, funcDef->node);
 	}
-
-	// Remember if the type was declared as external so the saved bytecode can be flagged accordingly
-	if (funcTraits.GetTrait(asTRAIT_EXTERNAL) && found)
-		module->externalTypes.PushLast(engine->scriptFunctions[funcDef->idx]->funcdefType);
 }
 
 int asCBuilder::RegisterGlobalVar(asCScriptNode *node, asCScriptCode *file, asSNameSpace *ns)
@@ -4148,7 +4144,7 @@ bool asCBuilder::DoesMethodExist(asCObjectType *objType, int methodId, asUINT *m
 		if( m->returnType     != method->returnType     ) return;
 		if( m->IsReadOnly()   != method->IsReadOnly()   ) return;
 		if( m->parameterTypes != method->parameterTypes ) return;
-		if( m->inOutFlags     != method->inOutFlags     ) return;
+		if( m->CompileData->inOutFlags     != method->CompileData->inOutFlags     ) return;
 
 		if( methodIndex )
 		{
@@ -4907,7 +4903,7 @@ asCScriptFunction *asCBuilder::RegisterLambda(asCScriptNode *node, asCScriptCode
 
 	// Get the return and parameter types from the funcDef
 	asCString funcName = name;
-	int r = RegisterScriptFunction(args, file, 0, 0, true, ns, false, false, funcName, funcDef->returnType, parameterNames, funcDef->parameterTypes, funcDef->inOutFlags, defaultArgs, asSFunctionTraits());
+	int r = RegisterScriptFunction(args, file, 0, 0, true, ns, false, false, funcName, funcDef->returnType, parameterNames, funcDef->parameterTypes, funcDef->CompileData->inOutFlags, defaultArgs, asSFunctionTraits());
 	if( r < 0 )
 		return 0;
 
@@ -5311,7 +5307,7 @@ int asCBuilder::RegisterScriptFunction(asCScriptNode *node, asCScriptCode *file,
 			asCScriptFunction *f = engine->scriptFunctions[funcId];
 			if( f->name == "opAssign" && f->parameterTypes.GetLength() == 1 &&
 				f->parameterTypes[0].GetTypeInfo() == f->objectType &&
-				(f->inOutFlags[0] & asTM_INREF) )
+				(f->CompileData->inOutFlags[0] & asTM_INREF) )
 			{
 				engine->scriptFunctions[objType->beh.copy]->ReleaseInternal();
 				objType->beh.copy = funcId;
@@ -5321,8 +5317,8 @@ int asCBuilder::RegisterScriptFunction(asCScriptNode *node, asCScriptCode *file,
 			// Lookup the access specifier
 			if (accessSpecifier != nullptr && accessSpecifier->GetLength() != 0)
 			{
-				f->accessSpecifier = objType->GetAccessSpecifier(accessSpecifier->AddressOf());
-				if (f->accessSpecifier == nullptr)
+				f->CompileData->accessSpecifier = objType->GetAccessSpecifier(accessSpecifier->AddressOf());
+				if (f->CompileData->accessSpecifier == nullptr)
 				{
 					asCString str;
 					str.Format("Unknown access specifier %s on function %s", accessSpecifier->AddressOf(), name.AddressOf());

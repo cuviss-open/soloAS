@@ -1,5 +1,6 @@
 //#define AS_DEBUG
 //__pragma(optimize("",off))
+//_Pragma("clang optimize off")
 
 #include "UObject/Script.h"
 #include "StartAngelscriptHeaders.h"

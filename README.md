@@ -19,7 +19,7 @@ See [Environment setup](https://soloas.cuviss.com/docs/en/requirements.html) and
 ## Included plugins
 
 
-Stock Unreal Engine: 5.7.4 / 5.8.4. Before compiling the source package on Windows, rebuild AutoBind’s bundled libffi using [these instructions](AngelscriptAutoBind/ThirdParty/libffi/README.md).
+Stock Unreal Engine: 5.8.4 / 5.9.0. Before compiling the source package on Windows, rebuild AutoBind’s bundled libffi using [these instructions](AngelscriptAutoBind/ThirdParty/libffi/README.md).
 
 <!-- soloas-plugins:start -->
 | Folder in the source package | Plugin identity | Purpose / activation |

@@ -5,14 +5,14 @@
 
 struct FNumberFormattingOptionsType : TAngelscriptCppType<FNumberFormattingOptions>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("FNumberFormattingOptions");
 	}
 
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		return true;
 	}
 };
@@ -23,7 +23,7 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FNumberFormattingOptions(FAnge
 		Flags.bPOD = true;
 
 		auto FNumberFormattingOptions_ = FAngelscriptBinds::ValueClass<FNumberFormattingOptions>("FNumberFormattingOptions", Flags);
-		FAngelscriptType::Register(MakeShared<FNumberFormattingOptionsType>());
+		FAngelscriptType::Register(FNumberFormattingOptions_, new FNumberFormattingOptionsType());
 
 		FNumberFormattingOptions_.Constructor("void f()", [](FNumberFormattingOptions* Address)
 			{

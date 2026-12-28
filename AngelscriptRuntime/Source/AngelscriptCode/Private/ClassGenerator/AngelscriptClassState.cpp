@@ -48,7 +48,8 @@ asITypeInfo* GetAngelscriptClassScriptType(const UClass* Class)
 		return nullptr;
 	}
 
-	if (asITypeInfo* DirectType = GetDirectAngelscriptClassScriptType(Class))
+	asITypeInfo* DirectType = GetDirectAngelscriptClassScriptType(Class);
+	if (DirectType != nullptr && (DirectType->GetFlags() & asOBJ_SCRIPT_OBJECT) != 0)
 	{
 		return DirectType;
 	}
@@ -58,27 +59,38 @@ asITypeInfo* GetAngelscriptClassScriptType(const UClass* Class)
 	// also excludes cleared or retired direct script carriers.
 	// UE-AS fork stores the AS type on BlueprintGeneratedClass identities as an Engine
 	// field. Stock UE has no such field, so recover the same identity from the
-	// nearest AS class when a generated Blueprint has no direct sidecar record.
+	// nearest AS class when a generated Blueprint has no direct script-object record
+	// (including when a non-script Blueprint carrier view shadows the direct entry).
 	if (Class->GetClass() == nullptr
 		|| !Class->GetClass()->IsChildOf(UBlueprintGeneratedClass::StaticClass()))
 	{
-		return nullptr;
+		return DirectType;
 	}
 
 	for (const UClass* Cursor = Class->GetSuperClass(); Cursor != nullptr;
 		Cursor = Cursor->GetSuperClass())
 	{
+		if (const UASClass* ScriptAncestor = Cast<UASClass>(Cursor))
+		{
+			// Return the nearest AS class direct script type, or nullptr if retired
+			// so a retired script class never exposes a more distant identity.
+			return GetDirectAngelscriptClassScriptType(ScriptAncestor);
+		}
+		if (Cursor->HasAnyClassFlags(CLASS_Native))
+		{
+			return DirectType;
+		}
 		if (asITypeInfo* InheritedType =
 			GetDirectAngelscriptClassScriptType(Cursor))
 		{
-			return InheritedType;
+			if ((InheritedType->GetFlags() & asOBJ_SCRIPT_OBJECT) != 0 || DirectType == nullptr)
+			{
+				return InheritedType;
+			}
 		}
-		// A retired nearest script class must not expose a more distant identity.
-		if (Cast<UASClass>(Cursor) != nullptr)
-			return nullptr;
 	}
 
-	return nullptr;
+	return DirectType;
 // CUVISS STUDIO EXTENSION END: CS.Runtime.ClassState.BlueprintAncestryFallback
 }
 

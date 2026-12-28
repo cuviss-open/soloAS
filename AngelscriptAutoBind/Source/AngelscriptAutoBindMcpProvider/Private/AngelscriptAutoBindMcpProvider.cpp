@@ -2019,12 +2019,58 @@ namespace AngelscriptAutoBind::Mcp
 			return true;
 		}
 
+		struct FDirectNativePropertyBind
+		{
+			FString PropertyName;
+			FString Declaration;
+			FString UnrealPath;
+		};
+		using FDirectNativePropertyOwnerKey = TPair<FString, FString>;
+		static TMap<FDirectNativePropertyOwnerKey, TArray<FDirectNativePropertyBind>> GCachedDirectNativeProperties;
+
+		static void CaptureDirectNativePropertiesFromDatabase(
+			const FAngelscriptBindDatabase& Database,
+			TMap<FDirectNativePropertyOwnerKey, TArray<FDirectNativePropertyBind>>& OutRecords)
+		{
+			auto Capture = [&](const auto& Records)
+			{
+				for (const auto& Record : Records)
+				{
+					TArray<FDirectNativePropertyBind>* Dest = nullptr;
+					for (const FAngelscriptPropertyBind& Property : Record.Properties)
+					{
+						if (Property.Declaration.IsEmpty() || Property.PropertyName.IsEmpty()
+							|| Property.bGeneratedGetter || Property.bGeneratedSetter
+							|| Property.bGeneratedHandle || Property.bGeneratedUnresolvedObject)
+						{
+							continue;
+						}
+						if (Dest == nullptr)
+						{
+							Dest = &OutRecords.FindOrAdd(FDirectNativePropertyOwnerKey(Record.UnrealPath, Record.TypeName));
+						}
+						Dest->Add({ Property.PropertyName, Property.Declaration, Property.UnrealPath });
+					}
+				}
+			};
+			Capture(Database.Classes);
+			Capture(Database.Structs);
+		}
+
+		AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_CaptureDirectNativePropertiesForMcp(
+			static_cast<int32>(FAngelscriptBinds::EOrder::Late) + 10000,
+			[]()
+			{
+				GCachedDirectNativeProperties.Reset();
+				CaptureDirectNativePropertiesFromDatabase(FAngelscriptBindDatabase::Get(), GCachedDirectNativeProperties);
+			});
+
 		class FSnapshotBuilder final
 		{
 			using FBlueprintWritablePropertyKey = TPair<asITypeInfo*, FString>;
 			using FBlueprintWritablePropertyMap = TMap<FBlueprintWritablePropertyKey, bool>;
-			using FNativePropertyOwnerKey = TPair<FString, FString>;
-			TMap<FNativePropertyOwnerKey, TArray<const FAngelscriptPropertyBind*>> NativePropertyRecords;
+			using FNativePropertyOwnerKey = FDirectNativePropertyOwnerKey;
+			TMap<FNativePropertyOwnerKey, TArray<FDirectNativePropertyBind>> NativePropertyRecords;
 
 		public:
 			explicit FSnapshotBuilder(asIScriptEngine* InEngine, const FAngelscriptManager& InManager, FString InNamespace = FString())
@@ -2050,17 +2096,12 @@ namespace AngelscriptAutoBind::Mcp
 				}
 				FBlueprintWritablePropertyMap BlueprintWritableProperties;
 				CollectBlueprintPropertyClassifications(BlueprintWritableProperties);
-				auto IndexNativeProperties = [&](const auto& Records)
-				{
-					for (const auto& Record : Records)
-					{
-						auto& Properties = NativePropertyRecords.FindOrAdd(FNativePropertyOwnerKey(Record.UnrealPath, Record.TypeName));
-						for (const FAngelscriptPropertyBind& Property : Record.Properties) Properties.Add(&Property);
-					}
-				};
 				const FAngelscriptBindDatabase& Database = FAngelscriptBindDatabase::Get();
-				IndexNativeProperties(Database.Classes);
-				IndexNativeProperties(Database.Structs);
+				CaptureDirectNativePropertiesFromDatabase(Database, NativePropertyRecords);
+				if (NativePropertyRecords.IsEmpty() && !GCachedDirectNativeProperties.IsEmpty())
+				{
+					NativePropertyRecords = GCachedDirectNativeProperties;
+				}
 
 
 				for (asUINT Index = 0; Index < Engine->GetGlobalFunctionCount() && !bObservationLimitReached; ++Index)
@@ -2461,16 +2502,13 @@ namespace AngelscriptAutoBind::Mcp
 				const FString Declaration = FromAnsi(Type->GetPropertyDeclaration(Index, false));
 				const auto* Records = NativePropertyRecords.Find(FNativePropertyOwnerKey(NativeType->GetPathName(), GetQualifiedTypeName(Type)));
 				if (Records == nullptr) return;
-				const FAngelscriptPropertyBind* Match = nullptr;
+				const FDirectNativePropertyBind* Match = nullptr;
 				int32 MatchCount = 0;
-				for (const FAngelscriptPropertyBind* Property : *Records)
+				for (const FDirectNativePropertyBind& Property : *Records)
 				{
 					// Accessors and custom BindProperty records do not identify a direct AS property.
-					if (Property->Declaration.IsEmpty() || Property->PropertyName.IsEmpty()
-						|| Property->bGeneratedGetter || Property->bGeneratedSetter
-						|| Property->bGeneratedHandle || Property->bGeneratedUnresolvedObject
-						|| Property->PropertyName != Symbol.Name || Property->Declaration != Declaration) continue;
-					Match = Property;
+					if (Property.PropertyName != Symbol.Name || Property.Declaration != Declaration) continue;
+					Match = &Property;
 					++MatchCount;
 				}
 				if (MatchCount != 1) return;

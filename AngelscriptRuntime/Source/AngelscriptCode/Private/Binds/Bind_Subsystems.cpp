@@ -35,11 +35,11 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_Subsystems((int32)FAngelscript
 		if (!Class->IsChildOf(USubsystem::StaticClass()))
 			continue;
 
-		auto Type = FAngelscriptType::GetByClass(Class);
+		auto Type = FAngelscriptTypeUsage::FromClass(Class);
 		if (!Type.IsValid())
 			continue;
 
-		FString ClassName = Type->GetAngelscriptTypeName();
+		FString ClassName = Type.GetAngelscriptTypeName();
 		FAngelscriptBinds::FNamespace ns(ClassName);
 
 #if WITH_EDITOR

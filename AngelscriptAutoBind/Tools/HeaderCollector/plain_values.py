@@ -164,9 +164,8 @@ template<class T> static bool AutoBindPlainDependencyReady(asIScriptEngine* Engi
     const int Id = Engine->GetTypeIdByDecl(Name);
     if (Id < 0) return false;
     auto Usage = FAngelscriptTypeUsage::FromTypeId(Id);
-    // The alias is registered only by the Plain declaration for this exact name.
-    const FString Provider = TEXT("AB_PLAIN_COOKIE") + FString(ANSI_TO_TCHAR(Name));
-    if (!Usage.IsValid() || Usage.Type != FAngelscriptType::GetByAngelscriptTypeName(Provider)) return false;
+    if (!Usage.IsValid() || Usage.GetUnrealStruct() != nullptr
+        || Usage.GetAngelscriptTypeName() != FString(ANSI_TO_TCHAR(Name))) return false;
     return Usage.GetValueSize() == sizeof(T) && Usage.GetValueAlignment() == alignof(T)
         && Usage.CanConstruct() && Usage.CanDestruct() && (!Copy || Usage.CanCopy());
 }
@@ -271,7 +270,7 @@ template<class T, bool Default, bool Copy, bool Assign>
 struct TAutoBindPlainType final : FAngelscriptType {
     FString Name;
     explicit TAutoBindPlainType(const TCHAR* InName) : Name(InName) {}
-    FString GetAngelscriptTypeName() const override { return Name; }
+    FString GetAngelscriptTypeName(const FAngelscriptTypeUsage&) const override { return Name; }
     bool GetCppForm(const FAngelscriptTypeUsage&, FCppForm& Out) const override { Out.CppType = Name; return true; }
     bool CanConstruct(const FAngelscriptTypeUsage&) const override { return Default && std::is_default_constructible_v<T>; }
     bool NeedConstruct(const FAngelscriptTypeUsage& U) const override { return CanConstruct(U); }
@@ -293,14 +292,9 @@ template<class T, bool Default, bool Copy, bool Assign>
 static void AutoBindDeclarePlain(const char* Name, const TCHAR* NativeName, bool DependencyProvider = false) {
     if constexpr (std::is_destructible_v<T> && !std::is_abstract_v<T>) {
         FBindFlags Flags;
-        FAngelscriptBinds::ValueClass<T>(Name, Flags);
-        auto Metadata = MakeShared<TAutoBindPlainType<T, Default, Copy, Assign>>(NativeName);
-        FAngelscriptType::Register(Metadata);
-        if (DependencyProvider) {
-            const FString Provider = TEXT("AB_PLAIN_COOKIE") + FString(NativeName);
-            if (!FAngelscriptType::GetByAngelscriptTypeName(Provider).IsValid())
-                FAngelscriptType::RegisterAlias(Provider, Metadata);
-        }
+        auto Binds = FAngelscriptBinds::ValueClass<T>(Name, Flags);
+        FAngelscriptType::Register(Binds, new TAutoBindPlainType<T, Default, Copy, Assign>(NativeName));
+        (void)DependencyProvider;
     } else {
         UE_LOG(Angelscript, Display, TEXT("AutoBind skipped plain type %s: plain-native-lifecycle-unavailable"), NativeName);
     }
@@ -368,7 +362,7 @@ static bool AutoBindPlainUsageReady(asIScriptEngine* Engine, const char* Name,
     if (TypeId < 0) return false;
     auto Usage = FAngelscriptTypeUsage::FromTypeId(TypeId);
     if (!Usage.IsValid()) return false;
-    if (ExpectedName && Usage.Type != FAngelscriptType::GetByAngelscriptTypeName(ExpectedName)) return false;
+    if (ExpectedName && Usage.GetAngelscriptTypeName() != ExpectedName) return false;
     if ((Capabilities & 1u) && !(Usage.CanBeTemplateSubType() && Usage.CanConstruct()
             && Usage.CanCopy() && Usage.CanDestruct())) return false;
     if ((Capabilities & 2u) && !(Usage.CanHashValue() && Usage.CanCompare())) return false;
@@ -497,7 +491,8 @@ def prepare(report):
             returnType=canonical_scalar_shape(symbol['returnType']),
             parameters=[dict(p, type=canonical_scalar_shape(p['type'])) for p in symbol.get('parameters', [])])
         directory = report.get('runtimeTypeDirectory', {})
-        owned_values = names | set(directory.get('ownedValueTypeNames', []))
+        ustruct_values = set(directory.get('ownedValueTypeNames', []))
+        owned_values = names | ustruct_values
         object_types = set(directory.get('nativeObjectTypeNames', []))
         array_types = set(directory.get('nativeArrayTypeNames', []))
         disposition, reason = mc.classify(probe, {}, runtime, value_owners=names,
@@ -506,7 +501,7 @@ def prepare(report):
             # Generated plain methods keep their own admission; extended signatures
             # are not part of it except for the value-reference retry below.
             extended_signatures=False)
-        references = (mc.known_value_reference_arguments(symbol, runtime, owned_values, object_types, array_types)
+        references = (mc.known_value_reference_arguments(symbol, runtime, ustruct_values, object_types, array_types)
                       if any(p['type'].get('reference') for p in symbol.get('parameters', [])) else None)
         if (disposition != 'direct' and references
                 and all(plan['abi'] == 'in' for plan in references.values())):
@@ -609,10 +604,8 @@ def emit(args):
             declaration += begin + ['    if (' + condition + ') {',
                 '        FAngelscriptBinds::FNamespace Push("__Evt_PushArgument__' + namespace + '");',
                 '        FAngelscriptBinds::FNamespace PushRef("__Evt_PushArgumentRef__' + namespace + '");']
-            if name in context[2]:
-                declaration += ['        auto Metadata = FAngelscriptType::GetByAngelscriptTypeName(TEXT("' + name + '"));',
-                    '        if (Metadata.IsValid() && !FAngelscriptType::GetByAngelscriptTypeName(TEXT("' + short + '")).IsValid())',
-                    '            FAngelscriptType::RegisterAlias(TEXT("' + short + '"), Metadata.ToSharedRef());']
+            # Raw-pointer FAngelscriptType::Register binds directly by asITypeInfo*,
+            # so namespaced types no longer require a short-name global alias.
             declaration += ['    }'] + end
         lifecycle += begin + ['    if (' + condition + ') {',
             '        FAngelscriptBinds::FNamespace Scope("' + namespace + '");',

@@ -30,6 +30,34 @@ FString QuotePackagingArgument(const FString& Argument)
 
 namespace
 {
+FString ResolveEnginePython()
+{
+#if PLATFORM_WINDOWS
+    const TCHAR* Relative = TEXT("Win64/python.exe");
+#elif PLATFORM_MAC
+    const TCHAR* Relative = TEXT("Mac/bin/python3");
+#else
+    const TCHAR* Relative = TEXT("Linux/bin/python3");
+#endif
+    const FString PythonRoot = FPaths::ConvertRelativePathToFull(FPaths::EngineDir() / TEXT("Binaries/ThirdParty/Python3"));
+    const FString Direct = PythonRoot / Relative;
+    if (IFileManager::Get().FileExists(*Direct))
+    {
+        return Direct;
+    }
+    TArray<FString> VersionDirs;
+    IFileManager::Get().FindFiles(VersionDirs, *(PythonRoot / TEXT("*")), false, true);
+    VersionDirs.Sort([](const FString& A, const FString& B) { return A > B; });
+    for (const FString& Dir : VersionDirs)
+    {
+        const FString Candidate = PythonRoot / Dir / Relative;
+        if (IFileManager::Get().FileExists(*Candidate))
+        {
+            return Candidate;
+        }
+    }
+    return Direct;
+}
 class FPackagingCliBackend final : public IPackagingWindowBackend
 {
 public:
@@ -50,13 +78,7 @@ public:
         if (IsBusy()) { Error = TEXT("A CLI request is still running."); return false; }
         const FString Module = FModuleManager::Get().GetModuleFilename(TEXT("SoloASDeveloperToolsEditor"));
         const FString Script = FPaths::ConvertRelativePathToFull(FPaths::GetPath(Module) / TEXT("../../Build/PackagingTool/soloas_package.py"));
-#if PLATFORM_WINDOWS
-        const FString Python = FPaths::ConvertRelativePathToFull(FPaths::EngineDir() / TEXT("Binaries/ThirdParty/Python3/Win64/python.exe"));
-#elif PLATFORM_MAC
-        const FString Python = FPaths::ConvertRelativePathToFull(FPaths::EngineDir() / TEXT("Binaries/ThirdParty/Python3/Mac/bin/python3"));
-#else
-        const FString Python = FPaths::ConvertRelativePathToFull(FPaths::EngineDir() / TEXT("Binaries/ThirdParty/Python3/Linux/bin/python3"));
-#endif
+        const FString Python = ResolveEnginePython();
         if (!IFileManager::Get().FileExists(*Script) || !IFileManager::Get().FileExists(*Python))
         {
             Error = TEXT("Packaging CLI or engine Python is missing: ") + Script + TEXT(" ; ") + Python;
