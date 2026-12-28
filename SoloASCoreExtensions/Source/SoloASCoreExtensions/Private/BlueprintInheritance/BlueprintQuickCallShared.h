@@ -74,4 +74,7 @@ inline FProperty* FindNamedProperty(UObject* Object, const FName& Name)
 		? FindFProperty<FProperty>(Object->GetClass(), Name)
 		: nullptr;
 }
+
+const FAngelscriptType* FindBlueprintImportTypeByName(const FString& TypeName);
+UClass* ResolveBlueprintImportClassByName(const FString& TypeName);
 }

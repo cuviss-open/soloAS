@@ -184,6 +184,17 @@ FORCEINLINE static void VerifyScriptVirtualResolved(UASFunction* Function, UObje
                                                                                                        
 #endif
 	asCObjectType* ObjectType = (asCObjectType*)GetAngelscriptClassScriptType(Object->GetClass());
+	if (ObjectType == nullptr || VirtualScriptFunction->vfTableIdx >= (int)ObjectType->virtualFunctionTable.GetLength())
+	{
+		for (const UClass* Cursor = Object->GetClass(); Cursor != nullptr; Cursor = Cursor->GetSuperClass())
+		{
+			if (const UASClass* ScriptAncestor = Cast<UASClass>(Cursor))
+			{
+				ObjectType = (asCObjectType*)GetDirectAngelscriptClassScriptType(ScriptAncestor);
+				break;
+			}
+		}
+	}
                                                                                                      
 	checkSlow(ObjectType != nullptr);
 	checkSlow(VirtualScriptFunction->vfTableIdx >= 0);
@@ -207,6 +218,17 @@ FORCEINLINE static asCScriptFunction* ResolveScriptVirtual(UASFunction* Function
                                                                                                         
 #endif
 	asCObjectType* ObjectType = (asCObjectType*)GetAngelscriptClassScriptType(Object->GetClass());
+	if (ObjectType == nullptr || VirtualScriptFunction->vfTableIdx >= (int)ObjectType->virtualFunctionTable.GetLength())
+	{
+		for (const UClass* Cursor = Object->GetClass(); Cursor != nullptr; Cursor = Cursor->GetSuperClass())
+		{
+			if (const UASClass* ScriptAncestor = Cast<UASClass>(Cursor))
+			{
+				ObjectType = (asCObjectType*)GetDirectAngelscriptClassScriptType(ScriptAncestor);
+				break;
+			}
+		}
+	}
                                                                                                       
 	checkSlow(ObjectType != nullptr);
 	checkSlow(VirtualScriptFunction->vfTableIdx >= 0);
@@ -917,7 +939,7 @@ void UASFunction::FinalizeArguments()
 
 			// Special case: a float property that is represented by a double argument should
 			// be converted as part of the call thunk.
-			if (Arg.Type.Type == FAngelscriptType::ScriptFloatParamExtendedToDoubleType())
+			if (Arg.Type.Type == FAngelscriptType::TYPE_FloatParamExtendedToDouble)
 			{
 				Arg.ParmBehavior = EArgumentParmBehavior::FloatExtendedToDouble;
 				Arg.VMBehavior = EArgumentVMBehavior::FloatExtendedToDouble;
@@ -984,7 +1006,7 @@ void UASFunction::FinalizeArguments()
 		{
 			// Special case: a float property that is represented by a double argument should
 			// be converted as part of the call thunk.
-			if (ReturnArgument.Type.Type == FAngelscriptType::ScriptFloatParamExtendedToDoubleType())
+			if (ReturnArgument.Type.Type == FAngelscriptType::TYPE_FloatParamExtendedToDouble)
 			{
 				ReturnArgument.ParmBehavior = EArgumentParmBehavior::FloatExtendedToDouble;
 				ReturnArgument.VMBehavior = EArgumentVMBehavior::FloatExtendedToDouble;
@@ -1601,7 +1623,8 @@ bool UASClass::IsFunctionImplementedInScript(FName InFunctionName) const
 	return Function && Function->GetOuterUClass() && Function->GetOuterUClass()->bIsScriptClass;
                                                                                                                 
 #endif
-	return Function
+	return Function && Function->GetOuterUClass()
+		&& !Function->GetOuterUClass()->HasAnyClassFlags(CLASS_Native)
 		&& GetAngelscriptClassScriptType(Function->GetOuterUClass()) != nullptr;
                                                                                                               
 }
@@ -1624,10 +1647,10 @@ UObject* UASClass::GetConstructingASObject()
                                                                                                                 
 #if 0
                                                                                                               
-	if (Object->GetClass()->ScriptTypePtr == nullptr)
+	if (Object->GetClass()->ScriptTypePtr == nullptr || Object->GetClass()->HasAnyClassFlags(CLASS_Native))
                                                                                                             
 #endif
-	if (GetAngelscriptClassScriptType(Object->GetClass()) == nullptr)
+	if (GetAngelscriptClassScriptType(Object->GetClass()) == nullptr || Object->GetClass()->HasAnyClassFlags(CLASS_Native))
                                                                                                           
 		return nullptr;
 	return Object;
@@ -3025,10 +3048,10 @@ void UASClass::OnPostInitializeComponents(AActor* Actor)
                                                                                                             
 #if 0
                                                                                                           
-	if (Actor->GetClass()->ScriptTypePtr != nullptr)
+	if (Actor->GetClass()->ScriptTypePtr != nullptr && !Actor->GetClass()->HasAnyClassFlags(CLASS_Native))
                                                                                                         
 #endif
-	if (GetAngelscriptClassScriptType(Actor->GetClass()) != nullptr)
+	if (GetAngelscriptClassScriptType(Actor->GetClass()) != nullptr && !Actor->GetClass()->HasAnyClassFlags(CLASS_Native))
                                                                                                       
 	{
 		if (UASClass* Class = GetFirstASClass(Actor))
@@ -3367,14 +3390,14 @@ UASFunction* UASFunction::AllocateFunctionFor(UClass* InClass, FName ObjectName,
 			}
 			else if (ArgSize == 4)
 			{
-				if (FunctionDesc->Arguments[0].Type.Type == FAngelscriptType::ScriptFloatType())
+				if (FunctionDesc->Arguments[0].Type.Type == FAngelscriptType::TYPE_float32)
 				{
 					if (bHasNonVirtualJitFunction)
 						return NewObject<UASFunction_FloatArg_JIT>(InClass, ObjectName, RF_Public);
 					else
 						return NewObject<UASFunction_FloatArg>(InClass, ObjectName, RF_Public);
 				}
-				else if (FunctionDesc->Arguments[0].Type.Type == FAngelscriptType::ScriptFloatParamExtendedToDoubleType())
+				else if (FunctionDesc->Arguments[0].Type.Type == FAngelscriptType::TYPE_FloatParamExtendedToDouble)
 				{
 					if (bHasNonVirtualJitFunction)
 						return NewObject<UASFunction_FloatExtendedToDoubleArg_JIT>(InClass, ObjectName, RF_Public);
@@ -3391,7 +3414,7 @@ UASFunction* UASFunction::AllocateFunctionFor(UClass* InClass, FName ObjectName,
 			}
 			else if (ArgSize == 8)
 			{
-				if (FunctionDesc->Arguments[0].Type.Type == FAngelscriptType::ScriptDoubleType())
+				if (FunctionDesc->Arguments[0].Type.Type == FAngelscriptType::TYPE_float64)
 				{
 					if (bHasNonVirtualJitFunction)
 						return NewObject<UASFunction_DoubleArg_JIT>(InClass, ObjectName, RF_Public);
@@ -3423,7 +3446,7 @@ UASFunction* UASFunction::AllocateFunctionFor(UClass* InClass, FName ObjectName,
 		if (!FunctionDesc->ReturnType.IsValid()
 			&& FunctionDesc->Arguments.Num() == 2
 			&& FunctionDesc->Arguments[0].Type.bIsReference
-			&& FunctionDesc->Arguments[1].Type.Type == FAngelscriptType::ScriptFloatParamExtendedToDoubleType())
+			&& FunctionDesc->Arguments[1].Type.Type == FAngelscriptType::TYPE_FloatParamExtendedToDouble)
 		{
 			if (bHasNonVirtualJitFunction)
 				return NewObject<UASFunction_RefArg_FloatExtendedArg_JIT>(InClass, ObjectName, RF_Public);
@@ -3447,14 +3470,14 @@ UASFunction* UASFunction::AllocateFunctionFor(UClass* InClass, FName ObjectName,
 			}
 			else if (ReturnSize == 4)
 			{
-				if (FunctionDesc->ReturnType.Type == FAngelscriptType::ScriptFloatType())
+				if (FunctionDesc->ReturnType.Type == FAngelscriptType::TYPE_float32)
 				{
 					if (bHasNonVirtualJitFunction)
 						return NewObject<UASFunction_FloatReturn_JIT>(InClass, ObjectName, RF_Public);
 					else
 						return NewObject<UASFunction_FloatReturn>(InClass, ObjectName, RF_Public);
 				}
-				else if (FunctionDesc->ReturnType.Type == FAngelscriptType::ScriptFloatParamExtendedToDoubleType())
+				else if (FunctionDesc->ReturnType.Type == FAngelscriptType::TYPE_FloatParamExtendedToDouble)
 				{
 					if (bHasNonVirtualJitFunction)
 						return NewObject<UASFunction_FloatExtendedToDoubleReturn_JIT>(InClass, ObjectName, RF_Public);
@@ -3471,7 +3494,7 @@ UASFunction* UASFunction::AllocateFunctionFor(UClass* InClass, FName ObjectName,
 			}
 			else if (ReturnSize == 8)
 			{
-				if (FunctionDesc->ReturnType.Type == FAngelscriptType::ScriptDoubleType())
+				if (FunctionDesc->ReturnType.Type == FAngelscriptType::TYPE_float64)
 				{
 					if (bHasNonVirtualJitFunction)
 						return NewObject<UASFunction_DoubleReturn_JIT>(InClass, ObjectName, RF_Public);

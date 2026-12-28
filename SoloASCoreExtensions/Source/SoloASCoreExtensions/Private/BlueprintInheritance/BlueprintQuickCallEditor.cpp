@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright Cuviss Studio.
 #include "BlueprintQuickCallEditor.h"
+#include "BlueprintQuickCallShared.h"
 
 #if WITH_EDITOR
 #include "AngelscriptManager.h"
@@ -35,8 +36,7 @@ UClass* FindReceiverClass(const FString& TypeName)
     if (ClassDesc.IsValid() && ClassDesc->Class != nullptr)
         return ClassDesc->Class;
 
-    TSharedPtr<FAngelscriptType> Type = FAngelscriptType::GetByAngelscriptTypeName(TypeName);
-    return Type.IsValid() ? Type->GetClass(FAngelscriptTypeUsage::DefaultUsage) : nullptr;
+    return AngelscriptBlueprintQuickCall::ResolveBlueprintImportClassByName(TypeName);
 }
 
 void AddDeclaredVariable(TMap<FString, FString>& Types, FString Declaration)

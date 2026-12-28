@@ -669,7 +669,7 @@ void USoloASScriptBlueprintGeneratedClass::GetLifetimeBlueprintReplicationList(T
     // The stock Blueprint walk ends at a UClass script parent. Append its full script ancestry once.
     for (const UClass* Parent = GetSuperClass(); Parent; Parent = Parent->GetSuperClass())
     {
-        if (!SoloASBridge::IsRegisteredScriptClass(Parent)) continue;
+        if (Parent->HasAnyClassFlags(CLASS_Native) || !SoloASBridge::IsRegisteredScriptClass(Parent)) continue;
         const auto& Provider = GetScriptClassRegistry().ReplicationListProvider;
         TArray<FLifetimeProperty> ScriptEntries;
         if (!Provider || !Provider(Parent, ScriptEntries))

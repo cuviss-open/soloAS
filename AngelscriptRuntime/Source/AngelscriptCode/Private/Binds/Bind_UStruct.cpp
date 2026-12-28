@@ -40,20 +40,11 @@ static const FName NAME_Struct_MetaDebuggable("ScriptDebuggable");
 
 struct FUStructType : FAngelscriptType
 {
-	UScriptStruct* Struct = nullptr;
-	asITypeInfo* ScriptTypeInfo = nullptr;
-	FString StructName;
-
-	FUStructType(UScriptStruct* InStruct, const FString& InStructName)
-		: Struct(InStruct), StructName(InStructName)
-	{
-	}
-	
 	virtual bool IsUnrealStruct() const override { return true; }
 
 	bool IsValidType(const FAngelscriptTypeUsage& Usage) const
 	{
-		return Struct != nullptr || Usage.ScriptClass != nullptr;
+		return Usage.ScriptType != nullptr;
 	}
 
 	UStruct* GetUnrealStruct(const FAngelscriptTypeUsage& Usage) const override
@@ -63,20 +54,16 @@ struct FUStructType : FAngelscriptType
 
 	bool IsTypeEquivalent(const FAngelscriptTypeUsage& Usage, const FAngelscriptTypeUsage& Other) const override
 	{
-		// C++ structs have individual type instances, so we don't need to check this
-		if (Struct != nullptr)
-			return true;
-
 		// If the scriptclass is identical we don't need to check it
-		if (Usage.ScriptClass == Other.ScriptClass)
+		if (Usage.ScriptType == Other.ScriptType)
 			return true;
 
 		// Shouldn't happen, safety check
-		if (Usage.ScriptClass == nullptr || Other.ScriptClass == nullptr)
+		if (Usage.ScriptType == nullptr || Other.ScriptType == nullptr)
 			return false;
 
 		// Compare script structs by name, because we are likely comparing for changes during a compile
-		if (((asCObjectType*)Usage.ScriptClass)->name == ((asCObjectType*)Other.ScriptClass)->name)
+		if (((asCObjectType*)Usage.ScriptType)->name == ((asCObjectType*)Other.ScriptType)->name)
 			return true;
 
 		return false;
@@ -84,18 +71,16 @@ struct FUStructType : FAngelscriptType
 
 	FORCEINLINE UScriptStruct* GetStruct(const FAngelscriptTypeUsage& Usage) const
 	{
-		if (Struct != nullptr)
-			return Struct;
-		if (Usage.ScriptClass == nullptr)
+		if (Usage.ScriptType == nullptr)
 			return nullptr;
-		return (UScriptStruct*)Usage.ScriptClass->GetUserData();
+		return (UScriptStruct*)Usage.ScriptType->GetUserData();
 	}
 
 	FORCEINLINE asITypeInfo* GetScriptType(const FAngelscriptTypeUsage& Usage) const
 	{
-		if (Usage.ScriptClass != nullptr)
-			return Usage.ScriptClass;
-		return ScriptTypeInfo;
+		if (Usage.ScriptType != nullptr)
+			return Usage.ScriptType;
+		return nullptr;
 	}
 
 	FORCEINLINE UScriptStruct::ICppStructOps* GetOps(const FAngelscriptTypeUsage& Usage) const
@@ -106,26 +91,13 @@ struct FUStructType : FAngelscriptType
 		return UsedStruct->GetCppStructOps();
 	}
 
-	virtual FString GetAngelscriptTypeName() const override
-	{
-		ensure(Struct != nullptr);
-		return StructName;
-	}
-
 	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
-		if (Struct != nullptr)
-			return StructName;
-		else if (Usage.ScriptClass != nullptr)
-			return ANSI_TO_TCHAR(Usage.ScriptClass->GetName());
+		if (Usage.ScriptType != nullptr)
+			return ANSI_TO_TCHAR(Usage.ScriptType->GetName());
 
 		ensure(false);
 		return TEXT("");
-	}
-
-	virtual void* GetData() const override
-	{
-		return Struct;
 	}
 
 	bool HasReferences(const FAngelscriptTypeUsage& Usage) const override
@@ -219,8 +191,8 @@ struct FUStructType : FAngelscriptType
 		{
 			// Workaround: We don't know our actual type yet, so
 			// we compare the script types by name.
-			check(Usage.ScriptClass != nullptr);
-			FString CheckName = ANSI_TO_TCHAR(Usage.ScriptClass->GetName());
+			check(Usage.ScriptType != nullptr);
+			FString CheckName = ANSI_TO_TCHAR(Usage.ScriptType->GetName());
 			CheckName.RemoveFromStart(TEXT("F"));
 
 			FString PropClassName = StructProp->Struct->GetName();
@@ -244,8 +216,8 @@ struct FUStructType : FAngelscriptType
 		auto* Ops = GetOps(Usage);
 		if (Ops != nullptr)
 			return !Ops->IsPlainOldData();
-		if (Usage.ScriptClass != nullptr)
-			return !(Usage.ScriptClass->GetFlags() & asOBJ_POD);
+		if (Usage.ScriptType != nullptr)
+			return !(Usage.ScriptType->GetFlags() & asOBJ_POD);
 		return true;
 	}
 
@@ -258,10 +230,10 @@ struct FUStructType : FAngelscriptType
 		// although we updated ASStruct to record and report its hash ability via ICppStructOps,
 		// when this function is called by CanCreateProperty(), Ops will still be null. so duplicate
 		// the same inner check here.
-		if (Usage.ScriptClass == nullptr)
+		if (Usage.ScriptType == nullptr)
 			return false;
 		const FString HashDecl = TEXT("uint32 Hash() const");
-		asIScriptFunction* HashFunction = Usage.ScriptClass->GetMethodByDecl(TCHAR_TO_ANSI(*HashDecl));
+		asIScriptFunction* HashFunction = Usage.ScriptType->GetMethodByDecl(TCHAR_TO_ANSI(*HashDecl));
 		return HashFunction != nullptr;
 	}
 
@@ -311,8 +283,8 @@ struct FUStructType : FAngelscriptType
 		UScriptStruct* UsedStruct = GetStruct(Usage);
 		if (UsedStruct == nullptr)
 		{
-			if (Usage.ScriptClass != nullptr)
-				return ((asCObjectType*)Usage.ScriptClass)->beh.destruct != 0;
+			if (Usage.ScriptType != nullptr)
+				return ((asCObjectType*)Usage.ScriptType)->beh.destruct != 0;
 			return true;
 		}
 
@@ -329,7 +301,7 @@ struct FUStructType : FAngelscriptType
 	{
 		UScriptStruct* UsedStruct = GetStruct(Usage);
 		if (UsedStruct == nullptr)
-			return Usage.ScriptClass->GetSize();
+			return Usage.ScriptType->GetSize();
 		return UsedStruct->GetPropertiesSize();
 	}
 
@@ -390,8 +362,8 @@ struct FUStructType : FAngelscriptType
 		UScriptStruct* UsedStruct = GetStruct(Usage);
 		if (UsedStruct != nullptr)
 			return UsedStruct->GetMinAlignment();
-		if (Usage.ScriptClass != nullptr)
-			return Usage.ScriptClass->alignment;
+		if (Usage.ScriptType != nullptr)
+			return Usage.ScriptType->alignment;
 
 		checkf(false, TEXT("Attempted to request alignment from an angelscript struct type without type information."));
 		return 8;
@@ -402,10 +374,10 @@ struct FUStructType : FAngelscriptType
 		void* NativeValue = (void*)&Usage.ResolvePrimitive<int>(Address);
 		auto* UsedStruct = GetStruct(Usage);
 
-		if (Struct != nullptr)
-			Value.Type = Struct->GetStructCPPName();
-		else if(Usage.ScriptClass != nullptr)
-			Value.Type = Usage.ScriptClass->GetName();
+		if (UsedStruct != nullptr)
+			Value.Type = UsedStruct->GetStructCPPName();
+		else if(Usage.ScriptType != nullptr)
+			Value.Type = Usage.ScriptType->GetName();
 
 		bool bHasToString = false;
 
@@ -457,7 +429,7 @@ struct FUStructType : FAngelscriptType
 			bool bMetaDebuggable = false;
 #endif
 
-			if (Struct != nullptr)
+			if (Usage.ScriptType == nullptr || Usage.ScriptType->module == nullptr)
 			{
 				if (!Property->HasAnyPropertyFlags(CPF_BlueprintVisible) && (!Property->HasAnyPropertyFlags(CPF_Edit)
 				 || Property->HasAllPropertyFlags(CPF_DisableEditOnInstance | CPF_DisableEditOnTemplate))
@@ -591,7 +563,7 @@ struct FUStructType : FAngelscriptType
 			bool bMetaDebuggable = false;
 #endif
 
-			if (Struct != nullptr)
+			if (Usage.ScriptType == nullptr || Usage.ScriptType->module == nullptr)
 			{
 				if (!Property->HasAnyPropertyFlags(CPF_BlueprintVisible) && (!Property->HasAnyPropertyFlags(CPF_Edit)
 				 || Property->HasAllPropertyFlags(CPF_DisableEditOnInstance | CPF_DisableEditOnTemplate))
@@ -660,11 +632,12 @@ struct FUStructType : FAngelscriptType
 
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		if (Struct == nullptr)
+		UScriptStruct* UsedStruct = GetStruct(Usage);
+		if (UsedStruct == nullptr || Cast<UASStruct>(UsedStruct) != nullptr)
 		{
 			// Script types that are POD can still be represented natively. Helps for template containers
 #if AS_CAN_GENERATE_JIT
-			asCObjectType* ObjectType = (asCObjectType*)Usage.ScriptClass;
+			asCObjectType* ObjectType = (asCObjectType*)Usage.ScriptType;
 			if (ObjectType != nullptr && (ObjectType->flags & asOBJ_POD) != 0
 				&& FAngelscriptManager::Get().StaticJIT != nullptr
 				&& !FAngelscriptManager::Get().StaticJIT->IsTypePotentiallyDifferent(ObjectType)
@@ -684,10 +657,10 @@ struct FUStructType : FAngelscriptType
 		}
 		else
 		{
-			FString HeaderPath = FAngelscriptBindDatabase::GetSourceHeader(Struct);
+			FString HeaderPath = FAngelscriptBindDatabase::GetSourceHeader(UsedStruct);
 			if (HeaderPath.Len() != 0)
 			{
-				OutCppForm.CppType = StructName;
+				OutCppForm.CppType = UsedStruct->GetStructCPPName();
 				if (!HeaderPath.Contains(TEXT("NoExportTypes.h")))
 					OutCppForm.CppHeader = FString::Printf(TEXT("#include \"%s\""), *HeaderPath);
 			}
@@ -931,13 +904,11 @@ static void BindStructType(const FString& TypeName, UScriptStruct* Struct, FBind
 	auto Binds = FAngelscriptBinds::ValueClass(TypeName, Struct, BindFlags);
 
 	// Register angelscript type
-	auto Type = MakeShared<FUStructType>(Struct, TypeName);
-	Type->ScriptTypeInfo = Binds.GetTypeInfo();
-	Type->ScriptTypeInfo->SetUserData(Struct);
-	FAngelscriptType::Register(Type);
+	asCObjectType* TypeInfo = (asCObjectType*)Binds.GetTypeInfo();
+	TypeInfo->plainUserData = (asPWORD)Struct;
+	FAngelscriptManager::Get().BoundTypesForUnrealReflection.Add(Struct, TypeInfo);
 
 	// Tell the angelscript type what UStruct is associated with it
-	auto* TypeInfo = (asCTypeInfo*)Type->ScriptTypeInfo;
 	if (TypeInfo != nullptr)
 	{
 #if WITH_EDITOR
@@ -961,7 +932,7 @@ void BindStaticStruct(const FString& TypeName, UScriptStruct* Struct)
 static void BindStructTypeLookups()
 {
 	// Script structs should be generically typed
-	FAngelscriptType::SetScriptStruct(MakeShared<FUStructType>(nullptr, TEXT("")));
+	FAngelscriptType::TYPE_UStruct = new FUStructType();
 
 	// Register a type finder into the type system that
 	// can look up a StructProperty's inner angelscript type.
@@ -971,22 +942,8 @@ static void BindStructTypeLookups()
 		if (StructProperty == nullptr)
 			return false;
 
-		auto Type = FAngelscriptType::GetByData(StructProperty->Struct);
-		if (Type.IsValid())
-		{
-			Usage.Type = Type;
-			return true;
-		}
-
-		auto* ASStruct = Cast<UASStruct>(StructProperty->Struct);
-		if (ASStruct != nullptr && ASStruct->ScriptType != nullptr)
-		{
-			Usage.Type = FAngelscriptType::GetScriptStruct();
-			Usage.ScriptClass = ASStruct->ScriptType;
-			return true;
-		}
-
-		return false;
+		Usage = FAngelscriptTypeUsage::FromStruct(StructProperty->Struct);
+		return Usage.IsValid();
 	});
 }
 
@@ -1019,7 +976,7 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_StructDetails(FAngelscriptBind
 		if (Struct == nullptr)
 			continue;
 
-		auto Type = FAngelscriptType::GetByData(Struct);
+		auto Type = FAngelscriptTypeUsage::FromStruct(Struct);
 		if (!Type.IsValid())
 			continue;
 
@@ -1328,11 +1285,11 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_StructDetails((int32)FAngelscr
 		if (!ShouldBindEngineType(Struct))
 			continue;
 
-		auto Type = FAngelscriptType::GetByData(Struct);
+		auto Type = FAngelscriptTypeUsage::FromStruct(Struct);
 		if (!Type.IsValid())
 			continue;
 
-		FString TypeName = Type->GetAngelscriptTypeName();
+		FString TypeName = Type.GetAngelscriptTypeName();
 		auto Binds = FAngelscriptBinds::ExistingClass(TypeName);
 
 		BindStaticStruct(TypeName, Struct);
@@ -1624,7 +1581,7 @@ void HardCodeCallingMetaForUnrealStructs()
 
 struct FLiteralStructType : TAngelscriptCppType<FScriptStructType>
 {
-	virtual FString GetAngelscriptTypeName() const override
+	virtual FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("TStructType");
 	}
@@ -1684,8 +1641,8 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_TStructType_Declaration((int32
 		return true;
 	});
 
-	auto LiteralStructType = MakeShared<FLiteralStructType>();
-	FAngelscriptType::Register(LiteralStructType);
+	auto LiteralStructType = new FLiteralStructType();
+	FAngelscriptType::Register(TStructType_, LiteralStructType);
 });
 
 AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_TStructType((int32)FAngelscriptBinds::EOrder::Late-10, []
@@ -1704,7 +1661,7 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_TStructType((int32)FAngelscrip
 AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_StaticStructs((int32)FAngelscriptBinds::EOrder::Late+5000, []
 {
 	// Bind static structs for any base unreal types that we didn't catch before (eg FVector)
-	for (auto Type : FAngelscriptType::GetTypes())
+	for (auto Type : FAngelscriptType::GetCustomTypesImplementingUStructs())
 	{
 		if (Type->IsUnrealStruct())
 			continue;

@@ -71,11 +71,11 @@ asCModule::asCModule(const char *name, asCScriptEngine *engine)
 	this->name     = name;
 	this->engine   = engine;
 
-	userData = 0;
 	builder = 0;
 	isGlobalVarInitialized = false;
-
-	accessMask = 1;
+	hasBreakPoints = false;
+	discarded = false;
+	ReloadState = EReloadState::None;
 
 	defaultNamespace = engine->nameSpaces[0];
 }
@@ -87,7 +87,6 @@ asCModule::~asCModule()
 	AngelscriptCoreExtensionPoints::Private::ForgetExecutionBudgetModule(this);
                                                                                                 
 	InternalReset();
-	ClearImports();
 
 	// The builder is not removed by InternalReset because it holds the script
 	// sections that will be built, so we need to explictly remove it now if it exists
@@ -95,20 +94,6 @@ asCModule::~asCModule()
 	{
 		asDELETE(builder,asCBuilder);
 		builder = 0;
-	}
-
-	if( engine )
-	{
-		// Clean the user data
-		for( asUINT n = 0; n < userData.GetLength(); n += 2 )
-		{
-			if( userData[n+1] )
-			{
-				for( asUINT c = 0; c < engine->cleanModuleFuncs.GetLength(); c++ )
-					if( engine->cleanModuleFuncs[c].type == userData[n] )
-						engine->cleanModuleFuncs[c].cleanFunc(this);
-			}
-		}
 	}
 }
 
@@ -135,44 +120,12 @@ void asCModule::Discard()
 // interface
 void *asCModule::SetUserData(void *data, asPWORD type)
 {
-	// As a thread might add a new new user data at the same time as another
-	// it is necessary to protect both read and write access to the userData member
-	// It is not intended to store a lot of different types of userdata,
-	// so a more complex structure like a associative map would just have
-	// more overhead than a simple array.
-	for( asUINT n = 0; n < userData.GetLength(); n += 2 )
-	{
-		if( userData[n] == type )
-		{
-			void *oldData = reinterpret_cast<void*>(userData[n+1]);
-			userData[n+1] = reinterpret_cast<asPWORD>(data);
-
-			RELEASEEXCLUSIVE(engine->engineRWLock);
-
-			return oldData;
-		}
-	}
-
-	userData.PushLast(type);
-	userData.PushLast(reinterpret_cast<asPWORD>(data));
-
 	return 0;
 }
 
 // interface
 void *asCModule::GetUserData(asPWORD type) const
 {
-	// There may be multiple threads reading, but when
-	// setting the user data nobody must be reading.
-	for( asUINT n = 0; n < userData.GetLength(); n += 2 )
-	{
-		if( userData[n] == type )
-		{
-			void *ud = reinterpret_cast<void*>(userData[n+1]);
-			return ud;
-		}
-	}
-
 	return 0;
 }
 
@@ -276,15 +229,6 @@ int asCModule::Build()
 	return asNOT_SUPPORTED;
 #else
 	TimeIt("asCModule::Build");
-
-	// Don't allow the module to be rebuilt if there are still
-	// external references that will need the previous code
-	// TODO: interface: The asIScriptModule must have a method for querying if the module is used
-	if( HasExternalReferences(false) )
-	{
-		engine->WriteMessage("", 0, 0, asMSGTYPE_ERROR, TXT_MODULE_IS_IN_USE);
-		return asMODULE_IS_IN_USE;
-	}
 
 	// Only one thread may build at one time
 	// TODO: It should be possible to have multiple threads perform compilations
@@ -539,106 +483,6 @@ void asCModule::CallExit()
 }
 
 // internal
-bool asCModule::HasExternalReferences(bool shuttingDown)
-{
-	// Check all entities in the module for any external references.
-	// If there are any external references the module cannot be deleted yet.
-
-	for (asUINT n = 0; n < scriptGlobalsList.GetLength(); ++n)
-	{
-		asCGlobalProperty *desc = scriptGlobalsList[n];
-
-		if (desc->GetInitFunc() && desc->GetInitFunc()->externalRefCount.get())
-		{
-			if( !shuttingDown )
-				return true;
-			else
-			{
-				asCString msg;
-				msg.Format(TXT_EXTRNL_REF_TO_MODULE_s, name.AddressOf());
-				engine->WriteMessage("", 0, 0, asMSGTYPE_WARNING, msg.AddressOf());
-
-				// TODO: Use a better error message
-				asCString tmpName = "init " + desc->name;
-				msg.Format(TXT_PREV_FUNC_IS_NAMED_s_TYPE_IS_d, tmpName.AddressOf(), desc->GetInitFunc()->GetFuncType());
-				engine->WriteMessage("", 0, 0, asMSGTYPE_INFORMATION, msg.AddressOf());
-			}
-		}
-	}
-
-	for (asUINT n = 0; n < scriptFunctions.GetLength(); n++)
-	{
-		asCScriptFunction *func = scriptFunctions[n];
-		if (func && func->externalRefCount.get())
-		{
-			// If the func is shared and can be moved to another module then this is not a reason to keep the module alive
-			if (func->IsShared() && engine->FindNewOwnerForSharedFunc(func, this) != this)
-				continue;
-
-			if (!shuttingDown)
-				return true;
-			else
-			{
-				asCString msg;
-				msg.Format(TXT_EXTRNL_REF_TO_MODULE_s, name.AddressOf());
-				engine->WriteMessage("", 0, 0, asMSGTYPE_WARNING, msg.AddressOf());
-
-				msg.Format(TXT_PREV_FUNC_IS_NAMED_s_TYPE_IS_d, scriptFunctions[n]->GetName(), scriptFunctions[n]->GetFuncType());
-				engine->WriteMessage("", 0, 0, asMSGTYPE_INFORMATION, msg.AddressOf());
-			}
-		}
-	}
-
-	for (asUINT n = 0; n < classTypes.GetLength(); n++)
-	{
-		asCObjectType *obj = classTypes[n];
-		if (obj && obj->externalRefCount.get())
-		{
-			// If the obj is shared and can be moved to another module then this is not a reason to keep the module alive
-			if (obj->IsShared() && engine->FindNewOwnerForSharedType(obj, this) != this)
-				continue;
-
-			if (!shuttingDown)
-				return true;
-			else
-			{
-				asCString msg;
-				msg.Format(TXT_EXTRNL_REF_TO_MODULE_s, name.AddressOf());
-				engine->WriteMessage("", 0, 0, asMSGTYPE_WARNING, msg.AddressOf());
-
-				msg.Format(TXT_PREV_TYPE_IS_NAMED_s, classTypes[n]->GetName());
-				engine->WriteMessage("", 0, 0, asMSGTYPE_INFORMATION, msg.AddressOf());
-			}
-		}
-	}
-
-	for (asUINT n = 0; n < funcDefs.GetLength(); n++)
-	{
-		asCFuncdefType *func = funcDefs[n];
-		if (func && func->externalRefCount.get())
-		{
-			// If the funcdef is shared and can be moved to another module then this is not a reason to keep the module alive
-			if (func->IsShared() && engine->FindNewOwnerForSharedType(func, this) != this)
-				continue;
-
-			if (!shuttingDown)
-				return true;
-			else
-			{
-				asCString msg;
-				msg.Format(TXT_EXTRNL_REF_TO_MODULE_s, name.AddressOf());
-				engine->WriteMessage("", 0, 0, asMSGTYPE_WARNING, msg.AddressOf());
-
-				msg.Format(TXT_PREV_FUNC_IS_NAMED_s_TYPE_IS_d, funcDefs[n]->GetName(), funcDefs[n]->funcdef->GetFuncType());
-				engine->WriteMessage("", 0, 0, asMSGTYPE_INFORMATION, msg.AddressOf());
-			}
-		}
-	}
-
-	return false;
-}
-
-// internal
 void asCModule::InternalReset()
 {
 	CallExit();
@@ -659,18 +503,6 @@ void asCModule::InternalReset()
 	}
 
 	UnbindAllImportedFunctions();
-
-	// Free bind information
-	for( n = 0; n < bindInformations.GetLength(); n++ )
-	{
-		if( bindInformations[n] )
-		{
-			bindInformations[n]->importedFunctionSignature->ReleaseInternal();
-
-			asDELETE(bindInformations[n], sBindInfo);
-		}
-	}
-	bindInformations.SetLength(0);
 
 	// Free declared types, including classes, typedefs, and enums
 	TArray<asCObjectType*> oldTemplateInstances = MoveTemp(templateInstances);
@@ -820,16 +652,6 @@ asIScriptFunction *asCModule::GetFunctionByName(const char *in_name) const
 				return func;
 		}
 
-		for (int i = 0, Count = importedModules.GetLength(); i < Count; ++i)
-		{
-			auto* importModule = importedModules[i];
-			{
-				auto* func = importModule->globalFunctions.FindFirst(in_name, ns);
-				if( func )
-					return func;
-			}
-		}
-
 		// Recursively search parent namespaces
 		ns = engine->GetParentNameSpace(ns);
 	}
@@ -840,52 +662,13 @@ asIScriptFunction *asCModule::GetFunctionByName(const char *in_name) const
 // interface
 asUINT asCModule::GetImportedFunctionCount() const
 {
-	return (asUINT)bindInformations.GetLength();
+	return 0;
 }
 
 // interface
 int asCModule::GetImportedFunctionIndexByDecl(const char *decl) const
 {
-	asCBuilder bld(engine, const_cast<asCModule*>(this));
-
-	// Don't write parser errors to the message callback
-	bld.silent = true;
-
-	asCScriptFunction func(engine, const_cast<asCModule*>(this), asFUNC_DUMMY);
-	bld.ParseFunctionDeclaration(0, decl, &func, false, 0, 0, defaultNamespace);
-
-	// TODO: optimize: Improve linear search
-	// Search script functions for matching interface
-	int id = -1;
-	for( asUINT n = 0; n < bindInformations.GetLength(); ++n )
-	{
-		if( func.name == bindInformations[n]->importedFunctionSignature->name &&
-			func.returnType == bindInformations[n]->importedFunctionSignature->returnType &&
-			func.parameterTypes.GetLength() == bindInformations[n]->importedFunctionSignature->parameterTypes.GetLength() )
-		{
-			bool match = true;
-			for( asUINT p = 0; p < func.parameterTypes.GetLength(); ++p )
-			{
-				if( func.parameterTypes[p] != bindInformations[n]->importedFunctionSignature->parameterTypes[p] )
-				{
-					match = false;
-					break;
-				}
-			}
-
-			if( match )
-			{
-				if( id == -1 )
-					id = n;
-				else
-					return asMULTIPLE_FUNCTIONS;
-			}
-		}
-	}
-
-	if( id == -1 ) return asNO_FUNCTION;
-
-	return id;
+	return asNO_FUNCTION;
 }
 
 // interface
@@ -916,13 +699,6 @@ asIScriptFunction *asCModule::GetFunctionByDecl(const char *decl) const
 
 	if (auto* FoundFunction = GetFunctionByDecl(ns, func))
 		return FoundFunction;
-
-	for (int i = 0, Count = importedModules.GetLength(); i < Count; ++i)
-	{
-		auto* importModule = importedModules[i];
-		if (auto* FoundFunction = importModule->GetFunctionByDecl(ns, func))
-			return FoundFunction;
-	}
 
 	return 0;
 }
@@ -1254,9 +1030,9 @@ int asCModule::AddScriptFunction(int sectionIdx, int declaredAt, int id, const a
 		func->scriptData->declaredAt = declaredAt;
 	}
 	func->parameterTypes   = params;
-	func->parameterNames   = paramNames;
-	func->inOutFlags       = inOutFlags;
-	func->defaultArgs      = defaultArgs;
+	func->CompileData->parameterNames   = paramNames;
+	func->CompileData->inOutFlags       = inOutFlags;
+	func->CompileData->defaultArgs      = defaultArgs;
 	func->objectType       = objType;
 	if( objType )
 		objType->AddRefInternal();
@@ -1324,171 +1100,37 @@ int asCModule::AddScriptFunction(asCScriptFunction *func)
 // internal
 int asCModule::AddImportedFunction(int id, const asCString &funcName, const asCDataType &returnType, const asCArray<asCDataType> &params, const asCArray<asETypeModifiers> &inOutFlags, const asCArray<asCString *> &defaultArgs, asSNameSpace *ns, const asCString &moduleName)
 {
-	asASSERT(id >= 0);
-
-	// Store the function information
-	asCScriptFunction *func = asNEW(asCScriptFunction)(engine, this, asFUNC_IMPORTED);
-	if( func == 0 )
-	{
-		// Free the default args
-		for( asUINT n = 0; n < defaultArgs.GetLength(); n++ )
-			if( defaultArgs[n] )
-				asDELETE(defaultArgs[n], asCString);
-
-		return asOUT_OF_MEMORY;
-	}
-
-	func->name           = funcName;
-	func->id             = id;
-	func->returnType     = returnType;
-	func->nameSpace      = ns;
-	func->parameterTypes = params;
-	func->inOutFlags     = inOutFlags;
-	func->defaultArgs    = defaultArgs;
-	func->objectType     = 0;
-	func->CalculateParameterOffsets();
-
-	sBindInfo *info = asNEW(sBindInfo);
-	if( info == 0 )
-	{
-		asDELETE(func, asCScriptFunction);
-		return asOUT_OF_MEMORY;
-	}
-
-	info->importedFunctionSignature = func;
-	info->boundFunctionId           = -1;
-	info->importFromModule          = moduleName;
-	bindInformations.PushLast(info);
-
-	// Add the info to the array in the engine
-	if( engine->freeImportedFunctionIdxs.GetLength() )
-		engine->importedFunctions[engine->freeImportedFunctionIdxs.PopLast()] = info;
-	else
-		engine->importedFunctions.PushLast(info);
-
 	return 0;
 }
 #endif
 
-// internal
-asCScriptFunction *asCModule::GetImportedFunction(int index) const
-{
-	return bindInformations[index]->importedFunctionSignature;
-}
-
 // interface
 int asCModule::BindImportedFunction(asUINT index, asIScriptFunction *func)
 {
-	// First unbind the old function
-	int r = UnbindImportedFunction(index);
-	if( r < 0 ) return r;
-
-	// Must verify that the interfaces are equal
-	asCScriptFunction *dst = GetImportedFunction(index);
-	if( dst == 0 ) return asNO_FUNCTION;
-
-	if( func == 0 )
-		return asINVALID_ARG;
-
-	asCScriptFunction *src = engine->GetScriptFunction(func->GetId());
-	if( src == 0 )
-		return asNO_FUNCTION;
-
-	// Verify return type
-	if( dst->returnType != src->returnType )
-		return asINVALID_INTERFACE;
-
-	if( dst->parameterTypes.GetLength() != src->parameterTypes.GetLength() )
-		return asINVALID_INTERFACE;
-
-	for( asUINT n = 0; n < dst->parameterTypes.GetLength(); ++n )
-	{
-		if( dst->parameterTypes[n] != src->parameterTypes[n] )
-			return asINVALID_INTERFACE;
-	}
-
-	bindInformations[index]->boundFunctionId = src->GetId();
-	src->AddRefInternal();
-
 	return asSUCCESS;
 }
 
 // interface
 int asCModule::UnbindImportedFunction(asUINT index)
 {
-	if( index >= bindInformations.GetLength() )
-		return asINVALID_ARG;
-
-	// Remove reference to old module
-	if( bindInformations[index] )
-	{
-		int oldFuncID = bindInformations[index]->boundFunctionId;
-		if( oldFuncID != -1 )
-		{
-			bindInformations[index]->boundFunctionId = -1;
-			engine->scriptFunctions[oldFuncID]->ReleaseInternal();
-		}
-	}
-
 	return asSUCCESS;
 }
 
 // interface
 const char *asCModule::GetImportedFunctionDeclaration(asUINT index) const
 {
-	asCScriptFunction *func = GetImportedFunction(index);
-	if( func == 0 ) return 0;
-
-	asCString *tempString = &asCThreadManager::GetLocalData()->string;
-	*tempString = func->GetDeclarationStr();
-
-	return tempString->AddressOf();
+	return 0;
 }
 
 // interface
 const char *asCModule::GetImportedFunctionSourceModule(asUINT index) const
 {
-	if( index >= bindInformations.GetLength() )
-		return 0;
-
-	return bindInformations[index]->importFromModule.AddressOf();
+	return 0;
 }
 
 // inteface
 int asCModule::BindAllImportedFunctions()
 {
-	bool notAllFunctionsWereBound = false;
-
-	// Bind imported functions
-	int c = GetImportedFunctionCount();
-	for( int n = 0; n < c; ++n )
-	{
-		asCScriptFunction *importFunc = GetImportedFunction(n);
-		if( importFunc == 0 ) return asERROR;
-
-		asCString str = importFunc->GetDeclarationStr(false, true);
-
-		// Get module name from where the function should be imported
-		const char *moduleName = GetImportedFunctionSourceModule(n);
-		if( moduleName == 0 ) return asERROR;
-
-		asCModule *srcMod = engine->GetModule(moduleName, false);
-		asIScriptFunction *func = 0;
-		if( srcMod )
-			func = srcMod->GetFunctionByDecl(str.AddressOf());
-
-		if( func == 0 )
-			notAllFunctionsWereBound = true;
-		else
-		{
-			if( BindImportedFunction(n, func) < 0 )
-				notAllFunctionsWereBound = true;
-		}
-	}
-
-	if( notAllFunctionsWereBound )
-		return asCANT_BIND_ALL_FUNCTIONS;
-
 	return asSUCCESS;
 }
 
@@ -1500,30 +1142,6 @@ int asCModule::UnbindAllImportedFunctions()
 		UnbindImportedFunction(n);
 
 	return asSUCCESS;
-}
-
-//interface
-void asCModule::ImportModule(asIScriptModule* in_module)
-{
-	asCModule* module = (asCModule*)in_module;
-	if (module != nullptr)
-	{
-		// Add outer module to import list
-		if (importedModules.IndexOf(module) == -1)
-			importedModules.PushLast(module);
-
-		// Flatten list of imports
-		for (int i = 0, Count = module->importedModules.GetLength(); i < Count; ++i)
-		{
-			auto* subImport = module->importedModules[i];
-			if (importedModules.IndexOf(subImport) == -1)
-				importedModules.PushLast(subImport);
-		}
-	}
-}
-
-void asCModule::ClearImports()
-{
 }
 
 // internal
@@ -1542,24 +1160,6 @@ asCTypeInfo *asCModule::GetType(const char *type, asSNameSpace *ns)
 
 	if (FoundType != nullptr)
 		return FoundType;
-
-	for (int i = 0, Count = importedModules.GetLength(); i < Count; ++i)
-	{
-		auto* importModule = importedModules[i];
-
-		importModule->allLocalTypes.FindAllUntil(type, [&](asCTypeInfo* Type) -> bool
-		{
-			if (Type->nameSpace == ns || ns == nullptr)
-			{
-				FoundType = Type;
-				return true;
-			}
-			return false;
-		});
-
-		if (FoundType != nullptr)
-			return FoundType;
-	}
 
 	return nullptr;
 }
@@ -1606,7 +1206,6 @@ bool asCModule::IsEmpty() const
 {
 	if( scriptFunctions.GetLength()  ) return false;
 	if( globalFunctionList.GetLength()    ) return false;
-	if( bindInformations.GetLength() ) return false;
 	if( scriptGlobalsList.GetLength()      ) return false;
 	if( classTypes.GetLength()       ) return false;
 	if( enumTypes.GetLength()        ) return false;
@@ -1744,9 +1343,7 @@ int asCModule::AddFuncDef(const asCString &funcName, asSNameSpace *ns, asCObject
 // interface
 asDWORD asCModule::SetAccessMask(asDWORD mask)
 {
-	asDWORD old = accessMask;
-	accessMask = mask;
-	return old;
+	return 0;
 }
 
 asCGlobalProperty* asCModule::GetGlobalProperty(asSNameSpace* ns, const char* prop)
@@ -1754,14 +1351,6 @@ asCGlobalProperty* asCModule::GetGlobalProperty(asSNameSpace* ns, const char* pr
 	auto* globProp = scriptGlobals.FindFirst(prop, ns);
 	if( globProp )
 		return globProp;
-
-	for (int i = 0, Count = importedModules.GetLength(); i < Count; ++i)
-	{
-		auto* importModule = importedModules[i];
-		auto* importProp = importModule->scriptGlobals.FindFirst(prop, ns);
-		if( importProp )
-			return importProp;
-	}
 
 	return nullptr;
 }
@@ -1775,18 +1364,6 @@ void asCModule::FindGlobalFunctions(const char* funcName, asSNameSpace* ns, asCA
 			if (lookForMixins != f->IsMixin())
 				return;
 			asASSERT(f->objectType == 0);
-			outFuncs.PushLast(f->id);
-		});
-	}
-
-	for (int i = 0, Count = importedModules.GetLength(); i < Count; ++i)
-	{
-		auto* importModule = importedModules[i];
-		importModule->globalFunctions.FindAll(funcName, ns, [&](asCScriptFunction* f)
-		{
-			if (lookForMixins != f->IsMixin())
-				return;
-			asASSERT( f->objectType == 0 );
 			outFuncs.PushLast(f->id);
 		});
 	}
@@ -1950,9 +1527,9 @@ void asCModule::DiffForReferenceUpdate(asCModule* OldModule, asModuleReferenceUp
 	{
 		if (Old->parameterTypes.GetLength() != New->parameterTypes.GetLength())
 			return false;
-		if (Old->parameterNames.GetLength() != New->parameterNames.GetLength())
+		if (Old->CompileData->parameterNames.GetLength() != New->CompileData->parameterNames.GetLength())
 			return false;
-		if (Old->defaultArgs.GetLength() != New->defaultArgs.GetLength())
+		if (Old->CompileData->defaultArgs.GetLength() != New->CompileData->defaultArgs.GetLength())
 			return false;
 		if (Old->traits.traits != New->traits.traits)
 			return false;
@@ -1963,43 +1540,43 @@ void asCModule::DiffForReferenceUpdate(asCModule* OldModule, asModuleReferenceUp
 		{
 			if (!IsSameDataType(Old->parameterTypes[i], New->parameterTypes[i]))
 				return false;
-			if (Old->inOutFlags[i] != New->inOutFlags[i])
+			if (Old->CompileData->inOutFlags[i] != New->CompileData->inOutFlags[i])
 				return false;
 		}
 
-		for (int i = 0, Count = Old->parameterNames.GetLength(); i < Count; ++i)
+		for (int i = 0, Count = Old->CompileData->parameterNames.GetLength(); i < Count; ++i)
 		{
-			if (Old->parameterNames[i] != New->parameterNames[i])
+			if (Old->CompileData->parameterNames[i] != New->CompileData->parameterNames[i])
 				return false;
 		}
 
-		for (int i = 0, Count = Old->defaultArgs.GetLength(); i < Count; ++i)
+		for (int i = 0, Count = Old->CompileData->defaultArgs.GetLength(); i < Count; ++i)
 		{
-			if (Old->defaultArgs[i] != nullptr)
+			if (Old->CompileData->defaultArgs[i] != nullptr)
 			{
-				if (New->defaultArgs[i] == nullptr)
+				if (New->CompileData->defaultArgs[i] == nullptr)
 					return false;
-				if (*Old->defaultArgs[i] != *New->defaultArgs[i])
+				if (*Old->CompileData->defaultArgs[i] != *New->CompileData->defaultArgs[i])
 					return false;
 			}
 			else
 			{
-				if (New->defaultArgs[i] != nullptr)
+				if (New->CompileData->defaultArgs[i] != nullptr)
 					return false;
 			}
 		}
 
-		if (Old->accessSpecifier != nullptr)
+		if (Old->GetAccessSpecifier() != nullptr)
 		{
-			if (New->accessSpecifier == nullptr)
+			if (New->GetAccessSpecifier() == nullptr)
 				return false;
 
-			if (Old->accessSpecifier->name != New->accessSpecifier->name)
+			if (Old->GetAccessSpecifier()->name != New->GetAccessSpecifier()->name)
 				return false;
 		}
 		else
 		{
-			if (New->accessSpecifier != nullptr)
+			if (New->GetAccessSpecifier() != nullptr)
 				return false;
 		}
 
@@ -2580,9 +2157,6 @@ void asCModule::UpdateReferencesInReflectionDataOnly(const asModuleReferenceUpda
 
 		moduleDependencies.Add(DependencyModule, DependencyElem.Value);
 	}
-
-	for (int i = 0, Count = importedModules.GetLength(); i < Count; ++i)
-		UpdateModule(importedModules[i]);
 }
 
 void asCModule::UpdateReferencesInScriptBytecode(const asModuleReferenceUpdateMap& UpdateMap)

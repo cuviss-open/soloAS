@@ -6,7 +6,7 @@
 
 struct FQuatType : TAngelscriptBaseStructType<FQuat>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("FQuat");
 	}
@@ -18,7 +18,7 @@ struct FQuatType : TAngelscriptBaseStructType<FQuat>
 
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		return true;
 	}
 };
@@ -30,7 +30,7 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FQuat(FAngelscriptBinds::EOrde
 	Flags.ExtraFlags |= asOBJ_BASICMATHTYPE;
 
 	auto FQuat_ = FAngelscriptBinds::ValueClass<FQuat>("FQuat", Flags);
-	FAngelscriptType::Register(MakeShared<FQuatType>());
+	FAngelscriptType::Register(FQuat_, new FQuatType());
 	FQuat_.SetTypeUserData(TBaseStructure<FQuat>::Get());
 
 	FQuat_.Constructor("void f()", [](FQuat* Address)

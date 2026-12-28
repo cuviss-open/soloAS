@@ -296,4 +296,22 @@ public:
 		Component->GetOverlappingActors(Actors, ActorClass);
 		return Actors;
 	}
+
+	/** Get the first attach parent actor that is of the specified class. Returns null if not attached to any actors of that type. */
+	UFUNCTION(ScriptCallable, Meta = (ScriptTrivial, NotAngelscriptProperty, DeterminesOutputType = "ActorClass"))
+	static AActor* GetAttachParentActorOfClass(const USceneComponent* Component, TSubclassOf<AActor> ActorClass)
+	{
+		if (ActorClass == nullptr)
+			return nullptr;
+
+		const USceneComponent* CheckComponent = Component;
+		while (CheckComponent != nullptr)
+		{
+			if (IsValid(CheckComponent->GetOwner()) && CheckComponent->GetOwner()->IsA(ActorClass))
+				return CheckComponent->GetOwner();
+			CheckComponent = CheckComponent->GetAttachParent();
+		}
+
+		return nullptr;
+	}
 };

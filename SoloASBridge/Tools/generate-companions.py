@@ -123,7 +123,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true')
     parser.add_argument('--metadata', type=Path, help='UHT SoloASBridgeNativeMetadata.json output for a release SDK')
-    parser.add_argument('--engine-minor', type=int, choices=range(4, 9))
+    parser.add_argument('--engine-minor', type=int, choices=range(4, 10))
     parser.add_argument('--engine-rules', type=Path, help='Frozen installed-engine Build.cs census')
     parser.add_argument('--caller-sources', type=Path, help='Frozen UHT companion sources for affected-function reporting')
     args = parser.parse_args()

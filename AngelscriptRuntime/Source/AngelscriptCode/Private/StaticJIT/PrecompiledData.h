@@ -233,7 +233,7 @@ struct FAngelscriptPrecompiledFunction
 
 	void InitFrom(FAngelscriptPrecompiledData& Context, class asCModule* Module, class asCScriptFunction* Function);
 
-	asCScriptFunction* Create(FAngelscriptPrecompiledData& Context, class asCModule* Module) const;
+	asCScriptFunction* Create(FAngelscriptPrecompiledData& Context, class asCModule* Module, bool bArenaAllocation) const;
 	void Process(FAngelscriptPrecompiledData& Context, asCScriptFunction* Function) const;
 
 	TSharedPtr<FAngelscriptFunctionDesc> MakeDesc() const;

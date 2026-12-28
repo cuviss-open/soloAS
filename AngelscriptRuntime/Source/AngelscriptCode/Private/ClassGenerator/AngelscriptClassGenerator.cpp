@@ -843,6 +843,19 @@ void FAngelscriptClassGenerator::Analyze(FModuleData& ModuleData, FClassData& Cl
 				break;
 			}
 
+			if (Type.bIsReference && !Type.bIsConst)
+			{
+				if (FunctionDesc->bNetFunction || FunctionDesc->bNetMulticast || FunctionDesc->bNetClient || FunctionDesc->bNetServer)
+				{
+					FAngelscriptManager::Get().ScriptCompileError(ModuleData.NewModule, FunctionDesc->LineNumber, FString::Printf(
+						TEXT("Replicated parameter %s to RPC function cannot be passed by non-const reference"), 
+						ANSI_TO_TCHAR(ParamName)));
+
+					ClassData.ReloadReq = EReloadRequirement::Error;
+					break;
+				}
+			}
+
 			FAngelscriptArgumentDesc ArgDesc;
 			ArgDesc.Type = Type;
 			ArgDesc.ArgumentName = ANSI_TO_TCHAR(ParamName);
@@ -1091,11 +1104,11 @@ void FAngelscriptClassGenerator::Analyze(FModuleData& ModuleData, FClassData& Cl
 				if (!bASReturnsVoid && !bUEReturnsVoid)
 				{
 					// If the UE return value is a float, but the script one is a double, we need to use our special extendo type for that
-					if (FunctionDesc->ReturnType.Type == FAngelscriptType::ScriptDoubleType())
+					if (FunctionDesc->ReturnType.Type == FAngelscriptType::TYPE_float64)
 					{
 						if (ParentFunction->GetReturnProperty()->IsA<FFloatProperty>())
 						{
-							FunctionDesc->ReturnType.Type = FAngelscriptType::ScriptFloatParamExtendedToDoubleType();
+							FunctionDesc->ReturnType.Type = FAngelscriptType::TYPE_FloatParamExtendedToDouble;
 							ScriptFunction->returnType.SetFloatExtendedToDouble(true);
 						}
 					}
@@ -1131,7 +1144,7 @@ void FAngelscriptClassGenerator::Analyze(FModuleData& ModuleData, FClassData& Cl
 						auto& OverrideArg = FunctionDesc->Arguments[ArgumentIndex];
 						if (!OverrideArg.Type.bIsReference
 							|| OverrideArg.Type.bIsConst != Property->HasAnyPropertyFlags(CPF_ConstParm)
-							|| !OverrideArg.Type.Type.IsValid()
+							|| !OverrideArg.Type.IsValid()
 							|| !OverrideArg.Type.Type->IsUnrealStruct())
 						{
 							bTypeMismatch = true;
@@ -1153,9 +1166,9 @@ void FAngelscriptClassGenerator::Analyze(FModuleData& ModuleData, FClassData& Cl
 						OverrideArg.ArgumentName = Property->GetName();
 
 						// If the UE parameter is a float, but the script one is a double, we need to use our special extendo type for that
-						if (OverrideArg.Type.Type == FAngelscriptType::ScriptDoubleType() && Property->IsA<FFloatProperty>())
+						if (OverrideArg.Type.Type == FAngelscriptType::TYPE_float64 && Property->IsA<FFloatProperty>())
 						{
-							OverrideArg.Type.Type = FAngelscriptType::ScriptFloatParamExtendedToDoubleType();
+							OverrideArg.Type.Type = FAngelscriptType::TYPE_FloatParamExtendedToDouble;
 							ScriptFunction->parameterTypes[ArgumentIndex].SetFloatExtendedToDouble(true);
 						}
 
@@ -1588,14 +1601,14 @@ void FAngelscriptClassGenerator::Analyze(FModuleData& ModuleData, FClassData& Cl
 			if (Property->Meta.Contains("ComposedStruct"))
 				continue;
 
-			if (!Property->PropertyType.Type.IsValid())
+			if (!Property->PropertyType.IsValid())
 				continue;
 
-			if (Property->PropertyType.Type != FAngelscriptType::GetScriptStruct())
+			if (Property->PropertyType.Type != FAngelscriptType::TYPE_UStruct)
 				continue;
 
                                                                                             
-			auto StructData = GetClassDesc(TypeScopeIdentity(Property->PropertyType.ScriptClass));
+			auto StructData = GetClassDesc(TypeScopeIdentity(Property->PropertyType.ScriptType));
                                                                                           
 			if (!StructData.IsValid())
 				continue;
@@ -2321,10 +2334,10 @@ void FAngelscriptClassGenerator::AddReloadDependency(FReloadPropagation* Source,
 		AddReloadDependency(Source, SubType);
 
 	// Types that don't have a script class will never reload
-	if (Type.ScriptClass == nullptr || !(Type.ScriptClass->GetFlags() & asOBJ_SCRIPT_OBJECT))
+	if (Type.ScriptType == nullptr || !(Type.ScriptType->GetFlags() & asOBJ_SCRIPT_OBJECT))
 		return;
 
-	AddReloadDependency(Source, Type.ScriptClass);
+	AddReloadDependency(Source, Type.ScriptType);
 }
 
 void FAngelscriptClassGenerator::AddReloadDependency(FReloadPropagation* Source, asITypeInfo* TypeInfo)
@@ -2889,7 +2902,7 @@ void FAngelscriptClassGenerator::PerformReload(bool bFullReload)
 		}
 
 		// Force a garbage collection step if we reinstanced any classes, so we don't litter with old instances
-		if (bReinstancingAny)
+		if (bReinstancingAny && GEngine != nullptr)
 			GEngine->ForceGarbageCollection(true);
 
 		// If we've created any dynamic subsystem classes, inform subsystem collections
@@ -2913,7 +2926,7 @@ void FAngelscriptClassGenerator::PerformReload(bool bFullReload)
 					{
 						for (const TWeakObjectPtr<UClass>& Subsystem : AddedSubsystems)
 							if (UClass* Class = Subsystem.Get())
-								if (!Class->HasAnyClassFlags(CLASS_NewerVersionExists))
+								if (!Class->HasAnyClassFlags(CLASS_NewerVersionExists) && GetAngelscriptClassScriptType(Class) != nullptr)
 									FSubsystemCollectionBase::ActivateExternalSubsystem(Class);
 						SoloASBridge::Compat::OnPostEngineInit().Remove(*Handle);
 					});
@@ -3581,18 +3594,18 @@ UClass* FAngelscriptClassGenerator::ResolveCodeSuperForProperty(const FAngelscri
                                                                                                              
 #endif
 		while (ClassOfProperty != nullptr
-			&& GetAngelscriptClassScriptType(ClassOfProperty) != nullptr)
+			&& !ClassOfProperty->HasAnyClassFlags(CLASS_Native) && GetAngelscriptClassScriptType(ClassOfProperty) != nullptr)
                                                                                                            
 			ClassOfProperty = ClassOfProperty->GetSuperClass();
 		return ClassOfProperty;
 	}
 
-	if (Usage.ScriptClass != nullptr)
+	if (Usage.ScriptType != nullptr)
 	{
 		FModuleData* ModuleData = nullptr;
 		FClassData* ClassData = nullptr;
 		FDelegateData* DelegateData = nullptr;
-		GetDataFor(Usage.ScriptClass, ModuleData, ClassData, DelegateData);
+		GetDataFor(Usage.ScriptType, ModuleData, ClassData, DelegateData);
 
 		if (ClassData != nullptr)
 			return ClassData->NewClass->CodeSuperClass;
@@ -3918,9 +3931,9 @@ void FAngelscriptClassGenerator::DoFullReloadClass(FModuleData& ModuleData, FCla
 
 		// Record which argument was the mixin argument
 		if (ScriptFunction->traits.GetTrait(asTRAIT_MIXIN)
-			&& ScriptFunction->parameterNames.GetLength() >= 1)
+			&& ScriptFunction->CompileData->parameterNames.GetLength() >= 1)
 		{
-			FString MixinArgumentName =  ANSI_TO_TCHAR(ScriptFunction->parameterNames[0].AddressOf());
+			FString MixinArgumentName =  ANSI_TO_TCHAR(ScriptFunction->CompileData->parameterNames[0].AddressOf());
 			NewFunction->SetMetaData(NAME_Function_MixinArgument, *MixinArgumentName);
 			NewFunction->SetMetaData(NAME_Function_DefaultToSelf, *MixinArgumentName);
 		}
@@ -4044,7 +4057,7 @@ void FAngelscriptClassGenerator::DoFullReloadClass(FModuleData& ModuleData, FCla
 				// No existing world context, generate a fake one
 				FAngelscriptArgumentDesc ArgDesc;
 				ArgDesc.ArgumentName = TEXT("_World_Context");
-				ArgDesc.Type.Type = FAngelscriptType::GetByClass(UObject::StaticClass());
+				ArgDesc.Type = FAngelscriptTypeUsage::FromClass(UObject::StaticClass());
 
 				FProperty* Prop = AddFunctionArgument(NewFunction, ArgDesc, false);
                                                                                                                                   
@@ -5091,32 +5104,37 @@ void FAngelscriptClassGenerator::DoSoftReload(FModuleData& ModuleData, FClassDat
 		virtual bool NeedCopy(const FAngelscriptTypeUsage& Usage) const override { return true; }
 		virtual void CopyValue(const FAngelscriptTypeUsage& Usage, void* SourcePtr, void* DestinationPtr) const
 		{
-			Usage.UnrealProperty->CopyCompleteValue(DestinationPtr, SourcePtr);
+			FProperty* UnrealProperty = (FProperty*)Usage.ScriptType;
+			UnrealProperty->CopyCompleteValue(DestinationPtr, SourcePtr);
 		}
 
 		virtual bool CanCompareForHotReload(const FAngelscriptTypeUsage& Usage) const override { return true; }
 		virtual bool IsValueEqualForHotReload(const FAngelscriptTypeUsage& Usage, void* SourcePtr, void* DestinationPtr) const override
 		{
-			return Usage.UnrealProperty->Identical(SourcePtr, DestinationPtr);
+			FProperty* UnrealProperty = (FProperty*)Usage.ScriptType;
+			return UnrealProperty->Identical(SourcePtr, DestinationPtr);
 		}
 
 		virtual bool CanConstruct(const FAngelscriptTypeUsage& Usage) const override { return true; }
 		virtual bool NeedConstruct(const FAngelscriptTypeUsage& Usage) const override { return true; }
 		virtual void ConstructValue(const FAngelscriptTypeUsage& Usage, void* DestinationPtr) const override
 		{
-			Usage.UnrealProperty->InitializeValue(DestinationPtr);
+			FProperty* UnrealProperty = (FProperty*)Usage.ScriptType;
+			UnrealProperty->InitializeValue(DestinationPtr);
 		}
 
 		virtual int32 GetValueSize(const FAngelscriptTypeUsage& Usage) const override
 		{
-			return Usage.UnrealProperty->GetSize();
+			FProperty* UnrealProperty = (FProperty*)Usage.ScriptType;
+			return UnrealProperty->GetSize();
 		}
 
 		virtual bool CanDestruct(const FAngelscriptTypeUsage& Usage) const override { return true; }
 		virtual bool NeedDestruct(const FAngelscriptTypeUsage& Usage) const override { return true; }
 		virtual void DestructValue(const FAngelscriptTypeUsage& Usage, void* DestinationPtr) const override
 		{
-			Usage.UnrealProperty->DestroyValue(DestinationPtr);
+			FProperty* UnrealProperty = (FProperty*)Usage.ScriptType;
+			UnrealProperty->DestroyValue(DestinationPtr);
 		}
 	};
 
@@ -5136,9 +5154,9 @@ void FAngelscriptClassGenerator::DoSoftReload(FModuleData& ModuleData, FClassDat
 		int IgnoreBeforeOffset = 0;
 		FString NamePrefix;
 
-		static TSharedPtr<FAngelscriptType> GetRawUnrealPropertyType()
+		static FAngelscriptType* GetRawUnrealPropertyType()
 		{
-			static TSharedPtr<FAngelscriptType> Type = MakeShared<FRawUnrealPropertyType>();
+			static FAngelscriptType* Type = new FRawUnrealPropertyType();
 			return Type;
 		}
 
@@ -5200,7 +5218,7 @@ void FAngelscriptClassGenerator::DoSoftReload(FModuleData& ModuleData, FClassDat
 					if (!Type.IsValid())
 					{
 						Type.Type = GetRawUnrealPropertyType();
-						Type.UnrealProperty = Property;
+						Type.ScriptType = (asCTypeInfo*)Property; // NB: Illegal cast, but relies on FRawUnrealPropertyType casting it back
 					}
 
 					if (Property->ArrayDim == 1)
@@ -5614,11 +5632,11 @@ void FAngelscriptClassGenerator::SoftReloadFunction(UFunction* Function)
 
 void FAngelscriptClassGenerator::SoftReloadType(FAngelscriptTypeUsage& Usage)
 {
-	if (Usage.ScriptClass != nullptr)
+	if (Usage.ScriptType != nullptr)
 	{
-		asITypeInfo** NewType = UpdatedScriptTypeMap.Find(Usage.ScriptClass);
+		asITypeInfo** NewType = UpdatedScriptTypeMap.Find(Usage.ScriptType);
 		if (NewType != nullptr)
-			Usage.ScriptClass = *NewType;
+			Usage.ScriptType = (asCTypeInfo*)*NewType;
 	}
 
 	for (auto& SubType : Usage.SubTypes)
@@ -6370,7 +6388,20 @@ void FAngelscriptClassGenerator::VerifyClass(FModuleData& ModuleData, TSharedPtr
 
 				if (ParentComponentProperty != nullptr && ParentComponent != nullptr)
 				{
-					if (!ParentComponent->IsA<USceneComponent>())
+					if (ParentComponent == ChildComponent)
+					{
+						int LineNumber = ClassDesc->LineNumber;
+						auto PropDesc = ClassDesc->GetProperty(DefComp.ComponentName.ToString());
+						if (PropDesc.IsValid())
+							LineNumber = PropDesc->LineNumber;
+
+						FAngelscriptManager::Get().ScriptCompileError(
+							ModuleData.NewModule, LineNumber,
+							FString::Printf(TEXT("Component %s cannot be attached to itself."),
+								*DefComp.ComponentName.ToString()), true);
+						ModuleData.NewModule->bModuleSwapInError = true;
+					}
+					else if (!ParentComponent->IsA<USceneComponent>())
 					{
 						int LineNumber = ClassDesc->LineNumber;
 						auto PropDesc = ClassDesc->GetProperty(DefComp.ComponentName.ToString());

@@ -44,7 +44,7 @@ def render(symbols, catalog, target_guard, family='Standalone'):
     namespace_name = 'AutoBindOwnedPlan_' + module_suffix
     value = plan(symbols, catalog)
     text = json.dumps(value, sort_keys=True, separators=(',', ':'))
-    game = plan([s for s in symbols if target_guard(s) is None], catalog)
+    game = plan([s for s in symbols if target_guard(s) in (None, '!WITH_EDITOR')], catalog)
     game_text = json.dumps(game, sort_keys=True, separators=(',', ':'))
     guards = {s.get('id', mc.identity(s)): target_guard(s) for s in symbols}
     lines = [
@@ -122,6 +122,8 @@ def render(symbols, catalog, target_guard, family='Standalone'):
               '});']
     if not game['entries']:
         lines = ['#if WITH_EDITOR'] + lines + ['#endif']
+    elif value['entries'] and all(guards[e['id']] == '!WITH_EDITOR' for e in value['entries']):
+        lines = ['#if !WITH_EDITOR'] + lines + ['#endif']
     return lines
 
 

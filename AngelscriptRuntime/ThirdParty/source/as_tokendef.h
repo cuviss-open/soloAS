@@ -43,7 +43,7 @@
 
 BEGIN_AS_NAMESPACE
 
-enum eTokenType
+enum eTokenType : uint8
 {
 	ttUnrecognizedToken,
 

@@ -8,14 +8,14 @@
 
 struct FRandomStreamType : TAngelscriptBaseStructType<FRandomStream>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("FRandomStream");
 	}
 
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		return true;
 	}
 };
@@ -26,7 +26,7 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FRandomStream(FAngelscriptBind
 	Flags.bPOD = true;
 
 	auto FRandomStream_ = FAngelscriptBinds::ValueClass<FRandomStream>("FRandomStream", Flags);
-	FAngelscriptType::Register(MakeShared<FRandomStreamType>());
+	FAngelscriptType::Register(FRandomStream_, new FRandomStreamType());
 	FRandomStream_.SetTypeUserData(TBaseStructure<FRandomStream>::Get());
 
 	FRandomStream_.Constructor("void f()", [](FRandomStream* Address)

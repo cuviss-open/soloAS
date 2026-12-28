@@ -433,7 +433,7 @@ struct FInterfaceType final : TAngelscriptPODPropertyType<FInterfaceProperty>
     asITypeInfo* ScriptType;
     FInterfaceType(UClass* InInterface, FString InName, asITypeInfo* InScriptType)
         : Interface(InInterface), Name(MoveTemp(InName)), ScriptType(InScriptType) {}
-    FString GetAngelscriptTypeName() const override { return Name; }
+    FString GetAngelscriptTypeName(const FAngelscriptTypeUsage&) const override { return Name; }
     UClass* GetClass(const FAngelscriptTypeUsage&) const override { return Interface; }
     asITypeInfo* GetAngelscriptTypeInfo(const FAngelscriptTypeUsage&) const override { return ScriptType; }
     bool MatchesProperty(const FAngelscriptTypeUsage&, const FProperty* Property, EPropertyMatchType) const override
@@ -476,6 +476,7 @@ FScriptInterface MakeInterfaceValue(UObject* Object, UClass* Interface)
 }
 
 TMap<UClass*, TSharedRef<FAngelscriptType>> ActiveInterfaceTypes;
+TMap<FString, TSharedRef<FAngelscriptType>> InterfaceAliasTypes;
 
 void BindInterfaceValue(UClass* Class, const FString& Name)
 {
@@ -506,8 +507,8 @@ void BindInterfaceValue(UClass* Class, const FString& Name)
                 MakeInterfaceValue(static_cast<UObject*>(Generic->GetArgObject(0)), Interface));
         }, Class);
     auto Type = MakeShared<FInterfaceType>(Class, Name, Binds.GetTypeInfo());
-    if (FAngelscriptType::GetByClass(Class).IsValid()) FAngelscriptType::RegisterAlias(Name, Type);
-    else FAngelscriptType::Register(Type);
+    FAngelscriptType::Register(Binds, &Type.Get());
+    InterfaceAliasTypes.Add(Name, Type);
     ActiveInterfaceTypes.Add(Class, Type);
     static const bool bFinderRegistered = []
     {
@@ -516,7 +517,7 @@ void BindInterfaceValue(UClass* Class, const FString& Name)
             const auto* Interface = CastField<FInterfaceProperty>(Property);
             const auto* Active = Interface ? ActiveInterfaceTypes.Find(Interface->InterfaceClass) : nullptr;
             if (!Active) return false;
-            Usage.Type = *Active;
+            Usage.Type = &Active->Get();
             return true;
         });
         return true;
@@ -568,8 +569,14 @@ int32 CloseBrace(const FString& Code, int32 Open)
 UClass* Resolve(const FString& Name)
 {
     if (const FInterface* Definition = FindInterface(Name)) return Definition->Class.Get();
-    const auto Type = FAngelscriptType::GetByAngelscriptTypeName(Name);
-    UClass* Class = Type.IsValid() ? Type->GetClass(FAngelscriptTypeUsage::DefaultUsage) : nullptr;
+    if (const auto* Alias = InterfaceAliasTypes.Find(Name))
+    {
+        UClass* Class = Alias->Get().GetClass(FAngelscriptTypeUsage());
+        return Class && Class->HasAnyClassFlags(CLASS_Interface) ? Class : nullptr;
+    }
+    asIScriptEngine* Engine = FAngelscriptManager::Get().GetScriptEngine();
+    const FAngelscriptTypeUsage Usage = Engine ? FAngelscriptTypeUsage::FromTypeId(Engine->GetTypeIdByDecl(TCHAR_TO_ANSI(*Name))) : FAngelscriptTypeUsage();
+    UClass* Class = Usage.IsValid() ? Usage.GetClass() : nullptr;
     return Class && Class->HasAnyClassFlags(CLASS_Interface) ? Class : nullptr;
 }
 
@@ -588,7 +595,22 @@ bool ParseType(FString Name, FAngelscriptTypeUsage& Usage, FString& Error)
     Usage.bIsReference = Name.Contains(TEXT("&"));
     Name = Name.Replace(TEXT("&inout"), TEXT("")).Replace(TEXT("&out"), TEXT(""))
         .Replace(TEXT("&in"), TEXT("")).Replace(TEXT("&"), TEXT("")).Replace(TEXT("*"), TEXT("")).TrimStartAndEnd();
-    Usage.Type = FAngelscriptType::GetByAngelscriptTypeName(Name);
+    if (const auto* Alias = InterfaceAliasTypes.Find(Name))
+    {
+        Usage.Type = &Alias->Get();
+    }
+    else if (asIScriptEngine* Engine = FAngelscriptManager::Get().GetScriptEngine())
+    {
+        const int32 TypeId = Engine->GetTypeIdByDecl(TCHAR_TO_ANSI(*Name));
+        if (TypeId >= 0)
+        {
+            const bool bWasConst = Usage.bIsConst;
+            const bool bWasRef = Usage.bIsReference;
+            Usage = FAngelscriptTypeUsage::FromTypeId(TypeId);
+            Usage.bIsConst = bWasConst;
+            Usage.bIsReference = bWasRef;
+        }
+    }
     if (!Usage.IsValid() || !Usage.CanCreateProperty())
     {
         Error = FString::Printf(TEXT("Interface signature type '%s' has no reflected property codec."), *Name);
@@ -841,7 +863,8 @@ bool Create(const FString& Name, const FString& Parent, const FString& Source, c
     if (const auto* Version = InterfaceVersions.Find(ScriptName))
     {
         Interfaces.Add(Name, *Version);
-        FAngelscriptType::RegisterAlias(Name, FAngelscriptType::GetByAngelscriptTypeName(ScriptName).ToSharedRef());
+        if (const auto* ExistingAlias = InterfaceAliasTypes.Find(ScriptName))
+            InterfaceAliasTypes.Add(Name, *ExistingAlias);
         Version->Get().Source = Source;
         for (const FMethod& Method : Methods)
             *Version->Get().Methods.FindByPredicate([&](const FMethod& Other) { return Other.Name == Method.Name; }) = Method;
@@ -891,7 +914,8 @@ bool Create(const FString& Name, const FString& Parent, const FString& Source, c
     Class->Bind();
     Class->StaticLink(true);
     BindInterfaceValue(Class, ScriptName);
-    FAngelscriptType::RegisterAlias(Name, FAngelscriptType::GetByAngelscriptTypeName(ScriptName).ToSharedRef());
+    if (const auto* ExistingAlias = InterfaceAliasTypes.Find(ScriptName))
+        InterfaceAliasTypes.Add(Name, *ExistingAlias);
     auto Binds = FAngelscriptBinds::ExistingClass(ScriptName);
     for (const FMethod& Method : Methods)
         Binds.GenericMethod(Method.Declaration + TEXT(" const"), &Invoke, Class->FindFunctionByName(FName(*Method.Name)));
@@ -1398,6 +1422,11 @@ void Rewrite(FAngelscriptPreprocessor& P)
 }
 }
 TSharedRef<FJsonObject> ExportInterfaceSchema() { return ExportSchema(); }
+UClass* FindRegisteredScriptInterfaceClass(const FString& Name)
+{
+    return Resolve(Name);
+}
+
 bool IsProviderRegistered() { return ProviderHandle.IsValid(); }
 static FDelegateHandle DebugAliasHandle;
 void Start()

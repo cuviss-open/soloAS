@@ -292,11 +292,11 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_ParallelFor_GlobalFunction(sta
 // === FParallelForControlInfo ================================================
 struct FManualAngelscriptType_FParallelForControlInfo : TManualCppType<FParallelForControlInfo>
 {
-	FString GetAngelscriptTypeName() const override { return TEXT("FParallelForControlInfo"); }
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override { return TEXT("FParallelForControlInfo"); }
 
-	bool GetCppForm(const FAngelscriptTypeUsage&, FCppForm& OutCppForm) const override
+	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		OutCppForm.CppHeader = TEXT("#include \"Tasks/Bind_TaskSystem.h\"");
 		return true;
 	}
@@ -307,7 +307,7 @@ AS_FORCE_LINK FAngelscriptBinds::FBind Bind_FParallelForControlInfo_Declaration(
 	FBindFlags Flags;
 	Flags.bPOD = false;
 	FAngelscriptBinds ThisBind = FAngelscriptBinds::ValueClass<FParallelForControlInfo>("FParallelForControlInfo", Flags);
-	FAngelscriptType::Register(MakeShared<FManualAngelscriptType_FParallelForControlInfo>());
+	FAngelscriptType::Register(ThisBind, new FManualAngelscriptType_FParallelForControlInfo());
 	FAngelscriptDocs::AddUnrealDocumentationForType(ThisBind.GetTypeId(), TEXT("Num ; number of calls of Body; Body(0), Body(1)....Body(Num - 1)\n"
 	"MinBatchSize ; Minimum Size of a Batch (will only launch DivUp(Num, MinBatchSize) Workers\n"
 	"Flags ; Used to customize the behavior of the ParallelFor if needed."));

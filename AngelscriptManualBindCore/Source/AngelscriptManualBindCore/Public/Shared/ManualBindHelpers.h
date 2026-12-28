@@ -237,13 +237,13 @@ struct TManualCppType_WithoutConstruct_WithoutCopy : public FAngelscriptType
 #define MANUAL_DETAIL_DECLARE_PLAIN_TYPE(TypeToBind, TypeTemplate) \
 	struct FManualAngelscriptType_##TypeToBind : AngelscriptAutoBind::Foundation::TNativeStructType<TypeToBind, TypeTemplate<TypeToBind>> \
 	{ \
-		virtual FString GetAngelscriptTypeName() const override \
+		virtual FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override \
 		{ \
 			return TEXT(#TypeToBind); \
 		} \
 		virtual bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override \
 		{ \
-			OutCppForm.CppType = GetAngelscriptTypeName(); \
+			OutCppForm.CppType = GetAngelscriptTypeName(Usage); \
 			return true; \
 		} \
 	};
@@ -258,7 +258,7 @@ struct TManualCppType_WithoutConstruct_WithoutCopy : public FAngelscriptType
 		Flags.bPOD = false; \
 		FAngelscriptBinds ThisBind = FAngelscriptBinds::ValueClass<TypeToBind>(#TypeToBind, Flags); \
 		AngelscriptAutoBind::Foundation::GetNativeStruct<TypeToBind>(TEXT(#TypeToBind)); \
-		FAngelscriptType::Register(MakeShared<FManualAngelscriptType_##TypeToBind>()); \
+		FAngelscriptType::Register(ThisBind, new FManualAngelscriptType_##TypeToBind()); \
 		FAngelscriptDocs::AddUnrealDocumentationForType(ThisBind.GetTypeId(), TEXT(Documentation)); \
 	});
 

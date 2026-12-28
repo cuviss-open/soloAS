@@ -270,7 +270,7 @@ int asCGeneric::GetArgTypeId(asUINT arg, asDWORD *flags) const
 
 	if( flags )
 	{
-		*flags = sysFunction->inOutFlags[arg];
+		*flags = sysFunction->CompileData->inOutFlags[arg];
 		*flags |= sysFunction->parameterTypes[arg].IsReadOnly() ? asTM_CONST : 0;
 	}
 

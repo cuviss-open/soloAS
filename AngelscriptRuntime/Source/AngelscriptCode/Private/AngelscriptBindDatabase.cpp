@@ -17,6 +17,7 @@ void FAngelscriptBindDatabase::Serialize(FArchive& Archive)
 {
 	Archive << Structs;
 	Archive << Classes;
+	Archive << Delegates;
 	Archive << BindDatabaseNamingData;
 }
 
@@ -24,6 +25,7 @@ void FAngelscriptBindDatabase::Clear()
 {
 	Structs.Empty();
 	Classes.Empty();
+	Delegates.Empty();
 	BindingNameUnrealPaths.Empty();
 	BindDatabaseNamingData.Empty();
 }

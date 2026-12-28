@@ -8,7 +8,7 @@
 
 struct FVector2DType : TAngelscriptBaseStructType<FVector2D>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("FVector2D");
 	}
@@ -70,7 +70,7 @@ struct FVector2DType : TAngelscriptBaseStructType<FVector2D>
 
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		return true;
 	}
 };
@@ -82,7 +82,7 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FVector2D(FAngelscriptBinds::E
 	Flags.ExtraFlags |= asOBJ_BASICMATHTYPE;
 
 	auto FVector2D_ = FAngelscriptBinds::ValueClass<FVector2D>("FVector2D", Flags);
-	FAngelscriptType::Register(MakeShared<FVector2DType>());
+	FAngelscriptType::Register(FVector2D_, new FVector2DType());
 	FVector2D_.SetTypeUserData(TBaseStructure<FVector2D>::Get());
 
 	FVector2D_.Constructor("void f(float64 X, float64 Y)", [](FVector2D* Address, double X, double Y)

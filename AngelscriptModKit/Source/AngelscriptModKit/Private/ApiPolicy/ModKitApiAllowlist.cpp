@@ -347,8 +347,8 @@ namespace
 		if (!IsValid(Class) || !Class->HasAnyClassFlags(CLASS_CompiledFromBlueprint)) return false;
 		if (!bPropertyOwner)
 		{
-			const auto Registered = FAngelscriptType::GetByClass(Class);
-			if (!Registered.IsValid() || Registered->GetClass(FAngelscriptTypeUsage()) != Class) return false;
+			const FAngelscriptTypeUsage Registered = FAngelscriptTypeUsage::FromClass(Class);
+			if (!Registered.IsValid() || Registered.GetClass() != Class) return false;
 		}
 		const FString LivePath = Class->GetPathName();
 		if (!LivePath.StartsWith(TEXT("/")) || !LivePath.EndsWith(TEXT("_C"))) return false;
@@ -403,8 +403,10 @@ namespace
 					if (Asset.EndsWith(TEXT("_C"))) Asset.LeftChopInline(2);
 					// Carrier metadata is AS-declarable. Only the native type registry
 					// populated by Extensions can attest which class a view represents.
-					const auto Registered = FAngelscriptType::GetByAngelscriptTypeName(View);
-					UClass* RegisteredClass = Registered.IsValid() ? Registered->GetClass(FAngelscriptTypeUsage()) : nullptr;
+					auto* ScriptEngine = FAngelscriptManager::Get().GetScriptEngine();
+					const int32 RegisteredTypeId = ScriptEngine ? ScriptEngine->GetTypeIdByDecl(TCHAR_TO_UTF8(*View)) : asINVALID_TYPE;
+					const FAngelscriptTypeUsage Registered = RegisteredTypeId >= 0 ? FAngelscriptTypeUsage::FromTypeId(RegisteredTypeId) : FAngelscriptTypeUsage();
+					UClass* RegisteredClass = Registered.IsValid() ? Registered.GetClass() : nullptr;
 					if (!IsValid(RegisteredClass) || !RegisteredClass->HasAnyClassFlags(CLASS_CompiledFromBlueprint)
 						|| ClassPath != Asset + TEXT("_C")
 						|| !MatchesBlueprintSourceIdentity(RegisteredClass, ClassPath)
@@ -435,7 +437,7 @@ namespace
 			{
 				Prepared = ActiveScript->ReloadNewModule;
 				if (Prepared && (Prepared->ReloadOldModule != ActiveScript
-					|| UTF8_TO_TCHAR(Prepared->baseModuleName.AddressOf()) != ModuleName)) return false;
+					|| UTF8_TO_TCHAR(Prepared->GetBaseModuleName().AddressOf()) != ModuleName)) return false;
 			}
 			else
 			{
@@ -443,7 +445,7 @@ namespace
 				for (asUINT Index = 0; Index < Engine->GetModuleCount(); ++Index)
 				{
 					auto* Module = static_cast<asCModule*>(Engine->GetModuleByIndex(Index));
-					if (UTF8_TO_TCHAR(Module->baseModuleName.AddressOf()) != ModuleName) continue;
+					if (UTF8_TO_TCHAR(Module->GetBaseModuleName().AddressOf()) != ModuleName) continue;
 					if (Prepared) return false;
 					Prepared = Module;
 				}
@@ -497,10 +499,11 @@ namespace
 					Ancestors.Add(Current);
 					const FString Owner = UTF8_TO_TCHAR(Current->GetName());
 					if (!Owner.StartsWith(TEXT("__SoloASBlueprint_"))) continue;
-					const auto Registered = FAngelscriptType::GetByAngelscriptTypeName(Owner);
-					UClass* RegisteredClass = Registered.IsValid() ? Registered->GetClass(FAngelscriptTypeUsage()) : nullptr;
+					const int32 RegisteredTypeId = Engine ? Engine->GetTypeIdByDecl(TCHAR_TO_UTF8(*Owner)) : asINVALID_TYPE;
+					const FAngelscriptTypeUsage Registered = RegisteredTypeId >= 0 ? FAngelscriptTypeUsage::FromTypeId(RegisteredTypeId) : FAngelscriptTypeUsage();
+					UClass* RegisteredClass = Registered.IsValid() ? Registered.GetClass() : nullptr;
 					if (!IsValid(RegisteredClass) || !RegisteredClass->HasAnyClassFlags(CLASS_CompiledFromBlueprint)
-						|| Registered->GetAngelscriptTypeInfo(FAngelscriptTypeUsage::DefaultUsage) != Current) return false;
+						|| Registered.ScriptType != Current) return false;
 					// A parent view can have been imported by another module. Its native
 					// registration, not this module's import list, attests the identity.
 					FString Asset;
@@ -558,8 +561,8 @@ namespace
 								if (!TryGetBlueprintSourceIdentity(OwnerClass, StableOwner, true)) return false;
 								if (!StableOwner.EndsWith(TEXT("_C"))) return false;
 								StableOwner.LeftChopInline(2);
-								const auto OwnerType = FAngelscriptType::GetByClass(OwnerClass);
-								RawOwner = OwnerType.IsValid() ? OwnerType->GetAngelscriptTypeName()
+								const FAngelscriptTypeUsage OwnerUsage = FAngelscriptTypeUsage::FromClass(OwnerClass);
+								RawOwner = OwnerUsage.IsValid() ? OwnerUsage.GetAngelscriptTypeName()
 									: TEXT("__SoloASBlueprint_") + FMD5::HashAnsiString(*OwnerClass->GetPathName());
 							}
 							else if (OwnerClass) RawOwner = FAngelscriptType::GetBoundClassName(OwnerClass);

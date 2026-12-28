@@ -130,6 +130,25 @@ namespace UnrealBuildTool.Rules
                 "7014020bf4283c29078f35b10ed35942e28d52cd67c41d82f18e64e4ccf73ba7",
                 "7946e0a8765e0d45ac55f3a691a303e9334a25f7b1b59bcf1ca285b203824b34",
                 "f4518406f1c924d6235e12960d1ce0f33ae3d100354cad540aae810748beb32d"
+            },
+            // Runtime d806f064 (UE-AS fork f62dffb7): asEFuncType int8 underlying type,
+            // legacy module import removal, and as_context cleanup; SDK layouts and
+            // execution scopes are unchanged.
+            new[] {
+                "6f7df8161ec60b85027e7320cc80db98ada1350e12b539f0eb2c613fef46fa2c",
+                "0d74cff40280e493c4a62d9a82c7e726664b11ca17932c08ebec82d3a0d6fb0b",
+                "ad62c107ba1ccce985320441ee81fb718a5982567fae41d5eaef73b18ab3bb92",
+                "d71fe4b3a90367fa0db41d709a93df7900c7dbe28c85ff5b87b3b4abd3f5c599",
+                "ec02dd91ca715e53b7d112bac8fa78401f8b4a1a80c80966a626d04135de45dc"
+            },
+            // Runtime d11fd6b0 (UE 5.9 bring-up): asFunctionPtr<asGENFUNC_t> 64-bit
+            // pointer cast adjustment; SDK layouts and execution scopes are unchanged.
+            new[] {
+                "a4887ec1b897d445d7a38a5c06afedc1d42c9dd338ff304925dbd5ca3532c41d",
+                "0d74cff40280e493c4a62d9a82c7e726664b11ca17932c08ebec82d3a0d6fb0b",
+                "ad62c107ba1ccce985320441ee81fb718a5982567fae41d5eaef73b18ab3bb92",
+                "d71fe4b3a90367fa0db41d709a93df7900c7dbe28c85ff5b87b3b4abd3f5c599",
+                "ec02dd91ca715e53b7d112bac8fa78401f8b4a1a80c80966a626d04135de45dc"
             }
         };
 

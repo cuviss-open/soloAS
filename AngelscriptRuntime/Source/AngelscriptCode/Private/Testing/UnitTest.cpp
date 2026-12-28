@@ -329,9 +329,6 @@ void RunOneUnitTest(FAngelscriptTest& T)
 	{
 		UGameViewportClient* TestViewport = NewObject<UGameViewportClient>(GEngine);
 		TestViewport->Init(*WorldContext, GameInstance, /*bCreateNewAudioDevice*/false);
-
-		TSharedRef<SOverlay> TestOverlay = SNew(SOverlay);
-		TestViewport->SetViewportOverlayWidget(nullptr, TestOverlay);
 		WorldContext->GameViewport = TestViewport;
 	}
 

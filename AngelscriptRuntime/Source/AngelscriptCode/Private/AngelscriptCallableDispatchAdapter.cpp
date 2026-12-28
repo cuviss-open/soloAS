@@ -189,7 +189,7 @@ void DispatchReflectedCallable(
         if (ReturnValue && Record->SkippedReturnSize)
         {
             FMemory::Memzero(ReturnValue, Record->SkippedReturnSize);
-            if (!Record->SkippedReturnType.bIsReference && Record->SkippedReturnType.Type.IsValid()
+            if (!Record->SkippedReturnType.bIsReference && Record->SkippedReturnType.Type != nullptr
                 && Record->SkippedReturnType.NeedConstruct())
                 Record->SkippedReturnType.ConstructValue(ReturnValue);
         }

@@ -613,20 +613,7 @@ asPWORD asCScriptEngine::GetEngineProperty(asEEngineProp property) const
 // interface
 asIScriptFunction *asCScriptEngine::CreateDelegate(asIScriptFunction *func, void *obj)
 {
-	if( func == 0 || obj == 0 )
-		return 0;
-
-	// The function must be a class method
-	asITypeInfo *type = func->GetObjectType();
-	if( type == 0 )
-		return 0;
-
-	// The object type must allow handles
-	if( (type->GetFlags() & asOBJ_REF) == 0 || (type->GetFlags() & (asOBJ_SCOPED | asOBJ_NOHANDLE)) )
-		return 0;
-
-	// Create the delegate the same way it would be created by the scripts
-	return AS_NAMESPACE_QUALIFIER CreateDelegate(static_cast<asCScriptFunction*>(func), obj);
+	return 0;
 }
 
 asCScriptEngine::asCScriptEngine()
@@ -687,8 +674,6 @@ asCScriptEngine::asCScriptEngine()
 
 	initialContextStackSize = 1024;      // 4 KB (1024 * sizeof(asDWORD)
 
-
-	typeIdSeqNbr      = 0;
 	defaultAccessMask = 0xFFFFFFFF; // All bits set so that built-in functions/types will be available to all modules
 
 	msgCallback = 0;
@@ -711,7 +696,9 @@ asCScriptEngine::asCScriptEngine()
 	scriptFunctions.PushLast(0);
 
 	// Reserve the first typeIds for the primitive types
-	typeIdSeqNbr = asTYPEID_FLOAT64 + 1;
+#if WITH_EDITOR
+	typeIdSeqNbr = asTYPEID_LAST_PRIMITIVE + 1;
+#endif
 
 	// Make sure typeId for the built-in primitives are defined according to asETypeIdFlags
 	asASSERT( GetTypeIdFromDataType(asCDataType::CreatePrimitive(ttVoid,   false)) == asTYPEID_VOID   );
@@ -802,7 +789,11 @@ asCScriptEngine::~asCScriptEngine()
 	if( refCount.get() > 0 )
 		WriteMessage("", 0, 0, asMSGTYPE_ERROR, TXT_ENGINE_REF_COUNT_ERROR_DURING_SHUTDOWN);
 
+#if WITH_EDITOR
 	mapTypeIdToTypeInfo.Reset();
+#else
+	typeIdToTypeInfo.Reset();
+#endif
 
 	for( asUINT n = 0; n < registeredGlobalProps.GetLength(); n++ )
 	{
@@ -1516,7 +1507,7 @@ int asCScriptEngine::RegisterObjectProperty(const char *obj, const char *declara
 	if( byteOffset > 32767 || byteOffset < -32768 )
 		return ConfigError(asINVALID_ARG, "RegisterObjectProperty", obj, declaration);
 	// The composite offset must also obey the ADDSi restriction
-	if (compositeOffset > 32767 || compositeOffset < -32768)
+	if (compositeOffset != 0 || isCompositeIndirect)
 		return ConfigError(asINVALID_ARG, "RegisterObjectProperty", obj, declaration);
 
 	asCObjectProperty *prop = asNEW(asCObjectProperty);
@@ -1528,8 +1519,6 @@ int asCScriptEngine::RegisterObjectProperty(const char *obj, const char *declara
 	prop->byteOffset          = byteOffset;
 	prop->isPrivate           = false;
 	prop->isProtected         = isProtected;
-	prop->compositeOffset     = compositeOffset;
-	prop->isCompositeIndirect = isCompositeIndirect;
 	prop->exposedType         = accessorType;
 	prop->isAppBindProperty = true;
 		
@@ -2064,7 +2053,7 @@ int asCScriptEngine::RegisterBehaviourToObjectType(asCObjectType *objectType, as
 				// If the parameter is object, and const reference for input or inout,
 				// and same type as this class, then this is a copy constructor.
 				if( paramType.IsObject() && paramType.IsReference() && paramType.IsReadOnly() &&
-					(func.inOutFlags[0] & asTM_INREF) && paramType.GetTypeInfo() == objectType )
+					(func.CompileData->inOutFlags[0] & asTM_INREF) && paramType.GetTypeInfo() == objectType )
 					beh->copyconstruct = func.id;
 			}
 		}
@@ -2194,7 +2183,7 @@ int asCScriptEngine::RegisterBehaviourToObjectType(asCObjectType *objectType, as
 
 				// If the parameter is object, and const reference for input,
 				// and same type as this class, then this is a copy constructor.
-				if( paramType.IsObject() && paramType.IsReference() && paramType.IsReadOnly() && func.inOutFlags[func.parameterTypes.GetLength()-1] == asTM_INREF && paramType.GetTypeInfo() == objectType )
+				if( paramType.IsObject() && paramType.IsReference() && paramType.IsReadOnly() && func.CompileData->inOutFlags[func.parameterTypes.GetLength()-1] == asTM_INREF && paramType.GetTypeInfo() == objectType )
 					beh->copyfactory = func.id;
 			}
 		}
@@ -2270,7 +2259,7 @@ int asCScriptEngine::RegisterBehaviourToObjectType(asCObjectType *objectType, as
 
 		// The first parameter must be an inref (to receive the object type), and
 		// the second must be a bool out ref (to return if the type should or shouldn't be garbage collected)
-		if( func.inOutFlags[0] != asTM_INREF || func.inOutFlags[1] != asTM_OUTREF || !func.parameterTypes[1].IsEqualExceptRef(asCDataType::CreatePrimitive(ttInt, false)) )
+		if( func.CompileData->inOutFlags[0] != asTM_INREF || func.CompileData->inOutFlags[1] != asTM_OUTREF || !func.parameterTypes[1].IsEqualExceptRef(asCDataType::CreatePrimitive(ttInt, false)) )
 			return ConfigError(asINVALID_DECLARATION, "RegisterObjectBehaviour", objectType->name.AddressOf(), decl);
 
 		func.id = beh->templateCallback = AddBehaviourFunction(func, internal);
@@ -2443,14 +2432,14 @@ int asCScriptEngine::AddBehaviourFunction(asCScriptFunction &func, asSSystemFunc
 	f->id             = id;
 	f->SetReadOnly(func.IsReadOnly());
 	f->parameterTypes = func.parameterTypes;
-	f->parameterNames = func.parameterNames;
-	f->inOutFlags     = func.inOutFlags;
+	f->CompileData->parameterNames = func.CompileData->parameterNames;
+	f->CompileData->inOutFlags     = func.CompileData->inOutFlags;
 	f->traits = func.traits;
-	for( n = 0; n < func.defaultArgs.GetLength(); n++ )
-		if( func.defaultArgs[n] )
-			f->defaultArgs.PushLast(asNEW(asCString)(*func.defaultArgs[n]));
+	for( n = 0; n < func.CompileData->defaultArgs.GetLength(); n++ )
+		if( func.CompileData->defaultArgs[n] )
+			f->CompileData->defaultArgs.PushLast(asNEW(asCString)(*func.CompileData->defaultArgs[n]));
 		else
-			f->defaultArgs.PushLast(0);
+			f->CompileData->defaultArgs.PushLast(0);
 
 	f->CalculateParameterOffsets();
 	AddScriptFunction(f);
@@ -2645,7 +2634,7 @@ int asCScriptEngine::RegisterMethodToObjectType(asCObjectType *objectType, const
 	func->sysFuncIntf = newInterface;
 	func->objectType  = objectType;
 	func->objectType->AddRefInternal();
-	func->exposedType = accessorType;
+	func->CompileData->exposedType = accessorType;
 
 	asCBuilder bld(this, 0);
 	r = bld.ParseFunctionDeclaration(func->objectType, declaration, func, true, nullptr, nullptr);
@@ -3734,15 +3723,15 @@ asCScriptFunction *asCScriptEngine::GenerateTemplateFactoryStub(asCObjectType *t
 
 	// Skip the first parameter as this is the object type pointer that the stub will add
 	func->parameterTypes.SetLength(factory->parameterTypes.GetLength()-1);
-	func->parameterNames.SetLength(factory->parameterNames.GetLength()-1);
-	func->inOutFlags.SetLength(factory->inOutFlags.GetLength()-1);
-	func->defaultArgs.SetLength(factory->defaultArgs.GetLength()-1);
+	func->CompileData->parameterNames.SetLength(factory->CompileData->parameterNames.GetLength()-1);
+	func->CompileData->inOutFlags.SetLength(factory->CompileData->inOutFlags.GetLength()-1);
+	func->CompileData->defaultArgs.SetLength(factory->CompileData->defaultArgs.GetLength()-1);
 	for( asUINT p = 1; p < factory->parameterTypes.GetLength(); p++ )
 	{
 		func->parameterTypes[p-1] = factory->parameterTypes[p];
-		func->parameterNames[p-1] = factory->parameterNames[p];
-		func->inOutFlags[p-1] = factory->inOutFlags[p];
-		func->defaultArgs[p-1] = factory->defaultArgs[p] ? asNEW(asCString)(*factory->defaultArgs[p]) : 0;
+		func->CompileData->parameterNames[p-1] = factory->CompileData->parameterNames[p];
+		func->CompileData->inOutFlags[p-1] = factory->CompileData->inOutFlags[p];
+		func->CompileData->defaultArgs[p-1] = factory->CompileData->defaultArgs[p] ? asNEW(asCString)(*factory->CompileData->defaultArgs[p]) : 0;
 	}
 	func->scriptData->objVariablesOnHeap = 0;
 
@@ -3793,31 +3782,6 @@ asCScriptFunction *asCScriptEngine::GenerateTemplateFactoryStub(asCObjectType *t
 
 	//func->JITCompile();
 
-	// Need to translate the list pattern too so the VM and compiler will know the correct type of the members
-	if( factory->listPattern )
-	{
-		asSListPatternNode *n = factory->listPattern;
-		asSListPatternNode *last = 0;
-		while( n )
-		{
-			asSListPatternNode *newNode = n->Duplicate();
-			if( newNode->type == asLPT_TYPE )
-			{
-				asSListPatternDataTypeNode *typeNode = static_cast<asSListPatternDataTypeNode*>(newNode);
-				typeNode->dataType = DetermineTypeForTemplate(typeNode->dataType, templateType, ot);
-			}
-
-			if( last )
-				last->next = newNode;
-			else
-				func->listPattern = newNode;
-
-			last = newNode;
-
-			n = n->next;
-		}
-	}
-
 	return func;
 }
 
@@ -3859,21 +3823,21 @@ asCScriptFunction* asCScriptEngine::GenerateTemplateFunction(asCObjectType *ot, 
 	for (asUINT p = 0; p < func->parameterTypes.GetLength(); p++)
 		func2->parameterTypes[p] = DetermineTypeForTemplate(func->parameterTypes[p], ot->templateBaseType, ot);
 
-	for (asUINT n = 0; n < func->defaultArgs.GetLength(); n++)
-		if (func->defaultArgs[n])
-			func2->defaultArgs.PushLast(asNEW(asCString)(*func->defaultArgs[n]));
+	for (asUINT n = 0; n < func->CompileData->defaultArgs.GetLength(); n++)
+		if (func->CompileData->defaultArgs[n])
+			func2->CompileData->defaultArgs.PushLast(asNEW(asCString)(*func->CompileData->defaultArgs[n]));
 		else
-			func2->defaultArgs.PushLast(0);
+			func2->CompileData->defaultArgs.PushLast(0);
 
 	// TODO: template: Must be careful when instantiating templates for garbage collected types
 	//                 If the template hasn't been registered with the behaviours, it shouldn't
 	//                 permit instantiation of garbage collected types that in turn may refer to
 	//                 this instance.
 
-	func2->parameterNames = func->parameterNames;
-	func2->hiddenArgumentIndex = func->hiddenArgumentIndex;
-	func2->determinesOutputTypeArgumentIndex = func->determinesOutputTypeArgumentIndex;
-	func2->inOutFlags = func->inOutFlags;
+	func2->CompileData->parameterNames = func->CompileData->parameterNames;
+	func2->CompileData->hiddenArgumentIndex = func->CompileData->hiddenArgumentIndex;
+	func2->CompileData->determinesOutputTypeArgumentIndex = func->CompileData->determinesOutputTypeArgumentIndex;
+	func2->CompileData->inOutFlags = func->CompileData->inOutFlags;
 	func2->traits = func->traits;
 	func2->traits.SetTrait(asTRAIT_GENERIC_TEMPLATE_FUNCTION, false);
 	func2->traits.SetTrait(asTRAIT_INSTANTIATED_TEMPLATE_FUNCTION, true);
@@ -3967,7 +3931,7 @@ asCFuncdefType *asCScriptEngine::GenerateNewTemplateFuncdef(asCObjectType *templ
 	//                 permit instantiation of garbage collected types that in turn may refer to
 	//                 this instance.
 
-	func2->inOutFlags = func->funcdef->inOutFlags;
+	func2->CompileData->inOutFlags = func->funcdef->CompileData->inOutFlags;
 	func2->SetReadOnly(func->funcdef->IsReadOnly());
 	asASSERT(func->funcdef->objectType == 0);
 	asASSERT(func->funcdef->sysFuncIntf == 0);
@@ -4857,7 +4821,12 @@ int asCScriptEngine::GetTypeIdFromDataType(const asCDataType &dtIn) const
 		// Make sure another thread didn't determine the typeId while we were waiting for the lock
 		if( ot->typeId == -1 )
 		{
+#if WITH_EDITOR
 			typeId = typeIdSeqNbr++;
+#else
+			typeId = typeIdToTypeInfo.Num() + asTYPEID_LAST_PRIMITIVE + 1;
+#endif
+
 			if( ot->flags & asOBJ_SCRIPT_OBJECT ) typeId |= asTYPEID_SCRIPTOBJECT;
 			else if( ot->flags & asOBJ_TEMPLATE ) typeId |= asTYPEID_TEMPLATE;
 			else if( ot->flags & asOBJ_ENUM ) {} // TODO: Should we have a specific bit for this?
@@ -4865,7 +4834,11 @@ int asCScriptEngine::GetTypeIdFromDataType(const asCDataType &dtIn) const
 
 			ot->typeId = typeId;
 
+#if WITH_EDITOR
 			mapTypeIdToTypeInfo.Add(typeId, ot);
+#else
+			typeIdToTypeInfo.Add(ot);
+#endif
 		}
 	}
 
@@ -4885,8 +4858,6 @@ int asCScriptEngine::GetTypeIdFromDataType(const asCDataType &dtIn) const
 
 asCDataType asCScriptEngine::GetDataTypeFromTypeId(int typeId) const
 {
-	int baseId = typeId & (asTYPEID_MASK_OBJECT | asTYPEID_MASK_SEQNBR);
-
 	if( typeId <= asTYPEID_FLOAT64 )
 	{
 		eTokenType type[] = {ttVoid, ttBool, ttInt8, ttInt16, ttInt, ttInt64, ttUInt8, ttUInt16, ttUInt, ttUInt64, ttFloat32, ttFloat64};
@@ -4894,7 +4865,15 @@ asCDataType asCScriptEngine::GetDataTypeFromTypeId(int typeId) const
 	}
 
 	// First check if the typeId is an object type
+#if WITH_EDITOR
+	int baseId = typeId & (asTYPEID_MASK_OBJECT | asTYPEID_MASK_SEQNBR);
 	asCTypeInfo *ot = mapTypeIdToTypeInfo.FindRef(baseId);
+#else
+	int baseId = typeId & asTYPEID_MASK_SEQNBR;
+	asCTypeInfo* ot = nullptr;
+	if (typeIdToTypeInfo.IsValidIndex(baseId - asTYPEID_LAST_PRIMITIVE - 1))
+		ot = typeIdToTypeInfo[baseId - asTYPEID_LAST_PRIMITIVE - 1];
+#endif
 	if( ot )
 	{
 		asCDataType dt = asCDataType::CreateType(ot, false);
@@ -4911,13 +4890,29 @@ asCDataType asCScriptEngine::GetDataTypeFromTypeId(int typeId) const
 
 asCObjectType *asCScriptEngine::GetObjectTypeFromTypeId(int typeId) const
 {
+#if WITH_EDITOR
 	asCDataType dt = GetDataTypeFromTypeId(typeId);
 	return CastToObjectType(dt.GetTypeInfo());
+#else
+	int baseId = typeId & asTYPEID_MASK_SEQNBR;
+	asCTypeInfo* ot = nullptr;
+	if (typeIdToTypeInfo.IsValidIndex(baseId - asTYPEID_LAST_PRIMITIVE - 1))
+		return CastToObjectType(typeIdToTypeInfo[baseId - asTYPEID_LAST_PRIMITIVE - 1]);
+	return nullptr;
+#endif
 }
 
 void asCScriptEngine::RemoveFromTypeIdMap(asCTypeInfo *type)
 {
+#if WITH_EDITOR
 	mapTypeIdToTypeInfo.Remove(type->GetTypeId());
+#else
+	if (type->typeId != -1)
+	{
+		int baseId = type->typeId & asTYPEID_MASK_SEQNBR;
+		typeIdToTypeInfo[baseId - asTYPEID_LAST_PRIMITIVE - 1] = nullptr;
+	}
+#endif
 }
 
 // interface
@@ -5665,75 +5660,7 @@ asITypeInfo *asCScriptEngine::GetFuncdefByIndex(asUINT index) const
 // internal
 asCFuncdefType *asCScriptEngine::FindMatchingFuncdef(asCScriptFunction *func, asCModule *module)
 {
-	asCFuncdefType *funcDef = func->funcdefType;
-
-	if (funcDef == 0)
-	{
-		// Check if there is any matching funcdefs already in the engine that can be reused
-		for (asUINT n = 0; n < funcDefs.GetLength(); n++)
-		{
-			if (funcDefs[n]->funcdef->IsSignatureExceptNameEqual(func))
-			{
-				if (func->IsShared() && !funcDefs[n]->funcdef->IsShared())
-					continue;
-				funcDef = funcDefs[n];
-				break;
-			}
-		}
-	}
-
-	if (funcDef == 0)
-	{
-		// Create a matching funcdef
-		asCScriptFunction *fd = asNEW(asCScriptFunction)(this, 0, asFUNC_FUNCDEF);
-		fd->name = func->name;
-		fd->nameSpace = func->nameSpace;
-		fd->SetShared(func->IsShared());
-
-		fd->returnType = func->returnType;
-		fd->parameterTypes = func->parameterTypes;
-		fd->parameterOffsets = func->parameterOffsets;
-		fd->spaceNeededForArguments = func->spaceNeededForArguments;
-		fd->totalSpaceBeforeFunction = func->totalSpaceBeforeFunction;
-		fd->inOutFlags = func->inOutFlags;
-
-		funcDef = asNEW(asCFuncdefType)(this, fd);
-		funcDefs.PushLast(funcDef); // doesn't increase the refCount
-
-		fd->id = GetNextScriptFunctionId();
-		AddScriptFunction(fd);
-
-		if (module)
-		{
-			// Add the new funcdef to the module so it will
-			// be available when saving the bytecode
-			funcDef->module = module;
-			module->funcDefs.PushLast(funcDef); // the refCount was already accounted for in the constructor
-			module->allLocalTypes.Add(funcDef);
-		}
-
-		// Observe, if the funcdef is created without informing a module a reference will be stored in the
-		// engine's funcDefs array, but it will not be owned by any module. This means that it will live on
-		// until the engine is released.
-	}
-
-	if (funcDef && module && funcDef->module && funcDef->module != module)
-	{
-		// Unless this is a registered funcDef the returned funcDef must
-		// be stored as part of the module for saving/loading bytecode
-		if (!module->funcDefs.Exists(funcDef))
-		{
-			module->funcDefs.PushLast(funcDef);
-			module->allLocalTypes.Add(funcDef);
-			funcDef->AddRefInternal();
-		}
-		else
-		{
-			asASSERT(funcDef->IsShared());
-		}
-	}
-
-	return funcDef;
+	return 0;
 }
 
 // interface
@@ -5992,11 +5919,19 @@ asITypeInfo* asCScriptEngine::GetTypeInfo(const char *name, asSNameSpace* ns) co
 // interface
 asITypeInfo *asCScriptEngine::GetTypeInfoById(int typeId) const
 {
-	int baseId = typeId & (asTYPEID_MASK_OBJECT | asTYPEID_MASK_SEQNBR);
-	if( typeId <= asTYPEID_FLOAT64 )
+	if( typeId <= asTYPEID_LAST_PRIMITIVE )
 		return nullptr;
 
+#if WITH_EDITOR
+	int baseId = typeId & (asTYPEID_MASK_OBJECT | asTYPEID_MASK_SEQNBR);
 	return mapTypeIdToTypeInfo.FindRef(baseId);
+#else
+	int baseId = typeId & asTYPEID_MASK_SEQNBR;
+	if (typeIdToTypeInfo.IsValidIndex(baseId - asTYPEID_LAST_PRIMITIVE - 1))
+		return typeIdToTypeInfo[baseId - asTYPEID_LAST_PRIMITIVE - 1];
+	else
+		return nullptr;
+#endif
 }
 
 // interface
@@ -6209,201 +6144,17 @@ int asCScriptEngine::SetTranslateAppExceptionCallback(asSFuncPtr callback, void 
 // internal
 asCObjectType *asCScriptEngine::GetListPatternType(int listPatternFuncId)
 {
-	// Get the object type either from the constructor's object for value types
-	// or from the factory's return type for reference types
-	asCObjectType *ot = scriptFunctions[listPatternFuncId]->objectType;
-	if( ot == 0 )
-		ot = CastToObjectType(scriptFunctions[listPatternFuncId]->returnType.GetTypeInfo());
-	asASSERT( ot );
-
-	// Check if this object type already has a list pattern type
-	for( asUINT n = 0; n < listPatternTypes.GetLength(); n++ )
-	{
-		if( listPatternTypes[n]->templateSubTypes[0].GetTypeInfo() == ot )
-			return listPatternTypes[n];
-	}
-
-	// Create a new list pattern type for the given object type
-	asCObjectType *lpt = asNEW(asCObjectType)(this);
-	lpt->templateSubTypes.PushLast(asCDataType::CreateType(ot, false));
-	lpt->flags = asOBJ_LIST_PATTERN;
-	listPatternTypes.PushLast(lpt);
-
-	return lpt;
+	return 0;
 }
 
 // internal
 void asCScriptEngine::DestroyList(asBYTE *buffer, const asCObjectType *listPatternType)
 {
-	asASSERT( listPatternType && (listPatternType->flags & asOBJ_LIST_PATTERN) );
-
-	// Get the list pattern from the listFactory function
-	// TODO: runtime optimize: Store the used list factory in the listPatternType itself
-	// TODO: runtime optimize: Keep a flag to indicate if there is really a need to free anything
-	asCObjectType *ot = CastToObjectType(listPatternType->templateSubTypes[0].GetTypeInfo());
-	asCScriptFunction *listFactory = scriptFunctions[ot->beh.listFactory];
-	asASSERT( listFactory );
-
-	asSListPatternNode *node = listFactory->listPattern;
-	DestroySubList(buffer, node);
-
-	asASSERT( node->type == asLPT_END );
 }
 
 // internal
 void asCScriptEngine::DestroySubList(asBYTE *&buffer, asSListPatternNode *&node)
 {
-	asASSERT( node->type == asLPT_START );
-
-	int count = 0;
-
-	node = node->next;
-	while( node )
-	{
-		if( node->type == asLPT_REPEAT || node->type == asLPT_REPEAT_SAME )
-		{
-			// Align the offset to 4 bytes boundary
-			if( (asPWORD(buffer) & 0x3) )
-				buffer += 4 - (asPWORD(buffer) & 0x3);
-
-			// Determine how many times the pattern repeat
-			count = *(asUINT*)buffer;
-			buffer += 4;
-
-			if( count == 0 )
-			{
-				// Skip the sub pattern that was expected to be repeated, otherwise
-				// we'll try to delete things that don't exist in the buffer
-				node = node->next;
-				if( node->type == asLPT_START )
-				{
-					int subCount = 1;
-					do
-					{
-						node = node->next;
-						if( node->type == asLPT_START )
-							subCount++;
-						else if( node->type == asLPT_END )
-							subCount--;
-					} while( subCount > 0 );
-					return;
-				}
-			}
-		}
-		else if( node->type == asLPT_TYPE )
-		{
-			// If we're not in a repeat iteration, then only 1 value should be destroyed
-			if( count <= 0 )
-				count = 1;
-
-			asCDataType dt = static_cast<asSListPatternDataTypeNode*>(node)->dataType;
-			bool isVarType = dt.GetTokenType() == ttQuestion;
-
-			while( count-- )
-			{
-				if( isVarType )
-				{
-					// Align the offset to 4 bytes boundary
-					if( (asPWORD(buffer) & 0x3) )
-						buffer += 4 - (asPWORD(buffer) & 0x3);
-
-					int typeId = *(int*)buffer;
-					buffer += 4;
-					dt = GetDataTypeFromTypeId(typeId);
-				}
-
-				asCTypeInfo *ti = dt.GetTypeInfo();
-				if( ti && (ti->flags & asOBJ_ENUM) == 0 )
-				{
-					// Free all instances of this type
-					if( ti->flags & asOBJ_VALUE )
-					{
-						asUINT size = ti->GetSize();
-
-						// Align the offset to 4 bytes boundary
-						if( size >= 4 && (asPWORD(buffer) & 0x3) )
-							buffer += 4 - (asPWORD(buffer) & 0x3);
-
-						asCObjectType *ot = CastToObjectType(ti);
-						if( ot && ot->beh.destruct )
-						{
-							// Only call the destructor if the object has been created
-							// We'll assume the object has been created if any byte in
-							// the memory is different from 0.
-							// TODO: This is not really correct, as bytes may have been
-							//       modified by the constructor, but then an exception
-							//       thrown aborting the initialization. The engine
-							//       really should be keeping track of which objects has
-							//       been successfully initialized.
-
-							for( asUINT n = 0; n < size; n++ )
-							{
-								if( buffer[n] != 0 )
-								{
-									void *ptr = (void*)buffer;
-									CallObjectMethod(ptr, ot->beh.destruct);
-									break;
-								}
-							}
-						}
-
-						// Advance the pointer in the buffer
-						buffer += size;
-					}
-					else
-					{
-						// Align the offset to 4 bytes boundary
-						if( asPWORD(buffer) & 0x3 )
-							buffer += 4 - (asPWORD(buffer) & 0x3);
-
-						// Call the release behaviour
-						void *ptr = *(void**)buffer;
-						if( ptr )
-							ReleaseScriptObject(ptr, ti);
-						buffer += AS_PTR_SIZE*4;
-					}
-				}
-				else
-				{
-					asUINT size = dt.GetSizeInMemoryBytes();
-
-					// Align the offset to 4 bytes boundary
-					if( size >= 4 && (asPWORD(buffer) & 0x3) )
-						buffer += 4 - (asPWORD(buffer) & 0x3);
-
-					// Advance the buffer
-					buffer += size;
-				}
-			}
-		}
-		else if( node->type == asLPT_START )
-		{
-			// If we're not in a repeat iteration, then only 1 value should be destroyed
-			if( count <= 0 )
-				count = 1;
-
-			while( count-- )
-			{
-				asSListPatternNode *subList = node;
-				DestroySubList(buffer, subList);
-
-				asASSERT( subList->type == asLPT_END );
-
-				if( count == 0 )
-					node = subList;
-			}
-		}
-		else if( node->type == asLPT_END )
-		{
-			return;
-		}
-		else
-		{
-			asASSERT( false );
-		}
-
-		node = node->next;
-	}
 }
 
 // internal

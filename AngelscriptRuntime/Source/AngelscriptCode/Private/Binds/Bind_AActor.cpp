@@ -367,11 +367,11 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_Actors((int32)FAngelscriptBind
 			if (!Class->IsChildOf(AActor::StaticClass()))
 				continue;
 
-			auto Type = FAngelscriptType::GetByClass(Class);
+			auto Type = FAngelscriptTypeUsage::FromClass(Class);
 			if (!Type.IsValid())
 				continue;
 
-			FString ClassName = Type->GetAngelscriptTypeName();
+			FString ClassName = Type.GetAngelscriptTypeName();
 
 			// Static accessors to get or spawn actors
 			{

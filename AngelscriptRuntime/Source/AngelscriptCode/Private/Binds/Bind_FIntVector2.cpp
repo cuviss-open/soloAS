@@ -17,7 +17,7 @@ UScriptStruct* FGetIntVector2::Get()
 
 struct FIntVector2Type : TAngelscriptCoreStructType<FIntVector2, FGetIntVector2, false>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("FIntVector2");
 	}
@@ -32,7 +32,7 @@ struct FIntVector2Type : TAngelscriptCoreStructType<FIntVector2, FGetIntVector2,
 
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		return true;
 	}
 };
@@ -86,6 +86,5 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FIntVector2(FAngelscriptBinds:
 		Str += FString::Printf(TEXT("X=%s Y=%s"), *LexToString(Vec->X), *LexToString(Vec->Y));
 	});
 
-	auto VectorType = MakeShared<FIntVector2Type>();
-	FAngelscriptType::Register(VectorType);
+	FAngelscriptType::Register(FIntVector2_, new FIntVector2Type());
 });

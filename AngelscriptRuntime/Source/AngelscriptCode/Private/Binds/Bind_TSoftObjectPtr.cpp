@@ -50,7 +50,7 @@ struct FBaseSoftReferenceType : public TAngelscriptCppType<FSoftObjectPtr>
 			return false;
 
 		// At analyze-time we don't have an actual UClass yet for script classes, so assume it will be created in time
-		if (Usage.SubTypes[0].Type->IsObjectPointer() && Usage.SubTypes[0].Type.Get() != this && Usage.SubTypes[0].ScriptClass != nullptr)
+		if (Usage.SubTypes[0].Type->IsObjectPointer() && Usage.SubTypes[0].Type != this && Usage.SubTypes[0].ScriptType != nullptr)
 			return true;
 
 		UClass* SubClass = Usage.SubTypes[0].GetClass();
@@ -123,7 +123,7 @@ struct FBaseSoftReferenceType : public TAngelscriptCppType<FSoftObjectPtr>
 			return true;
 		}
 
-		FAngelscriptTypeUsage ObjectUsage(FAngelscriptType::GetByClass(GetClassOfObject(Usage)));
+		FAngelscriptTypeUsage ObjectUsage(FAngelscriptTypeUsage::FromClass(GetClassOfObject(Usage)));
 		if (ObjectUsage.IsValid())
 		{
 			const UObject*& ObjectRef = Value.AllocatePODLiteral<const UObject*>();
@@ -152,7 +152,7 @@ struct FBaseSoftReferenceType : public TAngelscriptCppType<FSoftObjectPtr>
 		if (Object == nullptr)
 			return false;
 		
-		FAngelscriptTypeUsage ObjectUsage(FAngelscriptType::GetByClass(GetClassOfObject(Usage)));
+		FAngelscriptTypeUsage ObjectUsage(FAngelscriptTypeUsage::FromClass(GetClassOfObject(Usage)));
 		if (ObjectUsage.IsValid())
 		{
 			if (ObjectUsage.GetDebuggerScope(&Object, Scope))
@@ -170,7 +170,7 @@ struct FBaseSoftReferenceType : public TAngelscriptCppType<FSoftObjectPtr>
 		if (Object == nullptr)
 			return false;
 		
-		FAngelscriptTypeUsage ObjectUsage(FAngelscriptType::GetByClass(GetClassOfObject(Usage)));
+		FAngelscriptTypeUsage ObjectUsage(FAngelscriptTypeUsage::FromClass(GetClassOfObject(Usage)));
 		if (ObjectUsage.IsValid())
 		{
 			if (ObjectUsage.GetDebuggerMember(&Object, Member, Value))
@@ -183,7 +183,7 @@ struct FBaseSoftReferenceType : public TAngelscriptCppType<FSoftObjectPtr>
 
 struct FSoftObjectPtrType : public FBaseSoftReferenceType
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("TSoftObjectPtr");
 	}
@@ -248,7 +248,7 @@ struct FSoftObjectPtrType : public FBaseSoftReferenceType
 
 struct FSoftClassPtrType : public FBaseSoftReferenceType
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("TSoftClassPtr");
 	}
@@ -319,12 +319,6 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_SoftReferences_Declaration((in
 	Flags.TemplateType = "<T>";
 	Flags.ExtraFlags = asOBJ_TEMPLATE_SUBTYPE_COVARIANT;
 
-	TSharedRef<FSoftObjectPtrType> SoftObjectPtrType = MakeShared<FSoftObjectPtrType>();
-	FAngelscriptType::Register(SoftObjectPtrType);
-
-	TSharedRef<FSoftClassPtrType> SoftClassPtrType = MakeShared<FSoftClassPtrType>();
-	FAngelscriptType::Register(SoftClassPtrType);
-
 	auto TSoftObjectPtr_ = FAngelscriptBinds::ValueClass<FSoftObjectPtr>("TSoftObjectPtr<class T>", Flags);
 	TSoftObjectPtr_.TemplateCallback("bool f(int&in Type, int&out ErrorMessage)",
 	[](asITypeInfo* TemplateType, asCString* ErrorMessage) -> bool
@@ -343,6 +337,9 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_SoftReferences_Declaration((in
 		return true;
 	});
 
+	FSoftObjectPtrType* SoftObjectPtrType = new FSoftObjectPtrType();
+	FAngelscriptType::Register(TSoftObjectPtr_, SoftObjectPtrType);
+
 	auto TSoftClassPtr_ = FAngelscriptBinds::ValueClass<FSoftObjectPtr>("TSoftClassPtr<class T>", Flags);
 	TSoftClassPtr_.TemplateCallback("bool f(int&in Type, int&out ErrorMessage)",
 	[](asITypeInfo* TemplateType, asCString* ErrorMessage) -> bool
@@ -360,6 +357,9 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_SoftReferences_Declaration((in
 		return true;
 	});
 
+	FSoftClassPtrType* SoftClassPtrType = new FSoftClassPtrType();
+	FAngelscriptType::Register(TSoftClassPtr_, SoftClassPtrType);
+
 	FAngelscriptType::RegisterTypeFinder([SoftObjectPtrType, SoftClassPtrType](FProperty* Property, FAngelscriptTypeUsage& Usage) -> bool
 	{
 		FSoftObjectProperty* ObjectProperty = CastField<FSoftObjectProperty>(Property);
@@ -370,27 +370,22 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_SoftReferences_Declaration((in
 		FSoftClassProperty* ClassProperty = CastField<FSoftClassProperty>(Property);
 		if (ClassProperty != nullptr)
 		{
-			auto SubClass = FAngelscriptType::GetByClass(ClassProperty->MetaClass);
+			auto SubClass = FAngelscriptTypeUsage::FromClass(ClassProperty->MetaClass);
 			if (!SubClass.IsValid())
 				return false;
 			
 			Usage.Type = SoftClassPtrType;
-
-			FAngelscriptTypeUsage& SubType = Usage.SubTypes.Emplace_GetRef();
-			SubType.Type = SubClass;
-			if (!SubType.IsValid())
-				return false;
+			Usage.SubTypes.Add(SubClass);
 			return true;
 		}
 
 		// Just a regular soft object
-		auto SubClass = FAngelscriptType::GetByClass(ObjectProperty->PropertyClass);
+		auto SubClass = FAngelscriptTypeUsage::FromClass(ObjectProperty->PropertyClass);
 		if (!SubClass.IsValid())
 			return false;
 		
 		Usage.Type = SoftObjectPtrType;
-		FAngelscriptTypeUsage& SubType = Usage.SubTypes.Emplace_GetRef();
-		SubType.Type = SubClass;
+		Usage.SubTypes.Add(SubClass);
 		return true;
 	});
 });

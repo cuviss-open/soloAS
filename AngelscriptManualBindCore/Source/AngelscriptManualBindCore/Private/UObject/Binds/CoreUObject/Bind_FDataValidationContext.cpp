@@ -18,14 +18,14 @@ namespace
 struct FDataValidationContextAngelscriptType
 	: TManualCppType_WithoutConstruct_WithoutCopy<FDataValidationContext>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("FDataValidationContext");
 	}
 
-	bool GetCppForm(const FAngelscriptTypeUsage&, FAngelscriptType::FCppForm& OutCppForm) const override
+	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FAngelscriptType::FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		OutCppForm.CppHeader = TEXT("#include \"Misc/DataValidation.h\"");
 		return true;
 	}
@@ -38,7 +38,7 @@ AS_FORCE_LINK FAngelscriptBinds::FBind Bind_FDataValidationContext_Declaration(
 	FBindFlags Flags;
 	Flags.bPOD = false;
 	FAngelscriptBinds ThisBind = FAngelscriptBinds::ValueClass<FDataValidationContext>("FDataValidationContext", Flags);
-	FAngelscriptType::Register(MakeShared<FDataValidationContextAngelscriptType>());
+	FAngelscriptType::Register(ThisBind, new FDataValidationContextAngelscriptType());
 	FAngelscriptDocs::AddUnrealDocumentationForType(ThisBind.GetTypeId(), TEXT(""));
 });
 

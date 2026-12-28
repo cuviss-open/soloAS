@@ -688,9 +688,9 @@ def reference_storage_check(position, argument, identity_name, indent):
     if argument['storage'] == 'ustruct':
         identity_check = usage + '.GetUnrealStruct() == TBaseStructure<' + native + '>::Get() && '
     elif argument['storage'] == 'tchar-nul':
-        identity_check = usage + '.Type == FAngelscriptType::GetByAngelscriptTypeName(TEXT("FString")) && '
+        identity_check = usage + '.GetAngelscriptTypeName() == TEXT("FString") && '
     elif argument['storage'] in {'native-string', 'registered-value'}:
-        identity_check = usage + '.Type == FAngelscriptType::GetByAngelscriptTypeName(TEXT("' + identity_name + '")) && '
+        identity_check = usage + '.GetAngelscriptTypeName() == TEXT("' + identity_name + '") && '
     elif argument['storage'] == 'array':
         identity_check = usage + '.SubTypes.Num() == 1 && '
     elif argument['storage'] == 'object-handle-template':
@@ -4505,7 +4505,7 @@ def emit_values(args):
                 extended_plan = s.get('nativeVirtualExtended') or {}
                 required_storage_types = {
                     argument['native'] for argument in extended_plan.get('arguments', {}).values()
-                    if argument.get('storage') == 'registered-value' and argument.get('native')
+                    if argument.get('storage') in {'registered-value', 'ustruct'} and argument.get('native')
                 }
                 headers, unavailable = complete_type_headers(
                     '\n'.join(lines[binding_start:]), report,
@@ -4841,7 +4841,7 @@ def emit_direct(args):
         plan = symbol.get('nativeSignature', {})
         required_storage_types = ({
             argument['native'] for argument in plan.get('arguments', {}).values()
-            if argument.get('storage') == 'registered-value' and argument.get('native')
+            if argument.get('storage') in {'registered-value', 'ustruct'} and argument.get('native')
         } if symbol.get('reason') == mc.KNOWN_VALUE_REFERENCE_REASON else set())
         headers, unavailable = complete_type_headers(
             '', report, None if hasattr(args, 'dependency_owners') else available_modules,
@@ -5198,7 +5198,7 @@ def emit_direct(args):
                     result = exact_plan.get('result', {})
                     if adapter and return_type == 'FString':
                         checks += ['        const auto AutoBindString = FAngelscriptTypeUsage::FromTypeId(Engine->GetTypeIdByDecl("FString"));',
-                                   '        checkf(AutoBindString.IsValid() && AutoBindString.Type == FAngelscriptType::GetByAngelscriptTypeName(TEXT("FString")) && AutoBindString.GetValueSize() == sizeof(FString) && AutoBindString.GetValueAlignment() == alignof(FString), TEXT("AutoBind FString result storage mismatch"));']
+                                   '        checkf(AutoBindString.IsValid() && AutoBindString.GetAngelscriptTypeName() == TEXT("FString") && AutoBindString.GetValueSize() == sizeof(FString) && AutoBindString.GetValueAlignment() == alignof(FString), TEXT("AutoBind FString result storage mismatch"));']
                     if result.get('abi') == 'native-shared-owner':
                         native = result['native']
                         checks += ['        Foundation::FTypeToken AutoBindPointee;',
@@ -5214,7 +5214,7 @@ def emit_direct(args):
                         as_type = script_type({'canonicalName': native}, scope, runtime_types)
                         identity_check = ('AutoBindLvalue.GetUnrealStruct() == TBaseStructure<' + native + '>::Get() && '
                             if result['storage'] == 'ustruct' else
-                            'AutoBindLvalue.Type == FAngelscriptType::GetByAngelscriptTypeName(TEXT("' + native + '")) && '
+                            'AutoBindLvalue.GetAngelscriptTypeName() == TEXT("' + native + '") && '
                             if result['storage'] == 'native-name' else '')
                         checks += ['        const auto AutoBindLvalue = FAngelscriptTypeUsage::FromTypeId(Engine->GetTypeIdByDecl("' + as_type + '"));',
                             '        if (!(AutoBindLvalue.IsValid() && ' + identity_check

@@ -91,7 +91,7 @@ namespace AngelscriptAutoBind::Foundation
 				return nullptr;
 			}
 			FAngelscriptTypeUsage Usage = FAngelscriptTypeUsage::FromTypeId(TypeId);
-			if (!Usage.Type.IsValid())
+			if (Usage.Type == nullptr)
 			{
 				return nullptr;
 			}

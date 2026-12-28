@@ -354,12 +354,13 @@ static bool IsEnumStoredAsByteInParms(const asCDataType& DataType, const FAngels
 		return false;
 	}
 
-	// Null for script enums, which already use uint8
-	const UEnum* Enum = (const UEnum*)Usage.Type->GetData();
-	if (Enum == nullptr)
-	{
+	// Ignore script enums for this check
+	if (DataType.GetTypeInfo()->GetModule() != nullptr)
 		return false;
-	}
+
+	const UEnum* Enum = (const UEnum*)DataType.GetTypeInfo()->GetUserData();
+	if (Enum == nullptr)
+		return false;
 
 	return Enum->GetCppForm() != UEnum::ECppForm::EnumClass;
 }
@@ -457,10 +458,10 @@ void FStaticJITContext::GenerateNewFunction(asIScriptFunction* InScriptFunction)
 		int32 Offset = -ScriptFunction->parameterOffsets[i];
 		auto DataType = ScriptFunction->parameterTypes[i];
 
-		FString ParmsEntryParamOffsetVar = FString::Printf(TEXT("ParmOffset_%d_%s"), i, ANSI_TO_TCHAR(ScriptFunction->parameterNames[i].AddressOf()));
+		FString ParmsEntryParamOffsetVar = FString::Printf(TEXT("ParmOffset_%d_%s"), i, ANSI_TO_TCHAR(ScriptFunction->CompileData->parameterNames[i].AddressOf()));
 
 		FVariableAsLocal Param;
-		Param.LocalName = ANSI_TO_TCHAR(ScriptFunction->parameterNames[i].AddressOf());
+		Param.LocalName = ANSI_TO_TCHAR(ScriptFunction->CompileData->parameterNames[i].AddressOf());
 		Param.LocalName = TEXT("p_") + Param.LocalName;
 		Param.bIsConstant = true;
 
@@ -1907,8 +1908,8 @@ FString FStaticJITContext::ReferenceTypeSize(asITypeInfo* TypeInfo)
 
 			if (ComputedOffsets->bCanHardcodeSize)
 			{
-				SizeExpr = FString::Printf(TEXT("%d"), ComputedOffsets->HardcodedSize);
-				AlignmentExpr = FString::Printf(TEXT("%d"), ComputedOffsets->HardcodedAlignment);
+				SizeExpr = FString::Printf(TEXT("%lld"), ComputedOffsets->HardcodedSize);
+				AlignmentExpr = FString::Printf(TEXT("%lld"), ComputedOffsets->HardcodedAlignment);
 			}
 			else if (ComputedOffsets->bHasComputedSize)
 			{
@@ -1959,8 +1960,8 @@ FString FStaticJITContext::ReferenceTypeAlignment(asITypeInfo* TypeInfo)
 
 			if (ComputedOffsets->bCanHardcodeSize)
 			{
-				SizeExpr = FString::Printf(TEXT("%d"), ComputedOffsets->HardcodedSize);
-				AlignmentExpr = FString::Printf(TEXT("%d"), ComputedOffsets->HardcodedAlignment);
+				SizeExpr = FString::Printf(TEXT("%lld"), ComputedOffsets->HardcodedSize);
+				AlignmentExpr = FString::Printf(TEXT("%lld"), ComputedOffsets->HardcodedAlignment);
 			}
 			else if (ComputedOffsets->bHasComputedSize)
 			{
@@ -2087,7 +2088,7 @@ FString FStaticJITContext::ReferenceGlobalVariable(void* GlobalVar)
 		auto Ref = JIT->PrecompiledData->ReferenceGlobalVariable(GlobalVar, &VarName);
 
 		if (VarName.Len() == 0)
-			VarName = FString::Printf(TEXT("%x"), GlobalVar);
+			VarName = FString::Printf(TEXT("%llx"), GlobalVar);
 
 		// Some strings are long and shouldn't get super long variable names
 		if (VarName.Len() >= 50)
@@ -2169,7 +2170,7 @@ FString FStaticJITContext::ReferencePropertyOffset(short Offset, int TypeId)
 			FString OffsetExpr;
 			if (PropOffset->bCanHardcodeOffset)
 			{
-				OffsetExpr = FString::Printf(TEXT("%d"), PropOffset->HardcodedOffset);
+				OffsetExpr = FString::Printf(TEXT("%lld"), PropOffset->HardcodedOffset);
 			}
 			else
 			{
@@ -3466,22 +3467,22 @@ TSharedPtr<FAngelscriptStaticJIT::FComputedTypeOffsets> FAngelscriptStaticJIT::G
 					check(!PropertyComputedSize.IsEmpty() && !PropertyComputedAlignment.IsEmpty());
 					check(bPreviousPropertyAllowsHardcode);
 
-					Header->Content.Add(FString::Printf(TEXT("constexpr SIZE_T %s = Align(%d + %d, %s);\n"), *OffsetName, HardcodedSize, PreviousPropertyHardcodedSize, *PropertyComputedAlignment));
-					Header->Content.Add(FString::Printf(TEXT("constexpr SIZE_T %s = AlignmentMax(%d, %s);\n"), *AlignmentName, HardcodedAlignment, *PropertyComputedAlignment));
+					Header->Content.Add(FString::Printf(TEXT("constexpr SIZE_T %s = Align(%lld + %lld, %s);\n"), *OffsetName, HardcodedSize, PreviousPropertyHardcodedSize, *PropertyComputedAlignment));
+					Header->Content.Add(FString::Printf(TEXT("constexpr SIZE_T %s = AlignmentMax(%lld, %s);\n"), *AlignmentName, HardcodedAlignment, *PropertyComputedAlignment));
 				}
 				else if (bCanHardcodeProperty)
 				{
 					if (bPreviousPropertyAllowsHardcode)
-						Header->Content.Add(FString::Printf(TEXT("constexpr SIZE_T %s = Align(%s + %d, %d);\n"), *OffsetName, *PreviousSizeVariable, PreviousPropertyHardcodedSize, PropertyHardcodedAlignment));
+						Header->Content.Add(FString::Printf(TEXT("constexpr SIZE_T %s = Align(%s + %lld, %lld);\n"), *OffsetName, *PreviousSizeVariable, PreviousPropertyHardcodedSize, PropertyHardcodedAlignment));
 					else
-						Header->Content.Add(FString::Printf(TEXT("constexpr SIZE_T %s = Align(%s + %s, %d);\n"), *OffsetName, *PreviousSizeVariable, *PreviousPropertySizeExpression, PropertyHardcodedAlignment));
+						Header->Content.Add(FString::Printf(TEXT("constexpr SIZE_T %s = Align(%s + %s, %lld);\n"), *OffsetName, *PreviousSizeVariable, *PreviousPropertySizeExpression, PropertyHardcodedAlignment));
 
-					Header->Content.Add(FString::Printf(TEXT("constexpr SIZE_T %s = AlignmentMax(%s, %d);\n"), *AlignmentName, *PreviousAlignmentVariable, PropertyHardcodedAlignment));
+					Header->Content.Add(FString::Printf(TEXT("constexpr SIZE_T %s = AlignmentMax(%s, %lld);\n"), *AlignmentName, *PreviousAlignmentVariable, PropertyHardcodedAlignment));
 				}
 				else
 				{
 					if (bPreviousPropertyAllowsHardcode)
-						Header->Content.Add(FString::Printf(TEXT("constexpr SIZE_T %s = Align(%s + %d, %s);\n"), *OffsetName, *PreviousSizeVariable, PreviousPropertyHardcodedSize, *PropertyComputedAlignment));
+						Header->Content.Add(FString::Printf(TEXT("constexpr SIZE_T %s = Align(%s + %lld, %s);\n"), *OffsetName, *PreviousSizeVariable, PreviousPropertyHardcodedSize, *PropertyComputedAlignment));
 					else
 						Header->Content.Add(FString::Printf(TEXT("constexpr SIZE_T %s = Align(%s + %s, %s);\n"), *OffsetName, *PreviousSizeVariable, *PreviousPropertySizeExpression, *PropertyComputedAlignment));
 
@@ -3523,7 +3524,7 @@ TSharedPtr<FAngelscriptStaticJIT::FComputedTypeOffsets> FAngelscriptStaticJIT::G
 				Header->Content.Add(FString::Printf(TEXT("constexpr SIZE_T %s = %s;\n"), *AlignmentName, *PreviousAlignmentVariable));
 
 				if (bPreviousPropertyAllowsHardcode)
-					Header->Content.Add(FString::Printf(TEXT("constexpr SIZE_T %s = Align(%s + %d, %s);\n"), *SizeName, *PreviousSizeVariable, PreviousPropertyHardcodedSize, *AlignmentName));
+					Header->Content.Add(FString::Printf(TEXT("constexpr SIZE_T %s = Align(%s + %lld, %s);\n"), *SizeName, *PreviousSizeVariable, PreviousPropertyHardcodedSize, *AlignmentName));
 				else
 					Header->Content.Add(FString::Printf(TEXT("constexpr SIZE_T %s = Align(%s + %s, %s);\n"), *SizeName, *PreviousSizeVariable, *PreviousPropertySizeExpression, *AlignmentName));
 

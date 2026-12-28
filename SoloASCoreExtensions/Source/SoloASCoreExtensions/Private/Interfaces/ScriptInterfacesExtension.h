@@ -25,6 +25,7 @@ EAngelscriptExtensionResult ConfigureInterfaces(FAngelscriptTypeGenerationContex
 void Start();
 void Stop();
 bool IsProviderRegistered();
+UClass* FindRegisteredScriptInterfaceClass(const FString& Name);
 void StartInterfaceReloadCallbacks();
 void StopInterfaceReloadCallbacks();
 #if WITH_EDITOR && !IS_MONOLITHIC && (PLATFORM_WINDOWS || PLATFORM_MAC)

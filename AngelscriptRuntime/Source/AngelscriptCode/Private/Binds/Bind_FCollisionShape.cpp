@@ -17,14 +17,14 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_CollisionShape((int32)FAngelsc
 
 struct FCollisionShapeType : TAngelscriptCppType<FCollisionShape>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("FCollisionShape");
 	}
 
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		return true;
 	}
 
@@ -41,7 +41,7 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FCollisionShape_Early(FAngelsc
 	Flags.bPOD = true;
 
 	auto FCollisionShape_ = FAngelscriptBinds::ValueClass<FCollisionShape>("FCollisionShape", Flags);
-	FAngelscriptType::Register(MakeShared<FCollisionShapeType>());
+	FAngelscriptType::Register(FCollisionShape_, new FCollisionShapeType());
 
 	FCollisionShape_.Constructor("void f()", [](FCollisionShape* Address)
 	{

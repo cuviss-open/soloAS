@@ -123,13 +123,13 @@ struct TManualReflectionHandleType : public FAngelscriptType
 #define MANUAL_DETAIL_DECLARE_REFLECTION_HANDLE_TYPE(TypeToBind) \
 	struct FManualReflectionHandleType_##TypeToBind : TManualReflectionHandleType<TypeToBind> \
 	{ \
-		virtual FString GetAngelscriptTypeName() const override \
+		virtual FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override \
 		{ \
 			return TEXT(#TypeToBind); \
 		} \
 		virtual bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override \
 		{ \
-			OutCppForm.CppType = GetAngelscriptTypeName(); \
+			OutCppForm.CppType = GetAngelscriptTypeName(Usage); \
 			return true; \
 		} \
 	};
@@ -143,8 +143,8 @@ struct TManualReflectionHandleType : public FAngelscriptType
 	{ \
 		FBindFlags Flags; \
 		Flags.bPOD = false; \
-		FAngelscriptBinds::ValueClass<TypeToBind>(#TypeToBind, Flags); \
-		FAngelscriptType::Register(MakeShared<FManualReflectionHandleType_##TypeToBind>()); \
+		auto ThisBind = FAngelscriptBinds::ValueClass<TypeToBind>(#TypeToBind, Flags); \
+		FAngelscriptType::Register(ThisBind, new FManualReflectionHandleType_##TypeToBind()); \
 	});
 
 MANUAL_BIND_REFLECTION_HANDLE(FProperty)
@@ -651,7 +651,7 @@ static void Bind_FPropertyGroupImmediate(FAngelscriptBinds& ThisBind)
 	{
 		// The wildcard storage is only an FDataPtr when the script passed one.
 		const FAngelscriptTypeUsage Actual = FAngelscriptTypeUsage::FromTypeId(ContainerTypeId);
-		if (!Actual.IsValid() || Actual.Type != FAngelscriptType::GetByAngelscriptTypeName(TEXT("FDataPtr")))
+		if (!Actual.IsValid() || Actual.GetAngelscriptTypeName() != TEXT("FDataPtr"))
 		{
 			FAngelscriptManager::Throw("ContainerPtrToValuePtr_ByFSoloDataPtr expects an FDataPtr container argument.");
 			return FDataPtr();
@@ -889,7 +889,7 @@ MANUAL_BIND_FPROPERTY_SUBTYPE(FFieldPathProperty)
 
 struct FAngelscriptType_TFieldIterator : public FAngelscriptType
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("TFieldIterator");
 	}
@@ -907,8 +907,6 @@ struct FAngelscriptType_TFieldIterator : public FAngelscriptType
 
 static void Bind_TFieldIteratorDeferred()
 {
-	FAngelscriptType::Register(MakeShared<FAngelscriptType_TFieldIterator>());
-
 	FBindFlags ItFlags;
 	ItFlags.bTemplate = true;
 	ItFlags.TemplateType = "<T>";
@@ -917,6 +915,7 @@ static void Bind_TFieldIteratorDeferred()
 	// its own pointer templates at PreCompile the same way, and splitting a
 	// template declaration across phases is not a supported Runtime route.
 	auto ThisBind = FAngelscriptBinds::ValueClass<FFieldIterator>("TFieldIterator<class T>", ItFlags);
+	FAngelscriptType::Register(ThisBind, new FAngelscriptType_TFieldIterator());
 
 	ThisBind.Constructor("void f(const UStruct InStruct)", &FFieldIterator::Construct);
 

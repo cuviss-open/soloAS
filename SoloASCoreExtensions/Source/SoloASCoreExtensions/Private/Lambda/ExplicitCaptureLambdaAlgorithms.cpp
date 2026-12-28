@@ -2,6 +2,10 @@
 // Copyright Cuviss Studio.
 #include "ExplicitCaptureLambdaExtension.h"
 #include "AngelscriptType.h"
+#include "AngelscriptManager.h"
+#include "StartAngelscriptHeaders.h"
+#include "as_scriptengine.h"
+#include "EndAngelscriptHeaders.h"
 
 namespace SoloASExplicitCaptureLambdaPrivate
 {
@@ -388,8 +392,9 @@ bool ParseAlgorithmCandidate(const FString& Code, const TArray<ELexicalKind>& Ki
     auto IsObjectType = [&](const FString& Declaration)
     {
         const FString Name = ValueType(Declaration);
-        const auto Registered = FAngelscriptType::GetByAngelscriptTypeName(Name);
-        if (Registered.IsValid() && Registered->IsObjectPointer()) return true;
+        asIScriptEngine* Engine = FAngelscriptManager::Get().GetScriptEngine();
+        const FAngelscriptTypeUsage Registered = Engine ? FAngelscriptTypeUsage::FromTypeId(Engine->GetTypeIdByDecl(TCHAR_TO_ANSI(*Name))) : FAngelscriptTypeUsage();
+        if (Registered.IsValid() && Registered.Type->IsObjectPointer()) return true;
         for (int32 At = 0; At < Code.Len(); ++At)
         {
             if (!MatchesIdentifierAt(Code, Kinds, At, TEXT("class"))) continue;

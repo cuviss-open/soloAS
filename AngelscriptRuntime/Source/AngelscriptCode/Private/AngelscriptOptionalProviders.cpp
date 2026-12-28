@@ -4,6 +4,7 @@
 #include "AngelscriptOptionalProviders.h"
 #include "StartAngelscriptHeaders.h"
 #include "angelscript.h"
+#include "as_typeinfo.h"
 #include "EndAngelscriptHeaders.h"
 
 namespace AngelscriptCoreExtensionPoints
@@ -395,9 +396,9 @@ EBlueprintCarrierResult QueryBlueprintCarrier(FStringView ModuleName, FStringVie
     }
     if (bAllowed)
     {
-        const auto Type = FAngelscriptType::GetByClass(const_cast<UClass*>(ProposedParent));
-        asITypeInfo* Info = Type ? Type->GetAngelscriptTypeInfo(FAngelscriptTypeUsage::DefaultUsage) : nullptr;
-        const bool bExactView = Type && Type->GetClass(FAngelscriptTypeUsage::DefaultUsage) == ProposedParent
+        const FAngelscriptTypeUsage TypeUsage = FAngelscriptTypeUsage::FromClass(const_cast<UClass*>(ProposedParent));
+        asITypeInfo* Info = TypeUsage.ScriptType;
+        const bool bExactView = TypeUsage.IsValid() && TypeUsage.GetClass() == ProposedParent
             && Info && Info->GetUserData() == ProposedParent
             && Info->GetEngine() == FAngelscriptManager::Get().GetScriptEngine()
             && Info->GetSize() == static_cast<asUINT>(ProposedParent->GetStructureSize());

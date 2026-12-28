@@ -27,14 +27,14 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_AsyncTraceType((int32)FAngelsc
 
 struct FTraceHandleType : TAngelscriptCppType<FTraceHandle>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("FTraceHandle");
 	}
 
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		return true;
 	}
 
@@ -47,7 +47,7 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FTraceHandle(FAngelscriptBinds
 	Flags.bPOD = true;
 
 	auto FTraceHandle_ = FAngelscriptBinds::ValueClass<FTraceHandle>("FTraceHandle", Flags);
-	FAngelscriptType::Register(MakeShared<FTraceHandleType>());
+	FAngelscriptType::Register(FTraceHandle_, new FTraceHandleType());
 
 	FTraceHandle_.Constructor("void f()", [](FTraceHandle* Address)
 	{
@@ -73,14 +73,14 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FTraceHandle(FAngelscriptBinds
 
 struct FTraceDatumType : TAngelscriptCppType<FTraceDatum>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("FTraceDatum");
 	}
 
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		return true;
 	}
 
@@ -91,7 +91,7 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FTraceDatum_Early(FAngelscript
 {
 	FBindFlags Flags;
 	auto FTraceDatum_ = FAngelscriptBinds::ValueClass<FTraceDatum>("FTraceDatum", Flags);
-	FAngelscriptType::Register(MakeShared<FTraceDatumType>());
+	FAngelscriptType::Register(FTraceDatum_, new FTraceDatumType());
 
 	FTraceDatum_.Constructor("void f()", [](FTraceDatum* Address)
 	{
@@ -116,14 +116,14 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FTraceDatum_Late(FAngelscriptB
 
 struct FOverlapDatumType : TAngelscriptCppType<FOverlapDatum>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("FOverlapDatum");
 	}
 
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		return true;
 	}
 
@@ -134,7 +134,7 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FOverlapDatum_Early(FAngelscri
 {
 	FBindFlags Flags;
 	auto FOverlapDatum_ = FAngelscriptBinds::ValueClass<FOverlapDatum>("FOverlapDatum", Flags);
-	FAngelscriptType::Register(MakeShared<FOverlapDatumType>());
+	FAngelscriptType::Register(FOverlapDatum_, new FOverlapDatumType());
 
 	FOverlapDatum_.Constructor("void f()", [](FOverlapDatum* Address)
 	{

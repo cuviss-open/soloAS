@@ -44,7 +44,13 @@ asCGlobalProperty::asCGlobalProperty()
 	memoryAllocated = false; 
 	realAddress     = 0; 
 	initFunc        = 0;
+	isPureConstant = false;
+	isDefaultInit = false;
 	module = nullptr;
+
+#if WITH_EDITOR
+	isEditorOnly = false;
+#endif
 
 	refCount.set(1);
 }

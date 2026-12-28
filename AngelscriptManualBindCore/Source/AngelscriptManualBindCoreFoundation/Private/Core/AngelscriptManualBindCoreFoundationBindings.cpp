@@ -813,8 +813,8 @@ namespace AngelscriptAutoBind::Foundation
 
 			const int32 TypeId = TypeInfo->GetTypeId();
 			FAngelscriptTypeUsage Usage = FAngelscriptTypeUsage::FromTypeId(TypeId);
-			if (!Usage.Type.IsValid() || Usage.ScriptClass != TypeInfo
-				|| Usage.ScriptClass->GetUserData() != Request.ScriptStruct
+			if (Usage.Type == nullptr || Usage.ScriptType != TypeInfo
+				|| Usage.ScriptType->GetUserData() != Request.ScriptStruct
 				|| Usage.GetUnrealStruct() != Request.ScriptStruct)
 			{
 				OutReason = FString::Printf(
@@ -888,6 +888,21 @@ namespace AngelscriptAutoBind::Foundation
 			uint32 Epoch = 0;
 		};
 
+		FRWLock GPointerTemplateInfoLock;
+		TMap<const SDK::FObjectType*, FPointerTemplateInfo*> GPointerTemplateInfos;
+
+		void StorePointerTemplateInfo(const SDK::FObjectType* Meta, FPointerTemplateInfo* Info)
+		{
+			FWriteScopeLock Lock(GPointerTemplateInfoLock);
+			GPointerTemplateInfos.Add(Meta, Info);
+		}
+
+		FPointerTemplateInfo* FindPointerTemplateInfo(const SDK::FObjectType* Meta)
+		{
+			FReadScopeLock Lock(GPointerTemplateInfoLock);
+			return GPointerTemplateInfos.FindRef(Meta);
+		}
+
 		const FPointerTemplateInfo* ResolveTemplateInfo(SDK::FObjectType* Meta)
 		{
 			if (Meta == nullptr)
@@ -895,8 +910,7 @@ namespace AngelscriptAutoBind::Foundation
 				return nullptr;
 			}
 			const uint32 CurrentEpoch = GetRuntimeEpochLow();
-			FPointerTemplateInfo* Info =
-				reinterpret_cast<FPointerTemplateInfo*>(Meta->plainUserData);
+			FPointerTemplateInfo* Info = FindPointerTemplateInfo(Meta);
 			if (Info != nullptr && Info->Epoch != 0 && Info->Epoch == CurrentEpoch)
 			{
 				return Info;
@@ -908,7 +922,7 @@ namespace AngelscriptAutoBind::Foundation
 			}
 			// A replaced record is deliberately leaked; see FPointerTemplateInfo.
 			Info = new FPointerTemplateInfo{Token.TypeId, Token.Epoch};
-			Meta->plainUserData = reinterpret_cast<asPWORD>(Info);
+			StorePointerTemplateInfo(Meta, Info);
 			return Info;
 		}
 
@@ -956,8 +970,8 @@ namespace AngelscriptAutoBind::Foundation
 		}
 		// Full validation runs once here; the thunks then read the cached record.
 		SDK::FObjectType* Meta = static_cast<SDK::FObjectType*>(TemplateType);
-		Meta->plainUserData = reinterpret_cast<asPWORD>(
-			new FPointerTemplateInfo{Token.TypeId, Token.Epoch});
+		StorePointerTemplateInfo(
+			Meta, new FPointerTemplateInfo{Token.TypeId, Token.Epoch});
 		return true;
 	}
 
@@ -1417,8 +1431,8 @@ namespace AngelscriptAutoBind::Foundation
 			return false;
 		}
 
-		TSharedPtr<FAngelscriptType> GenericStructType = FAngelscriptType::GetScriptStruct();
-		if (!GenericStructType.IsValid())
+		const FAngelscriptType* GenericStructType = FAngelscriptType::TYPE_UStruct;
+		if (GenericStructType == nullptr)
 		{
 			OutResult.Reason = TEXT("reflected struct registration requires the generic Runtime struct type");
 			return false;
@@ -1426,43 +1440,17 @@ namespace AngelscriptAutoBind::Foundation
 
 		FTCHARToUTF8 ScriptNameUtf8(*Request.ScriptName);
 		asITypeInfo* ExistingTypeInfo = Engine->GetTypeInfoByName(ScriptNameUtf8.Get());
-		TSharedPtr<FAngelscriptType> ExistingDataType = FAngelscriptType::GetByData(
-			static_cast<void*>(Request.ScriptStruct));
-		TSharedPtr<FAngelscriptType> ExistingAliasType =
-			FAngelscriptType::GetByAngelscriptTypeName(Request.ScriptName);
-
-		// Everything above this point is a read-only preflight. Existing aliases
-		// are accepted only when they point at the requested reflected struct or
-		// the generic struct type used by the bind-database path.
-		if (ExistingAliasType.IsValid()
-			&& ExistingAliasType != GenericStructType
-			&& ExistingAliasType != ExistingDataType
-			&& ExistingAliasType->GetData() != Request.ScriptStruct)
-		{
-			OutResult.Reason = FString::Printf(
-				TEXT("reflected struct registration found an alias conflict for '%s'"),
-				*Request.ScriptName);
-			return false;
-		}
-		if (ExistingDataType.IsValid()
-			&& ExistingDataType->GetData() != Request.ScriptStruct)
-		{
-			OutResult.Reason = FString::Printf(
-				TEXT("reflected struct registration found an invalid data mapping for '%s'"),
-				*Request.ScriptName);
-			return false;
-		}
-		if (ExistingDataType.IsValid()
-			&& ExistingDataType->GetUnrealStruct(FAngelscriptTypeUsage::DefaultUsage)
-				!= Request.ScriptStruct)
+		const FAngelscriptTypeUsage ExistingStructUsage = FAngelscriptTypeUsage::FromStruct(Request.ScriptStruct);
+		if (ExistingStructUsage.IsValid()
+			&& ExistingStructUsage.GetUnrealStruct() != Request.ScriptStruct)
 		{
 			OutResult.Reason = FString::Printf(
 				TEXT("reflected struct registration data mapping does not resolve to '%s'"),
 				*Request.ScriptName);
 			return false;
 		}
-		if (ExistingDataType.IsValid()
-			&& ExistingDataType->GetAngelscriptTypeName() != Request.ScriptName)
+		if (ExistingStructUsage.IsValid()
+			&& ExistingStructUsage.GetAngelscriptTypeName() != Request.ScriptName)
 		{
 			OutResult.Reason = FString::Printf(
 				TEXT("reflected struct registration data mapping has a different script name for '%s'"),
@@ -1471,16 +1459,6 @@ namespace AngelscriptAutoBind::Foundation
 		}
 		if (ExistingTypeInfo != nullptr)
 		{
-			// A pre-existing VM type is safe to reuse only when its native userdata,
-			// value size, type usage, and Foundation alias are all already coherent.
-			// No Runtime unregister exists, so do not repair a partially-owned type.
-			if (!ExistingAliasType.IsValid())
-			{
-				OutResult.Reason = FString::Printf(
-					TEXT("reflected struct registration cannot verify alias ownership for existing type '%s'"),
-					*Request.ScriptName);
-				return false;
-			}
 			if (!ValidateReflectedStructRuntimeMapping(
 				Request, Engine, ExistingTypeInfo, OutResult.Type, OutResult.Reason))
 			{
@@ -1490,10 +1468,10 @@ namespace AngelscriptAutoBind::Foundation
 			OutResult.Reason = TEXT("reflected struct type already registered and verified");
 			return true;
 		}
-		if (ExistingDataType.IsValid() || ExistingAliasType.IsValid())
+		if (ExistingStructUsage.IsValid())
 		{
 			OutResult.Reason = FString::Printf(
-				TEXT("reflected struct registration found a stale type alias for '%s'"),
+				TEXT("reflected struct registration found a stale type mapping for '%s'"),
 				*Request.ScriptName);
 			return false;
 		}
@@ -1511,11 +1489,9 @@ namespace AngelscriptAutoBind::Foundation
 			return false;
 		}
 
-		// This is the deliberate cross-path bridge: the Runtime's generic struct
-		// type reads the reflected struct from ScriptClass user data, while the
-		// bind database may not have a private FUStructType for this struct.
 		Binds.SetTypeUserData(Request.ScriptStruct);
-		FAngelscriptType::RegisterAlias(Request.ScriptName, GenericStructType.ToSharedRef());
+		FAngelscriptManager::Get().BoundTypesForUnrealReflection.Add(
+			Request.ScriptStruct, static_cast<asCTypeInfo*>(TypeInfo));
 
 		if (!ValidateReflectedStructRuntimeMapping(
 			Request, Engine, TypeInfo, OutResult.Type, OutResult.Reason))

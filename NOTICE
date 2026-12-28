@@ -17,10 +17,10 @@ Source identities and retained standalone license hashes:
   "products": [
     {
       "category": "extension",
-      "commit": "b130a148d159b005901461d71fc05dbe84708bb9",
+      "commit": "e25c3a5d4887d4997b299d29f22f484552577efa",
       "name": "AngelscriptAutoBind",
       "path": "AngelscriptAutoBind",
-      "tree": "792b6249958f9770f304f37464722d45f4c7eed2"
+      "tree": "242ac061f4a3f84ab5a9818d0cad1f4c7ec8e8ae"
     },
     {
       "category": "UE-AS fork bindings",
@@ -32,62 +32,62 @@ Source identities and retained standalone license hashes:
     },
     {
       "category": "UE-AS fork bindings",
-      "commit": "c42202e962620de75ad1af377afcaecf0a61afc8",
+      "commit": "a79cbaa813c7b96e46dda3dd0f9ce87a0e498966",
       "license_scope": "Plugin source and Cuviss contributions: Apache-2.0 OR MIT.",
       "name": "AngelscriptGAS",
       "path": "AngelscriptManualBindPlugins/AngelscriptGAS",
-      "tree": "4be3052897b7e8ba0bf64d8b9991b18449b131de"
+      "tree": "503a76fa3182ed91ebd2d7ec8dbc77c913c14bb1"
     },
     {
       "category": "extension",
-      "commit": "8d5c075fe22430a3c4b8aa810e6ecb8eeb8f618a",
+      "commit": "fbb39ab829555f096007c78ca515a7a393c2396f",
       "name": "AngelscriptManualBindCore",
       "path": "AngelscriptManualBindCore",
-      "tree": "71457d285df8d83a02edcc83671e3bca7823bb76"
+      "tree": "6f026ff44a6ca1323a48e54f472f323ab7b45b9c"
     },
     {
       "category": "extension",
-      "commit": "d24bae7b96e1a8aba2d9dc1c1b5432c3dbd05b96",
+      "commit": "0c6718d439527126adea91604f0744b687fe0a9a",
       "name": "AngelscriptModKit",
       "path": "AngelscriptModKit",
-      "tree": "5b0707ed17feca2fffb96a1985b3067bdffeb4c1"
+      "tree": "591d149ad0a5cd46e158220d12d29658b70c99a9"
     },
     {
       "category": "core",
-      "commit": "0b28e2f98ca9876cc07fe5980f5518fdfa6faf59",
+      "commit": "5bf9b34a74845be9d40734808f3baa1cd2b204f2",
       "license_scope": "Plugin source and Cuviss contributions: MIT. Embedded AngelScript library and its modifications: zlib.",
       "name": "AngelscriptRuntime",
       "path": "AngelscriptRuntime",
-      "tree": "69900f2dec17847c56a18df0c92f0c7003f5317b"
+      "tree": "0b084e3958c142c369e6435cc1b5fa4b31732a6a"
     },
     {
       "category": "core",
-      "commit": "7b61e27022c0facffa40fa1716b3fade325af507",
+      "commit": "e177dad248daa6ac46b68e848b127cb4c69fc068",
       "license_scope": "Cuviss original code and modifications are under MPL-2.0.",
       "name": "SoloASBridge",
       "path": "SoloASBridge",
-      "tree": "820574f27744f7d71a08314c29cba014d8fb7bf0"
+      "tree": "e8bea3f7b987e645a2b850ce79925fa37da8784a"
     },
     {
       "category": "extension",
-      "commit": "79d6ed79f2885daa0f0751ae9f43665179a04ed1",
+      "commit": "03bc12480b2d0b83531d8151e7b7bc396293efec",
       "name": "SoloASCoreExtensions",
       "path": "SoloASCoreExtensions",
-      "tree": "367f85e04337c35a18771d4cc9334018c990e00d"
+      "tree": "59c10c6625e402ffad83864e077c2d321d0ee152"
     },
     {
       "category": "extension",
-      "commit": "f232e52d79ff03844633b997e386a7e7b3bc7001",
+      "commit": "4cb852709d3b2a914cbe1318cbd52675afa8cc40",
       "name": "SoloASDeveloperTools",
       "path": "SoloASDeveloperTools",
-      "tree": "876fc8beee85b0cf0f3cea7fd245bab9cfffc1d8"
+      "tree": "5290a6cc3f93676ab09b940c2a65c4583121e83e"
     },
     {
       "category": "extension",
-      "commit": "82e2bd3d1004e26724c1f32659286ef7e40af978",
+      "commit": "bd2ed59a9fb2e0d60df838bf505e6d461f9fa826",
       "name": "SoloASPacks",
       "path": "AngelscriptManualBindPlugins/SoloASPacks",
-      "tree": "011a9831bbb84d63217b6e235fb6e0af550a0ea5"
+      "tree": "386462cf29d0e6ebb6b296ab8181e8610248d595"
     }
   ],
   "retained_license_files": [

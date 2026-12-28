@@ -58,7 +58,7 @@ asITypeInfo* FindScriptTypeByDeclaration(const FString& Declaration)
 	}
 bool AreTwoUsagesEquivalent(const FAngelscriptTypeUsage& Usage, const FAngelscriptTypeUsage& Other)
 	{
-		if (!Usage.Type.IsValid() || !Other.Type.IsValid())
+		if (Usage.Type == nullptr || Other.Type == nullptr)
 		{
 			return false;
 		}
@@ -99,7 +99,7 @@ int GetTypeIdFromProperty(const FProperty& Property)
 	// keep-with-fix R1: FromProperty + GetAngelscriptTypeInfo()->GetTypeId()
 	// replace the origin's module-loop name round-trip.
 	const FAngelscriptTypeUsage Usage = FAngelscriptTypeUsage::FromProperty(&const_cast<FProperty&>(Property));
-	if (!Usage.Type.IsValid())
+	if (Usage.Type == nullptr)
 	{
 		return -1;
 	}
@@ -198,7 +198,7 @@ bool InvokeFunction_VerifyArgs(UObject* TargetObject,
 
 		if (Prop->HasAnyPropertyFlags(CPF_ReturnParm))
 		{
-			if (ReturnTypeId >= 0 && PropUsage.Type.IsValid())
+			if (ReturnTypeId >= 0 && PropUsage.Type != nullptr)
 			{
 				const FAngelscriptTypeUsage ReturnUsage = FAngelscriptTypeUsage::FromTypeId(
 					ReturnTypeId);
@@ -207,7 +207,7 @@ bool InvokeFunction_VerifyArgs(UObject* TargetObject,
 					const FString PropTypeNameInAS = TypeNameToShow(
 						PropUsage.Type->GetAngelscriptTypeName(PropUsage));
 					const FString ReturnTypeNameInAS = TypeNameToShow(
-						ReturnUsage.Type.IsValid()
+						ReturnUsage.Type != nullptr
 							? ReturnUsage.Type->GetAngelscriptTypeName(ReturnUsage)
 							: TEXT("?"));
 					UE_LOG(LogTemp, Verbose,
@@ -234,11 +234,11 @@ bool InvokeFunction_VerifyArgs(UObject* TargetObject,
 		if (!AreTwoTypesEquivalent(PropUsage, ArgUsage))
 		{
 			const FString PropTypeNameInAS = TypeNameToShow(
-				PropUsage.Type.IsValid()
+				PropUsage.Type != nullptr
 					? PropUsage.Type->GetAngelscriptTypeName(PropUsage)
 					: TEXT("?"));
 			const FString ArgTypeNameInAS = TypeNameToShow(
-				ArgUsage.Type.IsValid()
+				ArgUsage.Type != nullptr
 					? ArgUsage.Type->GetAngelscriptTypeName(ArgUsage)
 					: TEXT("?"));
 			UE_LOG(LogTemp, Verbose,
@@ -390,6 +390,32 @@ bool AreTwoTypesEquivalent(const FAngelscriptTypeUsage& Usage,
 using namespace AngelscriptAutoBind::Foundation;
 
 // === FTaskOperations implementation =========================================
+namespace
+{
+	FRWLock GTaskOperationsLock;
+	TMap<const asITypeInfo*, FTaskOperations*> GTaskOperationsMap;
+}
+
+FTaskOperations* FTaskOperations::GetTaskOperations(asITypeInfo* Meta)
+{
+	if (Meta == nullptr)
+	{
+		return nullptr;
+	}
+	FReadScopeLock Lock(GTaskOperationsLock);
+	return GTaskOperationsMap.FindRef(Meta);
+}
+
+void FTaskOperations::SetTaskOperations(asITypeInfo* Meta, FTaskOperations* Ops)
+{
+	if (Meta == nullptr)
+	{
+		return;
+	}
+	FWriteScopeLock Lock(GTaskOperationsLock);
+	GTaskOperationsMap.Add(Meta, Ops);
+}
+
 FTaskOperations::FTaskOperations(const FAngelscriptTypeUsage& SubType)
 	: Type(SubType)
 	, bValid(SubType.IsValid())
@@ -436,7 +462,7 @@ FTaskOperations* FTaskOperations::ValidateOperations(asITypeInfo* TemplateType, 
 	}
 
 	FTaskOperations* Ops = new FTaskOperations(SubType);
-	TemplateType->SetUserData(Ops);
+	FTaskOperations::SetTaskOperations(TemplateType, Ops);
 	return Ops;
 }
 
@@ -628,7 +654,7 @@ static FTask_ForBind LaunchGenericTask_6Param(const FString& DebugName, const FT
 // === TTask type description =================================================
 struct FAngelscriptTaskType final : FAngelscriptType
 {
-	virtual FString GetAngelscriptTypeName() const override { return TEXT("TTask"); }
+	virtual FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override { return TEXT("TTask"); }
 	virtual bool CanQueryPropertyType() const override { return false; }
 	virtual bool CanBeTemplateSubType() const override { return false; }
 	virtual bool RequiresProperty(const FAngelscriptTypeUsage& Usage) const override { return false; }
@@ -924,14 +950,12 @@ namespace FAngelscriptTaskBinds
 // === TTask registration =====================================================
 AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_TTask(static_cast<int32>(FAngelscriptBinds::EOrder::Early) + 1, []
 {
-	auto TaskType = MakeShared<FAngelscriptTaskType>();
-	FAngelscriptType::Register(TaskType);
-
 	FBindFlags Flags;
 	Flags.bTemplate = true;
 	Flags.TemplateType = "<T>";
 	Flags.ExtraFlags |= asOBJ_TEMPLATE_SUBTYPE_COVARIANT;
 	auto ThisBind = FAngelscriptBinds::ValueClass("TTask<class T>", sizeof(FTask_ForBind), Flags);
+	FAngelscriptType::Register(ThisBind, new FAngelscriptTaskType());
 
 	FAngelscriptDocs::AddUnrealDocumentationForType(ThisBind.GetTypeId(),
 		TEXT("A struct template representing an asynchronous task with result type T\n"
@@ -1338,11 +1362,11 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FTask(static_cast<int32>(FAnge
 
 struct FManualAngelscriptType_FTaskEvent : TManualCppType_WithoutConstruct_WithoutCopy<FTaskEvent>
 {
-	FString GetAngelscriptTypeName() const override { return TEXT("FTaskEvent"); }
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override { return TEXT("FTaskEvent"); }
 
-	bool GetCppForm(const FAngelscriptTypeUsage&, FCppForm& OutCppForm) const override
+	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		OutCppForm.CppHeader = TEXT("#include \"Tasks/Bind_TaskSystem.h\"");
 		return true;
 	}
@@ -1353,7 +1377,7 @@ AS_FORCE_LINK FAngelscriptBinds::FBind Bind_FTaskEvent_Declaration(
 	FBindFlags Flags;
 	Flags.bPOD = false;
 	FAngelscriptBinds ThisBind = FAngelscriptBinds::ValueClass<FTaskEvent>("FTaskEvent", Flags);
-	FAngelscriptType::Register(MakeShared<FManualAngelscriptType_FTaskEvent>());
+	FAngelscriptType::Register(ThisBind, new FManualAngelscriptType_FTaskEvent());
 	FAngelscriptDocs::AddUnrealDocumentationForType(ThisBind.GetTypeId(), TEXT(""));
 });
 AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FTaskEvent(static_cast<int32>(FAngelscriptBinds::EOrder::Late) + 1, []
@@ -1412,11 +1436,11 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FTaskEvent(static_cast<int32>(
 
 struct FManualAngelscriptType_FTaskCommon : TManualCppType<FTaskCommon>
 {
-	FString GetAngelscriptTypeName() const override { return TEXT("FTaskCommon"); }
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override { return TEXT("FTaskCommon"); }
 
-	bool GetCppForm(const FAngelscriptTypeUsage&, FCppForm& OutCppForm) const override
+	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		OutCppForm.CppHeader = TEXT("#include \"Tasks/Bind_TaskSystem.h\"");
 		return true;
 	}
@@ -1427,7 +1451,7 @@ AS_FORCE_LINK FAngelscriptBinds::FBind Bind_FTaskCommon_Declaration(
 	FBindFlags Flags;
 	Flags.bPOD = false;
 	FAngelscriptBinds ThisBind = FAngelscriptBinds::ValueClass<FTaskCommon>("FTaskCommon", Flags);
-	FAngelscriptType::Register(MakeShared<FManualAngelscriptType_FTaskCommon>());
+	FAngelscriptType::Register(ThisBind, new FManualAngelscriptType_FTaskCommon());
 	FAngelscriptDocs::AddUnrealDocumentationForType(ThisBind.GetTypeId(), TEXT(""));
 });
 AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FTaskCommon(static_cast<int32>(FAngelscriptBinds::EOrder::Late) + 1, []
@@ -1472,11 +1496,11 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FTaskCommon(static_cast<int32>
 // === FTaskControlInfo =======================================================
 struct FManualAngelscriptType_FTaskControlInfo : TManualCppType<FTaskControlInfo>
 {
-	FString GetAngelscriptTypeName() const override { return TEXT("FTaskControlInfo"); }
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override { return TEXT("FTaskControlInfo"); }
 
-	bool GetCppForm(const FAngelscriptTypeUsage&, FCppForm& OutCppForm) const override
+	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		OutCppForm.CppHeader = TEXT("#include \"Tasks/Bind_TaskSystem.h\"");
 		return true;
 	}
@@ -1487,7 +1511,7 @@ AS_FORCE_LINK FAngelscriptBinds::FBind Bind_FTaskControlInfo_Declaration(
 	FBindFlags Flags;
 	Flags.bPOD = false;
 	FAngelscriptBinds ThisBind = FAngelscriptBinds::ValueClass<FTaskControlInfo>("FTaskControlInfo", Flags);
-	FAngelscriptType::Register(MakeShared<FManualAngelscriptType_FTaskControlInfo>());
+	FAngelscriptType::Register(ThisBind, new FManualAngelscriptType_FTaskControlInfo());
 	FAngelscriptDocs::AddUnrealDocumentationForType(ThisBind.GetTypeId(), TEXT("Can add PrerequisiteTasks or Events \n"
 	"Other flags：\n"
 	"ETaskPriority Priority = ETaskPriority::Normal;\n"

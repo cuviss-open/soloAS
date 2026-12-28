@@ -3,6 +3,7 @@
 #include "GameFramework/Actor.h"
 #include "Components/PrimitiveComponent.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
+#include "AngelscriptManager.h"
 #include "AngelscriptHitResultLibrary.generated.h"
 
 UCLASS(Meta = (ScriptMixin = "FHitResult"))
@@ -10,12 +11,34 @@ class UAngelscriptHitResultLibrary : public UObject
 {
 	GENERATED_BODY()
 
+	// Certain aspects of FHitResult should be guarded so they cannot be used
+	// from outside the game thread.
+	FORCEINLINE static bool VerifyThreadedAccess()
+	{
+#if DO_CHECK
+		bool bIsOnGameThread = 
+				IsInGameThread()
+				|| IsInParallelGameThread()
+#if WITH_AS_DEBUGSERVER
+				|| FAngelscriptManager::Get().IsEvaluatingDebuggerWatch()
+#endif
+			;
+
+		if (!ensureMsgf(bIsOnGameThread, TEXT("Cannot access UObject members of FHitResult outside the game thread")))
+			return false;
+#endif
+
+		return true;
+	}
+
 public:
 
 	/** PrimitiveComponent hit by the trace. */
 	UFUNCTION(ScriptCallable, Meta = (ScriptTrivial))
 	static void SetComponent(FHitResult& HitResult, UPrimitiveComponent* Component)
 	{
+		if (!VerifyThreadedAccess())
+			return;
 		HitResult.Component = Component;
 	}
 
@@ -23,6 +46,8 @@ public:
 	UFUNCTION(ScriptCallable, Meta = (ScriptTrivial))
 	static void SetActor(FHitResult& HitResult, AActor* Actor)
 	{
+		if (!VerifyThreadedAccess())
+			return;
 		HitResult.HitObjectHandle = FActorInstanceHandle(Actor);
 	}
 
@@ -37,6 +62,8 @@ public:
 	UFUNCTION(ScriptCallable, Meta = (ScriptTrivial))
 	static UPrimitiveComponent* GetComponent(const FHitResult& HitResult)
 	{
+		if (!VerifyThreadedAccess())
+			return nullptr;
 		return HitResult.GetComponent();
 	}
 
@@ -44,6 +71,8 @@ public:
 	UFUNCTION(ScriptCallable, Meta = (ScriptTrivial))
 	static AActor* GetActor(const FHitResult& HitResult)
 	{
+		if (!VerifyThreadedAccess())
+			return nullptr;
 		return HitResult.GetActor();
 	}
 
@@ -54,6 +83,8 @@ public:
 	UFUNCTION(ScriptCallable, Meta = (ScriptTrivial))
 	static void SetPhysMaterial(FHitResult& HitResult, UPhysicalMaterial* PhysMaterial)
 	{
+		if (!VerifyThreadedAccess())
+			return;
 		HitResult.PhysMaterial = PhysMaterial;
 	}
 
@@ -64,6 +95,8 @@ public:
 	UFUNCTION(ScriptCallable, Meta = (ScriptTrivial))
 	static UPhysicalMaterial* GetPhysMaterial(const FHitResult& HitResult)
 	{
+		if (!VerifyThreadedAccess())
+			return nullptr;
 		return HitResult.PhysMaterial.Get();
 	}
 

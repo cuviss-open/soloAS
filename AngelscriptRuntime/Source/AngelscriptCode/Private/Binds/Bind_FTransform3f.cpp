@@ -7,7 +7,7 @@
 
 struct FTransform3fType : TAngelscriptVariantStructType<FTransform3f>
 {
-	FString GetAngelscriptTypeName() const override
+	FString GetAngelscriptTypeName(const FAngelscriptTypeUsage& Usage) const override
 	{
 		return TEXT("FTransform3f");
 	}
@@ -26,7 +26,7 @@ struct FTransform3fType : TAngelscriptVariantStructType<FTransform3f>
 
 	bool GetCppForm(const FAngelscriptTypeUsage& Usage, FCppForm& OutCppForm) const override
 	{
-		OutCppForm.CppType = GetAngelscriptTypeName();
+		OutCppForm.CppType = GetAngelscriptTypeName(Usage);
 		return true;
 	}
 };
@@ -38,7 +38,7 @@ AS_FORCE_LINK const FAngelscriptBinds::FBind Bind_FTransform3f(FAngelscriptBinds
 	Flags.ExtraFlags |= asOBJ_BASICMATHTYPE;
 
 	auto FTransform3f_ = FAngelscriptBinds::ValueClass<FTransform3f>("FTransform3f", Flags);
-	FAngelscriptType::Register(MakeShared<FTransform3fType>());
+	FAngelscriptType::Register(FTransform3f_, new FTransform3fType());
 
 	FTransform3f_.Constructor("void f()", [](FTransform3f* Address)
 	{

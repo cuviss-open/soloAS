@@ -243,7 +243,7 @@ class PlainValueTests(unittest.TestCase):
         self.assertEqual({i for i,f in enumerate(fields) if mc.identity(f) in rejected},expected_rejected)
         self.assertIn('Property("uint AudioDeviceID"',text)
         self.assertIn('Property("TArray<UE::SVT::FPageTopology::FMip> MipInfo"',text)
-        self.assertIn('RegisterAlias(TEXT("FMip")',text)
+        self.assertIn('FAngelscriptType::Register(Binds, new TAutoBindPlainType<T, Default, Copy, Assign>(NativeName));',text)
         self.assertTrue(all('AutoBindDeclarePlain<'+name in text for name in owners))
 
     def test_template_method_guard_precedes_signature_parsing_and_records_skip(self):
@@ -276,10 +276,10 @@ class PlainValueTests(unittest.TestCase):
                     self.assertIn('FNamespace Push("__Evt_PushArgument__'+namespace+'")',text)
                     self.assertIn('FNamespace PushRef("__Evt_PushArgumentRef__'+namespace+'")',text)
                     self.assertIn('AutoBindDeclarePlain<'+name,text)
-                    self.assertEqual('RegisterAlias(TEXT("'+short+'")' in text,alias)
+                    self.assertNotIn('RegisterAlias(',text)
                 if alias:
-                    self.assertIn('!FAngelscriptType::GetByAngelscriptTypeName',text)
-                    self.assertIn('Usage.Type != FAngelscriptType::GetByAngelscriptTypeName(ExpectedName)',text)
+                    self.assertIn('FAngelscriptType::Register(Binds, new TAutoBindPlainType<T, Default, Copy, Assign>(NativeName));',text)
+                    self.assertIn('Usage.GetAngelscriptTypeName() != ExpectedName',text)
                     self.assertFalse(skipped)
                 else:
                     self.assertEqual(skipped[0]['reason'],'plain-subtype-short-name-collision')
@@ -739,7 +739,7 @@ struct FActorSpawnParameters {
             self.assertIn('"FPayload", TEXT("FPayload"), true);', plain.output.read_text())
             self.assertIn('EOrder::Late + 20002', text)
             self.assertIn('#include "Payload.h"', text)
-            self.assertIn('Usage.Type != FAngelscriptType::GetByAngelscriptTypeName(Provider)', text)
+            self.assertIn('Usage.GetAngelscriptTypeName() != FString(ANSI_TO_TCHAR(Name))', text)
             self.assertIn('GetModuleMode(FName(TEXT("Payloads")))', text)
             self.assertIn('AutoBindPlainDependencyReady<FPayload>(Engine, "FPayload", true)', text)
             self.assertIn('plain-dependency-provider-unavailable', text)
@@ -956,6 +956,25 @@ class ProjectPluginCollectionTests(unittest.TestCase):
             unit.write_text(body)
             subprocess.run([compiler, '-std=c++17', str(unit), '-o', str(program)], check=True, capture_output=True, text=True)
             subprocess.run([str(program)], check=True, timeout=10)
+
+
+    def test_plain_const_ref_param_uses_registered_value_storage_not_ustruct(self):
+        import dual_backend
+        method = member('FPlainSample', 'SetData', returnType={'canonicalName': 'void', 'sourceSpelling': 'void'},
+                        parameters=[{'name': 'RHS', 'type': {'canonicalName': 'const FPlainSample &', 'sourceSpelling': 'const FPlainSample &', 'reference': True, 'constQualified': True}}])
+        value = report(record('FPlainSample'), method)
+        pv.prepare(value)
+        self.assertEqual(method['disposition'], 'direct')
+        self.assertEqual(method['nativeSignature']['arguments']['0']['storage'], 'registered-value')
+        # Also verify dual_backend wraps !WITH_EDITOR-only shards cleanly
+        game_only = {'id': 'M|FVal::Eq|bool(const FVal &) const', 'declaringModule': 'M', 'owner': 'FVal',
+                     'canonicalName': 'FVal::Eq', 'overloadKey': 'FVal::Eq|bool(const FVal &) const',
+                     'disposition': 'direct', 'reason': dual_backend.RULE, 'targetAvailability': ['Game'],
+                     'returnType': {'canonicalName': 'bool', 'sourceSpelling': 'bool'},
+                     'parameters': [{'name': 'Input', 'type': {'canonicalName': 'const FVal &', 'sourceSpelling': 'const FVal &'}}]}
+        rendered = dual_backend.render([game_only], None, lambda s: '!WITH_EDITOR', 'M_Runtime')
+        self.assertEqual(rendered[0], '#if !WITH_EDITOR')
+        self.assertEqual(rendered[-1], '#endif')
 
 
 if __name__ == '__main__':

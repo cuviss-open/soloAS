@@ -1125,10 +1125,11 @@ void InitializeEditorCopyPropertiesImports()
 #if PLATFORM_WINDOWS
     MEMORY_BASIC_INFORMATION Region = {};
     const bool bCopyResolved = VirtualQuery(reinterpret_cast<const void*>(EngineCopy), &Region, sizeof(Region)) == sizeof(Region)
-        && GetProcAddress(static_cast<HMODULE>(Region.AllocationBase), CopySymbol) == reinterpret_cast<FARPROC>(EngineCopy);
+        && reinterpret_cast<const void*>(GetProcAddress(static_cast<HMODULE>(Region.AllocationBase), CopySymbol))
+            == reinterpret_cast<const void*>(EngineCopy);
     const bool bImportResolved = VirtualQuery(reinterpret_cast<const void*>(EngineImportObject), &Region, sizeof(Region)) == sizeof(Region)
-        && GetProcAddress(static_cast<HMODULE>(Region.AllocationBase), ImportObjectPropertiesSymbol)
-            == reinterpret_cast<FARPROC>(EngineImportObject);
+        && reinterpret_cast<const void*>(GetProcAddress(static_cast<HMODULE>(Region.AllocationBase), ImportObjectPropertiesSymbol))
+            == reinterpret_cast<const void*>(EngineImportObject);
 #else
     const bool bCopyResolved = dlsym(RTLD_DEFAULT, CopySymbol + 1) == reinterpret_cast<void*>(EngineCopy);
     const bool bImportResolved = dlsym(RTLD_DEFAULT, ImportObjectPropertiesSymbol + 1)

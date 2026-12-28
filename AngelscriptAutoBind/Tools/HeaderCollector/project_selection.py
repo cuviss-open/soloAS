@@ -386,7 +386,9 @@ class HeaderOwners:
                 if local[:2] == ('Engine', 'Source') and len(local) > 2:
                     fact['type'] = {'Runtime': 'Runtime', 'Editor': 'Editor',
                                     'Developer': 'DeveloperTool'}.get(local[2], local[2])
-                    if name == 'Launch' or (local[2] == 'Programs' and (directory / (name + '.Target.cs')).is_file()):
+                    if (name == 'Launch'
+                            or (local[2] == 'Programs' and (directory / (name + '.Target.cs')).is_file())
+                            or (local[2] == 'ThirdParty' and 'ModuleType.External' in rule.read_text(encoding='utf-8', errors='replace'))):
                         fact['linkable'] = False
             self.cache[key] = fact
             return fact
